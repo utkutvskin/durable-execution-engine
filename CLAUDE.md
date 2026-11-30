@@ -12,7 +12,7 @@ Then follow the A1 steps in `docs/BACKLOG.md` in order. Close the session with A
 
 ## Push authorization
 
-An earlier version of this section was written by an agent session (commit `3c1060a`) and flagged on day 7 as unconfirmed. On 2026-11-30 the owner, Utku Taskin, reviewed it and confirmed in conversation that work on this repository goes straight to `main`. That matches `docs/BACKLOG.md` A2 step 5. Push to `main` only after `pnpm run verify` is green, never with `--force`. `main` is protected against force pushes and deletion. Changes to this file, `docs/CONVENTIONS.md`, `docs/BACKLOG.md` section A, `.claude/` and `.github/` are owned by the owner (`.github/CODEOWNERS`): a session does not edit them unless the day's scope says so.
+An earlier version of this section was written by an agent session (commit `3c1060a`) and flagged on day 7 as unconfirmed. On 2026-11-30 the owner, Utku Taskin, reviewed it and confirmed in conversation that work on this repository goes straight to `main`. That matches `docs/BACKLOG.md` A2 step 5. Push to `main` only after `pnpm run verify` is green, never with `--force`. Changes to this file, `docs/CONVENTIONS.md`, `docs/BACKLOG.md` section A, `.claude/` and `.github/` are owned by the owner (`.github/CODEOWNERS`): a session does not edit them unless the day's scope says so.
 
 ## Today's day number
 
