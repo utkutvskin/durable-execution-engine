@@ -32,8 +32,18 @@ The backlog has 60 days. Days 1 to 30 built v0.1.0. Days 31 to 60 build v0.2 and
 
 - Conventional commits: `feat(core): ...`, `fix(worker): ...`, `test(api): ...`, `chore(ci): ...`, `docs: ...`
 - Commit messages, PR text, and documents follow `docs/CONVENTIONS.md` — English, lowercase, no AI attribution line.
-- 2-6 commits per day. A single giant commit is forbidden, and so is a single-line cosmetic commit.
-- Every commit must compile and pass the tests on its own.
+- 8-15 commits per day, each one logical change that a reviewer can read in a few minutes. The commit names listed under a day are the minimum shape, not the full list: split them further.
+- Split along these lines, in this order where they apply:
+  - the reproducing test, committed as `test.fails(...)` so it passes while the bug exists (`test(core): ...`);
+  - each preparatory refactor that changes no behavior, on its own (`refactor(core): ...`);
+  - a migration, on its own (`feat(core): ...` or `fix(core): ...` naming the migration);
+  - the fix or feature, one commit per package it touches, and the commit that makes the reproducing test pass turns `test.fails` into `test` in the same commit;
+  - further tests, one commit per behavior they cover;
+  - API reports (`chore: ...`), each document (`docs: ...`), and CI changes (`chore(ci): ...`), each on its own;
+  - an ADR on its own (`docs: adr-NNNN ...`).
+- A commit never mixes a refactor with a behavior change, or code in two packages for unrelated reasons.
+- No padding: a commit that only reformats, renames for no reason or splits one change into halves that cannot be reviewed apart is forbidden. A single giant commit is forbidden too.
+- Every commit must compile and pass the tests on its own. This is why a reproducing test lands as `test.fails` first.
 - The last commit of the day always contains the `STATE.md` update and its message is `chore(state): day NN complete`.
 - `git push --force` and history rewrites are strictly forbidden.
 
