@@ -26,7 +26,7 @@ The backlog has 60 days. Days 1 to 30 built v0.1.0. Days 31 to 60 build v0.2 and
 2. Each of that day's "Done when" items must have a test or a runnable command that proves it. An item without proof does not count as complete.
 3. Update `STATE.md`: the completed day, the files added, the technical decisions taken, the blocker if there is one, the note handed off to tomorrow.
 4. If a new architectural decision was taken, add it to `docs/DECISIONS.md` in ADR format (Context / Decision / Consequence).
-5. Make the commits, push to `main`. Then read the CI result of the pushed commit through the GitHub tools (the workflow runs of the repository). A red run is a `BLOCKER` in `STATE.md`, and it is the first task of the next session. No `day-NN` tag: this repository does not use daily tags, `STATE.md`'s `Completed day` field and the commit history are the record of progress. This does not apply to the release tags: `v0.1.0` on day 30, `v0.1.1` on day 40 and `v0.2.0` on day 60.
+5. Make the commits, push to `main`. Then read the CI result of the pushed commit through the GitHub tools (the workflow runs of the repository). A red run is a `BLOCKER` in `STATE.md`, and it is the first task of the next session. No `day-NN` tag: this repository does not use daily tags, `STATE.md`'s `Completed day` field and the commit history are the record of progress. This does not apply to the release tags: `v0.1.0` on day 30, `v0.1.1` on day 40, `v0.2.0` on day 60 and `v0.3.0` on day 90. Agent sessions cannot push tags; the owner pushes them.
 
 ### A3. Commit rules
 
@@ -866,6 +866,395 @@ Days 31 to 60 are planned from the review in `docs/REVIEW.md`. Read the section 
 
 ---
 
+## SECTION B, CONTINUED: DAYS 61-90 (v0.3)
+
+Days 61 to 90 are planned from `docs/REVIEW-0.2.md`. Read the finding a day names before starting it. This month consolidates: no feature from the v0.3 candidates in `docs/ROADMAP.md` is started. Every day that fixes a finding starts with the test that shows it, red, and `STATE.md` names that test. A finding that does not reproduce is recorded with the test that shows it, not skipped. Work still goes straight to `main` (`CLAUDE.md`); a red CI run or a red nightly chaos run is the first task of the next session, before any of that day's scope. The last day of each week is a hardening day.
+
+### PHASE 12: LIVENESS AND THE GATE (Days 61-67)
+
+#### Day 61: The superseded decision
+
+**Goal:** A workflow task that loses a race never loses the event that triggered it (R1).
+**Scope:**
+
+- Reproduce R1: a signal arrives, a step attempt of the same run fails at the same moment, the decision is superseded and acked, and no pending workflow task remains.
+- On `ConcurrencyError`, make sure a workflow task for the run exists before the task is acked: insert one (the merge trigger deduplicates it) or nack with no delay. Pick one and write an ADR.
+- Fix the TSDoc that claims the newer writer always enqueued a task.
+- Check every other writer that appends to `run_events` without enqueuing a workflow task, and list them in the ADR.
+  **Done when:**
+- The reproduction test was red before the fix and is green after it.
+- The signal of that test is handled within one poll interval on a fake clock.
+- The ADR lists every appending writer and whether it enqueues.
+  **Commit:** `test(worker): a superseded decision keeps its trigger`, `fix(worker): enqueue a workflow task when a decision is superseded`
+
+#### Day 62: Lock hierarchy
+
+**Goal:** One written lock order, and the remaining inversion fixed (R2).
+**Scope:**
+
+- ADR: the lock order is event address, ancestor run, run by id, tasks, timers, slots. Map every function and trigger in `migrations/` and `packages/core/src` that takes more than one of these locks against it.
+- The timer scheduler locks the runs of due timers before the timers, the way the janitor reclaim does since day 58.
+- Closing a run cancels its pending timers in the same transaction.
+- Fix any other inversion the mapping finds.
+  **Done when:**
+- A test that purges a closed run with a due timer while the scheduler fires it deadlocked before the fix and passes 20 times after it.
+- Closed runs keep no pending timers (invariant checker rule added).
+- The ADR table covers every multi-lock path.
+  **Commit:** `docs: lock order adr`, `fix(core): lock runs before timers and cancel timers at close`
+
+#### Day 63: Deadlock gate
+
+**Goal:** A deadlock fails CI on the day it is introduced, not when the runner happens to be slow (R2, R4).
+**Scope:**
+
+- A CI job that runs the engine and chaos suites as three parallel copies against a Postgres with `log_lock_waits=on` and `deadlock_timeout=100ms`, and fails on any `deadlock detected` line in the Postgres log.
+- Run it nightly and on every push that touches `migrations/`, `packages/core/src/recovery/`, `queue/`, `timers/` or `packages/worker/src/`.
+- A script to run the same locally.
+  **Done when:**
+- The job goes red on a branch with a planted lock inversion and green on `main` (both runs recorded in `STATE.md`).
+- The local script prints the deadlock lines it found.
+  **Commit:** `chore(ci): deadlock gate`
+
+#### Day 64: Waiting marker and sticky claim inside the decision
+
+**Goal:** A run's recovery cannot be switched off by a stale column (R5), and a crashed worker's claim does not stall its runs (R11).
+**Scope:**
+
+- Write `waiting_on` and the sticky claim inside `record_workflow_task`, in the decision's transaction.
+- Release the claims of a worker whose heartbeat expired.
+- A slow janitor sweep over waiting runs that heals a lost enqueue.
+  **Done when:**
+- A crash injected between the decision commit and the old marker write leaves no stuck run.
+- After `kill -9` of the only worker, a run waiting on a signal resumes within 5 s of the signal on a new worker (the README step 4 scenario as a test).
+- The statement count test of the decision path does not grow.
+  **Commit:** `fix(core): record the waiting marker with the decision`, `fix(worker): release the sticky claims of dead workers`
+
+#### Day 65: Zombie attempts
+
+**Goal:** A deploy does not run a long step twice (R6, R13 lease fencing).
+**Scope:**
+
+- On shutdown, an unsettled handler is not nacked with no delay: let its lease expire or nack with the remaining lease as delay. ADR.
+- A timed-out step attempt is aborted, and its retry waits until the attempt settles or its lease expires.
+- Log a zombie attempt (a handler that outlives its lease) with its task id.
+- Fence `record_step_result` with the lease token, or record which attempt won.
+  **Done when:**
+- A step that runs for 10 s during `stop()` runs exactly once (counted side effect).
+- A step that exceeds `timeoutMs` does not overlap with its retry.
+- A result reported by a lost lease is rejected or recorded as the losing attempt, by test.
+  **Commit:** `fix(worker): do not hand an unsettled step to another worker`, `fix(core): fence step results with the lease`
+
+#### Day 66: The quick start as a test
+
+**Goal:** The README quick start works as written, and CI proves it (R11).
+**Scope:**
+
+- Step 5 (`wf example all`) runs on its own queue or namespace, so it works while `wf dev` is running.
+- Silence the `stripTypeScriptTypes` experimental warning in the `wf` binary.
+- A CI job that follows the README quick start literally in a clean `node:22` container, steps 1 to 5, including the crash in step 4.
+  **Done when:**
+- The job is green, and goes red if a README command is changed to a wrong one.
+- `wf example all` passes with `wf dev` running in another process.
+  **Commit:** `fix(cli): run the bundled examples on their own queue`, `chore(ci): run the readme quick start`
+
+#### Day 67: Hardening
+
+**Goal:** Week 1 leaves `main` greener than it found it.
+**Scope:**
+
+- Chaos suite at 30 repetitions per scenario; engine benchmark re-run. Update `docs/CHAOS_REPORT.md` and `docs/BENCHMARKS.md`.
+- Fix anything week 1 broke.
+- Move every `STATE.md` entry older than the last five into `docs/process/STATE-ARCHIVE.md`, and say so at the top of `STATE.md`.
+  **Done when:**
+- CI, the deadlock gate and nightly chaos are green on three consecutive runs on `main`.
+- `STATE.md` holds five entries.
+  **Commit:** `docs: chaos and benchmarks after week 1`, `chore(state): archive old entries`
+
+### PHASE 13: TESTS THAT CANNOT LIE (Days 68-74)
+
+#### Day 68: Deterministic driving
+
+**Goal:** No test passes only because the machine was fast (R7).
+**Scope:**
+
+- A manual `runOnce` tick for every background loop (poller, janitor, timer scheduler, partition maintenance, schedules), so tests drive them step by step.
+- Replace every sleep followed by an assertion that something did not happen with a driven tick or an awaited event.
+- A lint rule or a test that fails on a new fixed sleep in a test file.
+  **Done when:**
+- `grep` finds no fixed sleep before a negative assertion, or each remaining one is listed in `docs/DEFERRED.md` with its reason.
+- The guard fails on a planted sleep.
+  **Commit:** `feat(worker): drive background loops by tick in tests`, `test: replace sleeps before negative assertions`
+
+#### Day 69: Load-proof tests
+
+**Goal:** The suite passes on a slow runner (R7).
+**Scope:**
+
+- Give the 1,000-run tests explicit budgets sized by measured throughput, or shrink them to what they need to prove.
+- A nightly job that runs `pnpm run verify` three times in parallel under a two-CPU limit.
+  **Done when:**
+- Three parallel copies of the engine suites pass locally, including `batch.integration.test.ts`.
+- The nightly job is green twice in a row.
+  **Commit:** `test(worker): size the large tests by budget`, `chore(ci): verify under load nightly`
+
+#### Day 70: Real crashes
+
+**Goal:** Chaos kills processes and the database for real (R7).
+**Scope:**
+
+- A chaos scenario that runs workers as child processes and kills them with SIGKILL at random points.
+- A scenario that restarts Postgres under load (stop, start, workers reconnect).
+- Both in the nightly chaos workflow.
+  **Done when:**
+- 30 repetitions of each find zero invariant violations.
+- A planted bug (skipping the lease check in the ack) is caught by the SIGKILL scenario.
+  **Commit:** `test(worker): chaos with sigkill and a postgres restart`
+
+#### Day 71: Chaos over the whole model
+
+**Goal:** Every feature that shipped on days 41 to 59 has been under faults (R7).
+**Scope:**
+
+- Chaos workloads with child workflows, continue-as-new, updates, external events and reset.
+- Invariant checker rules for each: a child result reaches its parent once, an update completes once, a reset run does not repeat steps before its cut.
+  **Done when:**
+- 30 repetitions of each workload find zero violations.
+- Each new rule fails on a planted violation.
+  **Commit:** `test(worker): chaos workloads for children, updates, events and reset`
+
+#### Day 72: Database time and the leader
+
+**Goal:** Time decisions use one clock, and leadership is checked for real (R13).
+**Scope:**
+
+- A timer's `fireAt` and the due check use database time.
+- Lease expiry is judged by database time everywhere, including the extend fallback.
+- Leader liveness checks the advisory lock in `pg_locks`, with a leader gauge in the metrics.
+  **Done when:**
+- A test with a worker clock 10 minutes off fires a timer on time.
+- A leader whose lock was taken away steps down within one interval.
+  **Commit:** `fix(core): use database time for timers and leases`, `fix(worker): check the leader lock in pg_locks`
+
+#### Day 73: One list of open edges
+
+**Goal:** Open work is one list someone can sort.
+**Scope:**
+
+- Turn `docs/DEFERRED.md` into one table: id, area, kind (bug, edge, perf, docs), the day it came from, one line, status.
+- Mark every edge this month closed as closed, with the commit.
+- Add the `@experimental` freeze list of `docs/REVIEW-0.2.md` at the top, so nobody extends a frozen feature by accident.
+  **Done when:**
+- Every former entry has a row, checked by a script that counts them.
+  **Commit:** `docs: deferred work as one table`
+
+#### Day 74: Hardening
+
+**Goal:** Week 2 leaves `main` greener than it found it.
+**Scope:**
+
+- Chaos at 30 repetitions with the new scenarios, the deadlock gate, the load job.
+- Fix anything week 2 broke.
+  **Done when:**
+- Every CI job and nightly job is green on three consecutive runs.
+  **Commit:** `docs: chaos report after week 2`
+
+### PHASE 14: SIMPLER AND FASTER (Days 75-81)
+
+#### Day 75: Locks out of triggers
+
+**Goal:** Lock order is visible in the functions that take the locks (R2).
+**Scope:**
+
+- Move the pending workflow task merge out of the BEFORE trigger on `tasks` into `record_workflow_task` and the enqueue functions, in the day 62 order.
+- ADR: no new trigger takes a lock on another table.
+  **Done when:**
+- The deadlock gate, chaos and the engine suites are green.
+- The trigger is gone, and a test fails if a trigger on `tasks` locks `workflow_runs` again.
+  **Commit:** `refactor(core): merge pending workflow tasks without a trigger`
+
+#### Day 76: The engine path as the benchmark of record
+
+**Goal:** The published numbers describe the engine people run (R8).
+**Scope:**
+
+- The benchmark of record runs the real engine path, not the recorder path.
+- Fold the reads before a step into one function.
+- Print statements per three-step run next to throughput.
+  **Done when:**
+- `docs/BENCHMARKS.md` shows the engine path numbers and the statement count, before and after the fold.
+  **Commit:** `perf(core): fold the reads before a step`, `docs: engine path benchmarks`
+
+#### Day 77: Forty statements
+
+**Goal:** A three-step run takes 40 statements or fewer (R8).
+**Scope:**
+
+- Combine the waiting marker and sticky claim writes.
+- Drop the double ack.
+- Any other fold the statement log shows.
+  **Done when:**
+- A statement count test fails above 40 for a three-step run.
+- Throughput and p95 re-measured in `docs/BENCHMARKS.md`.
+  **Commit:** `perf(core): fewer statements per run`
+
+#### Day 78: A dequeue that pays for what is used
+
+**Goal:** An empty poll does not probe every namespace (R9).
+**Scope:**
+
+- Keep a list of namespaces with open tasks, maintained in the enqueue and ack paths.
+- The dequeue polls only those lanes.
+- A benchmark with 1,000 namespaces, most of them idle.
+  **Done when:**
+- The empty-poll cost stays flat from 10 to 1,000 namespaces, shown in `docs/BENCHMARKS.md`.
+- The `EXPLAIN` tests still pass.
+  **Commit:** `perf(core): poll only namespaces with open tasks`
+
+#### Day 79: Feature-gated dequeue
+
+**Goal:** Features nobody uses cost nothing (R9).
+**Scope:**
+
+- Build the dequeue SQL from the features a deployment has turned on (priorities, concurrency keys, stickiness, pauses).
+- Remove the `rows 10` hint if the gated query does not need it, or write in an ADR why it stays.
+  **Done when:**
+- With every gated feature off, the dequeue plan has none of their joins (`EXPLAIN` test).
+- Every flow control test passes with the features on.
+  **Commit:** `perf(core): build the dequeue from the features in use`
+
+#### Day 80: One start path
+
+**Goal:** A run starts the same way from the API, from code and from SQL (R10).
+**Scope:**
+
+- One `startRun` core in `packages/core` that applies idempotency keys, debounce, singleton, priority and the payload codec.
+- The API run service, the embedded `startWorkflow` and the `start_workflow` SQL function call it, or a thin wrapper of it.
+  **Done when:**
+- One table-driven test runs every start option through all three paths and gets the same result.
+  **Commit:** `refactor(core): one start path`
+
+#### Day 81: Hardening and the differential test
+
+**Goal:** Live and replayed decisions can never disagree unnoticed (R10).
+**Scope:**
+
+- A differential test: every history fixture is decided by the live session and by replay, and the commands must match.
+- Benchmarks against a Postgres in a separate container with added network latency (`tc` or a proxy).
+- Fix anything week 3 broke.
+  **Done when:**
+- The differential test is green over every fixture and fails on a planted divergence.
+- The latency numbers are in `docs/BENCHMARKS.md`.
+  **Commit:** `test(core): live and replay decide the same`, `docs: benchmarks with a remote postgres`
+
+### PHASE 15: SURFACE AND RELEASE (Days 82-90)
+
+#### Day 82: The stable surface
+
+**Goal:** The stability promise covers what users should depend on, nothing more (R12).
+**Scope:**
+
+- Tag every frozen feature of `docs/REVIEW-0.2.md` `@experimental` in TSDoc.
+- Move internals such as `runDecisionLoop` and `createLiveSession` behind an `/internal` entry point.
+- Update `docs/STABILITY.md` and the API reports.
+  **Done when:**
+- `pnpm run api:check` shows the smaller stable surface, and the count of stable declarations is in `STATE.md`.
+  **Commit:** `refactor: experimental tags and an internal entry point`
+
+#### Day 83: Smaller functions
+
+**Goal:** No factory a reader cannot hold in their head (R12).
+**Scope:**
+
+- Split `routes.ts` by resource, and `createRunService` and `createReplayContext` into smaller units.
+- Lint warns above 150 lines per function and fails above 300.
+  **Done when:**
+- No function is over 300 lines; lint enforces it.
+  **Commit:** `refactor(api): split the routes by resource`, `refactor(core): split the replay context`
+
+#### Day 84: A client package
+
+**Goal:** An application starts and talks to runs with a typed handle (R11).
+**Scope:**
+
+- A client package: `client.start(definition, input)` returns a handle with `result()`, `signal()`, `query()` and `update()`, typed from the definitions.
+- The examples use it.
+  **Done when:**
+- An integration test drives a run through every handle method against a real API.
+  **Commit:** `feat(client): typed run handles`
+
+#### Day 85: The typed style everywhere
+
+**Goal:** The first workflow a reader copies is the typed one (R11).
+**Scope:**
+
+- `ctx.step(definition, ...)` with definitions becomes the style of every example and of `docs/CONCEPTS.md`.
+  **Done when:**
+- No string-named `ctx.step` is left in `examples/` or the docs, checked by a test.
+  **Commit:** `docs: typed definitions in every example`
+
+#### Day 86: The README
+
+**Goal:** A stranger knows what this is, why to pick it and how to run it within five minutes (R11).
+**Scope:**
+
+- Rewrite the top of `README.md`: a one-paragraph pitch (Temporal-style semantics on the Postgres you already run, embeddable), a 15-line workflow, a comparison with DBOS Transact, Absurd and OpenWorkflow, when not to use it, and engineering highlights (chaos report, upgrade test, benchmarks, ADRs).
+- A short `docs/process/HOW-THIS-WAS-BUILT.md`: the daily agent routine and the files it works from (`CLAUDE.md`, `STATE.md`, `docs/BACKLOG.md`, `docs/CONVENTIONS.md`), linked from the README. Those files stay where they are, because the scheduled routine reads them by path. Move `docs/REVIEW.md` and `docs/REVIEW-0.2.md` into `docs/process/` and fix every link to them.
+- Update `docs/OUT_OF_SCOPE.md`, which still says v0.1.
+  **Done when:**
+- The README quick start CI job of day 66 is still green.
+- No link in the repository points at a moved file's old path (checked by a script).
+  **Commit:** `docs: readme for new readers`, `docs: how this was built`
+
+#### Day 87: Examples people search for
+
+**Goal:** Two examples that show signals and updates where they matter today.
+**Scope:**
+
+- An LLM tool loop with a human approval signal, with a fake model so it runs without an API key.
+- An Express app that starts a workflow in its own database transaction.
+  **Done when:**
+- Both run in the `examples` CI job.
+  **Commit:** `feat(examples): an agent loop with approval`, `feat(examples): transactional start from express`
+
+#### Day 88: The package scope
+
+**Goal:** The packages can be published under a scope the owner controls (R3).
+**Scope:**
+
+- A script that renames every package to a given scope (package names, imports, `.changeset/config.json`, API reports, docs), with tests.
+- If the owner has written the chosen scope into the "npm scope" section of `docs/RELEASING.md`, apply it. If not, land the script unapplied and write the owner action into the handoff note.
+  **Done when:**
+- The script renames a copy of the repository and `pnpm run verify` passes on the copy.
+- If applied: `pnpm run verify`, `api:check` and `scripts/smoke-install.sh` pass with the new names.
+  **Commit:** `chore(release): a scope rename script`
+
+#### Day 89: v0.3.0 preparation
+
+**Goal:** A release whose notes say what got safer and faster.
+**Scope:**
+
+- Changesets and `pnpm run release:version` to 0.3.0, the `0.3.0` section of `CHANGELOG.md`, `docs/UPGRADING.md` from 0.2.
+- An upgrade test from a database recorded by v0.2.0 with open runs, like the day 60 test.
+  **Done when:**
+- The upgrade test passes.
+- The release workflow's dry run is green, started by the owner with `v0.3.0-rc.1` (recorded in `STATE.md`).
+  **Commit:** `test: upgrade from v0.2.0`, `chore(release): v0.3.0`
+
+#### Day 90: Final hardening and the write-up
+
+**Goal:** The month ends green, with a record of how it was built.
+**Scope:**
+
+- Full chaos at 30 repetitions, benchmarks, the deadlock gate, the load job.
+- A draft write-up in `docs/process/` on building the engine over 90 days: the design, the bugs chaos and CI found, the numbers.
+- Update `docs/ROADMAP.md` for what comes after 0.3.
+  **Done when:**
+- Every CI and nightly job is green on three consecutive runs.
+- The write-up draft exists; the owner tags `v0.3.0` (written into the handoff note).
+  **Commit:** `docs: chaos and benchmarks for v0.3.0`, `docs: the 90-day write-up`
+
+---
+
 ## SECTION C: SPARE TASK POOL
 
 If the day finishes early, take from here in order, do not touch the next day's scope.
@@ -880,4 +1269,4 @@ If the day finishes early, take from here in order, do not touch the next day's 
 
 ## SECTION D: HIGH-RISK DAYS
 
-Days 5, 6, 12, 19, 21, 27, 32, 33, 34, 43, 53 and 56 carry the highest risk of overrun. If the scope has to be split on these days, preserve the core behavior and defer the ergonomics and the extra tests to `docs/DEFERRED.md`. Never give up the determinism, crash recovery and idempotency guarantees.
+Days 5, 6, 12, 19, 21, 27, 32, 33, 34, 43, 53, 56, 62, 64, 65, 75 and 80 carry the highest risk of overrun. If the scope has to be split on these days, preserve the core behavior and defer the ergonomics and the extra tests to `docs/DEFERRED.md`. Never give up the determinism, crash recovery and idempotency guarantees.
