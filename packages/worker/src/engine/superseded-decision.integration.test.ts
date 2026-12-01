@@ -198,4 +198,15 @@ describe("a superseded workflow task", () => {
 
     expect(await runRow(runId)).toEqual({ status: "COMPLETED", result: "signalled" });
   });
+
+  it("handles a cancellation whose decision a failed step attempt superseded", async () => {
+    const { runId, stepTask } = await startWithOpenStep();
+    await service.cancelRun(namespaceId, runId, "no longer needed");
+
+    const reports = await decideRacing([failAttemptOf(stepTask)]);
+    await decideNext();
+
+    expect(reports.map((report) => report.outcome)).toEqual(["superseded"]);
+    expect((await runRow(runId))?.status).toBe("CANCELLED");
+  });
 });
