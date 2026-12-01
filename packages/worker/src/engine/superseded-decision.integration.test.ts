@@ -14,9 +14,20 @@ import { createEngineTaskHandler, type DecisionReport } from "./task-handler.ts"
 const ONE_HOUR_MS = 3_600_000;
 const POLL = { queueName: "default", visibilityTimeoutMs: 30_000 } as const;
 
-type RacingWriter = () => Promise<void>;
+interface RacingWriter {
+  readonly sql: string;
+  readonly when: "before" | "after";
+  readonly write: () => Promise<void>;
+}
 
-function raceAfterHistoryRead(pool: Pool, armed: { writer?: RacingWriter }): Pool {
+function raceOn(pool: Pool, writers: RacingWriter[]): Pool {
+  async function fire(when: RacingWriter["when"], sql: string): Promise<void> {
+    const next = writers[0];
+    if (next?.when === when && sql.includes(next.sql)) {
+      writers.shift();
+      await next.write();
+    }
+  }
   return new Proxy(pool, {
     get(target, property): unknown {
       const value: unknown = Reflect.get(target, property, target);
@@ -28,12 +39,9 @@ function raceAfterHistoryRead(pool: Pool, armed: { writer?: RacingWriter }): Poo
         return bound;
       }
       return async (...args: unknown[]) => {
+        await fire("before", String(args[0]));
         const result = await bound(...args);
-        const writer = armed.writer;
-        if (writer !== undefined && String(args[0]).includes("read_run_events")) {
-          delete armed.writer;
-          await writer();
-        }
+        await fire("after", String(args[0]));
         return result;
       };
     },
@@ -112,27 +120,62 @@ describe("a superseded workflow task", () => {
     return task;
   }
 
+  async function startWithOpenStep(): Promise<{ runId: string; stepTask: LeasedTask }> {
+    const started = await service.startRun(namespaceId, { workflowType: "signal-or-step" });
+    const first = await takeOne("WORKFLOW_TASK");
+    await handlerOver(pool)(first, context);
+    await queue.ack(first.id, first.leaseToken);
+    return { runId: started.run.runId, stepTask: await takeOne("STEP_TASK") };
+  }
+
+  function failAttemptOf(stepTask: LeasedTask): RacingWriter {
+    return {
+      sql: "read_run_events",
+      when: "after",
+      write: async () => {
+        await handlerOver(pool)(stepTask, context);
+      },
+    };
+  }
+
+  async function decideRacing(writers: RacingWriter[]): Promise<DecisionReport[]> {
+    const task = await takeOne("WORKFLOW_TASK");
+    const reports: DecisionReport[] = [];
+    await handlerOver(raceOn(pool, writers), reports)(task, context);
+    await queue.ack(task.id, task.leaseToken);
+    expect(writers).toEqual([]);
+    return reports;
+  }
+
+  async function decideNext(): Promise<void> {
+    const next = await takeOne("WORKFLOW_TASK");
+    await handlerOver(pool)(next, context);
+    await queue.ack(next.id, next.leaseToken);
+  }
+
+  async function pendingWorkflowTasks(runId: string): Promise<number> {
+    const pending = await pool.query(
+      "select 1 from tasks where run_id = $1 and task_type = 'WORKFLOW_TASK' and state = 'PENDING' and visible_at <= $2",
+      [runId, now],
+    );
+    return pending.rowCount ?? 0;
+  }
+
+  async function runRow(runId: string): Promise<{ status: string; result: unknown } | undefined> {
+    const run = await pool.query<{ status: string; result: unknown }>(
+      "select status, result from workflow_runs where id = $1",
+      [runId],
+    );
+    return run.rows[0];
+  }
+
   async function runUntilSignalRacesStepFailure(): Promise<{
     runId: string;
     reports: DecisionReport[];
   }> {
-    const plain = handlerOver(pool);
-    const started = await service.startRun(namespaceId, { workflowType: "signal-or-step" });
-    const runId = started.run.runId;
-    const first = await takeOne("WORKFLOW_TASK");
-    await plain(first, context);
-    await queue.ack(first.id, first.leaseToken);
-    const stepTask = await takeOne("STEP_TASK");
+    const { runId, stepTask } = await startWithOpenStep();
     await service.signalRun(namespaceId, runId, "go", "signalled");
-    const signalTask = await takeOne("WORKFLOW_TASK");
-    const armed: { writer?: RacingWriter } = {
-      writer: async () => {
-        await plain(stepTask, context);
-      },
-    };
-    const reports: DecisionReport[] = [];
-    await handlerOver(raceAfterHistoryRead(pool, armed), reports)(signalTask, context);
-    await queue.ack(signalTask.id, signalTask.leaseToken);
+    const reports = await decideRacing([failAttemptOf(stepTask)]);
     return { runId, reports };
   }
 
@@ -145,24 +188,14 @@ describe("a superseded workflow task", () => {
       [runId],
     );
     expect(retry.rows[0]?.visible_at.getTime()).toBe(now.getTime() + ONE_HOUR_MS);
-    const pending = await pool.query(
-      "select 1 from tasks where run_id = $1 and task_type = 'WORKFLOW_TASK' and state = 'PENDING' and visible_at <= $2",
-      [runId, now],
-    );
-    expect(pending.rowCount).toBe(1);
+    expect(await pendingWorkflowTasks(runId)).toBe(1);
   });
 
   it("handles the signal on the next poll without moving the clock", async () => {
     const { runId } = await runUntilSignalRacesStepFailure();
 
-    const next = await takeOne("WORKFLOW_TASK");
-    await handlerOver(pool)(next, context);
-    await queue.ack(next.id, next.leaseToken);
+    await decideNext();
 
-    const run = await pool.query<{ status: string; result: unknown }>(
-      "select status, result from workflow_runs where id = $1",
-      [runId],
-    );
-    expect(run.rows[0]).toEqual({ status: "COMPLETED", result: "signalled" });
+    expect(await runRow(runId)).toEqual({ status: "COMPLETED", result: "signalled" });
   });
 });
