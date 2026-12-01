@@ -136,26 +136,23 @@ describe("a superseded workflow task", () => {
     return { runId, reports };
   }
 
-  it.fails(
-    "leaves a workflow task for the run when a step attempt fails while a signal is being decided",
-    async () => {
-      const { runId, reports } = await runUntilSignalRacesStepFailure();
+  it("leaves a workflow task for the run when a step attempt fails while a signal is being decided", async () => {
+    const { runId, reports } = await runUntilSignalRacesStepFailure();
 
-      expect(reports.map((report) => report.outcome)).toEqual(["superseded"]);
-      const retry = await pool.query<{ visible_at: Date }>(
-        "select visible_at from tasks where run_id = $1 and task_type = 'STEP_TASK'",
-        [runId],
-      );
-      expect(retry.rows[0]?.visible_at.getTime()).toBe(now.getTime() + ONE_HOUR_MS);
-      const pending = await pool.query(
-        "select 1 from tasks where run_id = $1 and task_type = 'WORKFLOW_TASK' and state = 'PENDING' and visible_at <= $2",
-        [runId, now],
-      );
-      expect(pending.rowCount).toBe(1);
-    },
-  );
+    expect(reports.map((report) => report.outcome)).toEqual(["superseded"]);
+    const retry = await pool.query<{ visible_at: Date }>(
+      "select visible_at from tasks where run_id = $1 and task_type = 'STEP_TASK'",
+      [runId],
+    );
+    expect(retry.rows[0]?.visible_at.getTime()).toBe(now.getTime() + ONE_HOUR_MS);
+    const pending = await pool.query(
+      "select 1 from tasks where run_id = $1 and task_type = 'WORKFLOW_TASK' and state = 'PENDING' and visible_at <= $2",
+      [runId, now],
+    );
+    expect(pending.rowCount).toBe(1);
+  });
 
-  it.fails("handles the signal on the next poll without moving the clock", async () => {
+  it("handles the signal on the next poll without moving the clock", async () => {
     const { runId } = await runUntilSignalRacesStepFailure();
 
     const next = await takeOne("WORKFLOW_TASK");

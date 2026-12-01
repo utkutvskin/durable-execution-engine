@@ -171,8 +171,13 @@ function openStepIds(events: readonly WorkflowEvent[]): WorkflowEvent[] {
  * enqueues a `WORKFLOW_TASK` so the run moves on. Tasks of closed
  * runs are acknowledged without effect, and redelivered tasks change
  * nothing. A workflow task that decided from a history another writer has
- * since extended records nothing and reports `superseded`: whoever wrote the
- * newer event also enqueued the task that sees it.
+ * since extended records nothing and reports `superseded`. Not every writer
+ * enqueues a workflow task with its event (a failed step attempt does not),
+ * so before the superseded task is acknowledged the handler enqueues one for
+ * the run, visible at once, unless the run has closed meanwhile. The queue
+ * merges it with a workflow task the run already has pending, so the run is
+ * decided once more and the event that triggered the superseded task is not
+ * lost.
  *
  * With `router` and `workerId`, a decision that leaves the run open claims it
  * for this worker (see `createStickyRouter`) and a decision that closes it
@@ -317,6 +322,19 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     }
   }
 
+  async function handOverSupersededTask(task: LeasedTask, workflowType: string): Promise<void> {
+    const current = await readRun(task.runId);
+    if (current !== undefined && !isTerminalState(current.status)) {
+      await enqueueWorkflowTask(task, "superseded");
+    }
+    options.onDecision?.({
+      runId: task.runId,
+      workflowType,
+      outcome: "superseded",
+      recordedEvents: 0,
+    });
+  }
+
   async function handleWorkflowTask(task: LeasedTask): Promise<void> {
     const run = await readRun(task.runId);
     if (run === undefined || isTerminalState(run.status)) {
@@ -364,12 +382,7 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     } catch (error) {
       decider.invalidate(task.runId);
       if (error instanceof ConcurrencyError) {
-        options.onDecision?.({
-          runId: task.runId,
-          workflowType: started.workflowType,
-          outcome: "superseded",
-          recordedEvents: 0,
-        });
+        await handOverSupersededTask(task, started.workflowType);
         return;
       }
       throw error;
