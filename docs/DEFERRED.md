@@ -203,15 +203,10 @@ A cut cannot leave a timer, a child workflow, an event wait without a timeout or
 
 ## The v0.2.0 tag and its release run (day 60)
 
-The release commit is `b9f7057` (`chore(release): v0.2.0`) on `main`, with every package at 0.2.0 and the `0.2.0` section in `CHANGELOG.md`. The session could not start the release pipeline: the git proxy refused the push of the pre-release tag `v0.2.0-rc.1` with HTTP 403, and starting `release.yml` by hand from the session was not permitted. So the release workflow has not run for `v0.2.0`, and nothing is published. The README quick start was proven from the packed 0.2.0 tarballs instead (`scripts/smoke-install.sh`, the hello run `COMPLETED`). To close this, from a clone with `main` checked out, following `docs/RELEASING.md`:
+Closed on 2026-12-01 except for npm. The owner pushed `v0.1.1` on `b26e5d9` (no release run: `release.yml` did not exist at that commit), `v0.2.0-rc.1` on `b9f7057` (dry run green in every job, draft deleted) and `v0.2.0` on `b9f7057`. In the `v0.2.0` run `verify` and `image` passed, so `ghcr.io/utkutvskin/durable-execution-engine` carries `0.2.0`, `0.2`, `0` and `latest`. The `npm` job failed with `E404` on `@dee/core` and published nothing: the `@dee` scope on npm belongs to another account. `github-release` was skipped, and the owner created the `v0.2.0` release by hand.
 
-```sh
-git checkout main && git pull --ff-only
-git tag -a v0.2.0-rc.1 -m "v0.2.0-rc.1" "$(git log --format=%H --grep='^chore(release): v0.2.0' -n 1)"
-git push origin v0.2.0-rc.1
-# wait for the release run to be green, delete its draft release, then:
-git tag -a v0.2.0 -m "v0.2.0" "$(git log --format=%H --grep='^chore(release): v0.2.0' -n 1)"
-git push origin v0.2.0
-```
+Still open:
 
-The real publish needs the one-time npm and GHCR steps of `docs/RELEASING.md` first; without them the `npm` and `image` jobs of the `v0.2.0` run cannot publish. The `v0.1.1` tag (day 40) is still missing too.
+- Rename the packages to a scope the owner controls, then release `0.2.1` through the pipeline (`docs/RELEASING.md`, npm scope).
+- Publish each renamed package once by hand and add `release.yml` as its trusted publisher.
+- Make the GHCR package public and link it to the repository.
