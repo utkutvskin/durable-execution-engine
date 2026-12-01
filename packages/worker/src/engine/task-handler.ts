@@ -223,13 +223,13 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     },
   });
 
-  async function enqueueFollowUp(task: LeasedTask): Promise<void> {
+  async function enqueueWorkflowTask(task: LeasedTask, reason: string): Promise<void> {
     await options.queue.enqueue({
       namespaceId: task.namespaceId,
       runId: task.runId,
       queueName: options.queueName,
       taskType: "WORKFLOW_TASK",
-      payload: { reason: "step_completed" },
+      payload: { reason },
     });
   }
 
@@ -469,7 +469,7 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     await takeStepRateLimits(task);
     const outcome = await processor.process(task, { signal });
     if (outcome.status === "dead_lettered") {
-      await enqueueFollowUp(task);
+      await enqueueWorkflowTask(task, "step_completed");
     }
   }
 
