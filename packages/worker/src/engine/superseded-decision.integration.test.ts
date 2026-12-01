@@ -229,4 +229,25 @@ describe("a superseded workflow task", () => {
     expect((await runRow(runId))?.status).toBe("TERMINATED");
     expect(await pendingWorkflowTasks(runId)).toBe(0);
   });
+
+  it("merges the handed over task with a workflow task the run already has pending", async () => {
+    const { runId, stepTask } = await startWithOpenStep();
+    await service.signalRun(namespaceId, runId, "go", "first");
+
+    await decideRacing([
+      failAttemptOf(stepTask),
+      {
+        sql: "from workflow_runs where id",
+        when: "before",
+        write: async () => {
+          await service.signalRun(namespaceId, runId, "go", "second");
+        },
+      },
+    ]);
+
+    expect(await pendingWorkflowTasks(runId)).toBe(1);
+    await decideNext();
+    expect(await runRow(runId)).toEqual({ status: "COMPLETED", result: "first" });
+    expect(await pendingWorkflowTasks(runId)).toBe(0);
+  });
 });
