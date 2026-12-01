@@ -14,6 +14,17 @@ Field glossary:
 
 ---
 
+## Day 61: the superseded decision
+
+- **Status:** DONE
+- **Completed day:** 61
+- **Files added or changed:** new `packages/worker/src/engine/superseded-decision.integration.test.ts` (5 tests), `packages/worker/src/engine/task-handler.ts` (`handOverSupersededTask`, `enqueueWorkflowTask`, TSDoc of `createEngineTaskHandler`), new `test/tooling/run-event-writers.test.ts` (4 tests), `docs/DECISIONS.md` (ADR-0071), `docs/CONCEPTS.md`, `README.md`
+- **Technical decisions:** ADR-0071 in `docs/DECISIONS.md`: on `ConcurrencyError` the handler enqueues a workflow task for the run (reason `superseded`, no delay) before the task is acked, unless the run has closed; a nack was rejected because it raises `attempts`, which the poison threshold counts. The ADR's table lists every writer of `run_events` and whether it enqueues. No new dependency, no migration.
+- **BLOCKER:** -
+- **Handoff note:** `pnpm run verify` is green locally (224 test files, 1749 tests) and `pnpm run api:check` reports no change. The baseline was red at the start of the day: `test/release/release.test.ts` ("lists every document under docs in the readme") failed because `docs/REVIEW-0.2.md` was not in the README; fixed in `docs: list the v0.2.0 review in the readme`. **Done, each with a test:** R1 reproduces in `superseded-decision.integration.test.ts`: the reproduction test "leaves a workflow task for the run when a step attempt fails while a signal is being decided" and "handles the signal on the next poll without moving the clock" were committed as `it.fails` (red: no pending workflow task, and no task ready at the unmoved fake clock while the step retry waits an hour) and turned green with the fix. The race is driven deterministically by a pool proxy that runs the failing step task right after the decision reads its history. Further tests: a cancellation as the trigger, a run terminated between the `ConcurrencyError` and the hand-over (no task is left; checked red with the closed-run guard removed), and a hand-over merging with a workflow task already pending. `test/tooling/run-event-writers.test.ts` scans `packages/*/src` and the migrations for writers of `run_events` and fails when ADR-0071 does not name one (checked red by removing two names). `docs/CONCEPTS.md` repeated the wrong claim of the TSDoc and is corrected. Only `AttemptLog.recordFailure` appends without enqueuing while leaving the run open (besides `enforceWorkflowTimeout`, which the engine does not call). 12 commits. Day 62 (lock hierarchy) is next.
+
+---
+
 ## Day 60: v0.2.0
 
 - **Status:** DONE
