@@ -209,4 +209,24 @@ describe("a superseded workflow task", () => {
     expect(reports.map((report) => report.outcome)).toEqual(["superseded"]);
     expect((await runRow(runId))?.status).toBe("CANCELLED");
   });
+
+  it("leaves no workflow task behind when the run closes before the superseded task is handed over", async () => {
+    const { runId, stepTask } = await startWithOpenStep();
+    await service.signalRun(namespaceId, runId, "go", "signalled");
+
+    const reports = await decideRacing([
+      failAttemptOf(stepTask),
+      {
+        sql: "from workflow_runs where id",
+        when: "before",
+        write: async () => {
+          await service.terminateRun(namespaceId, runId, "operator");
+        },
+      },
+    ]);
+
+    expect(reports.map((report) => report.outcome)).toEqual(["superseded"]);
+    expect((await runRow(runId))?.status).toBe("TERMINATED");
+    expect(await pendingWorkflowTasks(runId)).toBe(0);
+  });
 });
