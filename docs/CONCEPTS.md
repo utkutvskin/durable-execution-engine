@@ -64,7 +64,7 @@ The engine guarantees that the **recorded outcome** of a step happens once. It c
 - Prefer upserts to inserts. The ETL example loads rows by id.
 - Check before you act when the external system allows it.
 
-The engine applies the same discipline to itself. A result is keyed by a logical attempt key and written in the same transaction as its event, so a duplicate delivery finds the result and records nothing. A workflow task decided from a history another writer has since extended records nothing and is superseded by that writer's own task.
+The engine applies the same discipline to itself. A result is keyed by a logical attempt key and written in the same transaction as its event, so a duplicate delivery finds the result and records nothing. A workflow task decided from a history another writer has since extended records nothing. Not every writer enqueues a workflow task with its event (a failed step attempt does not), so before the superseded task is acknowledged the worker enqueues a new workflow task for the run, visible at once and merged with one already pending, unless the run has closed. The signal, cancellation or update that triggered the superseded task is decided on the next poll instead of waiting for the next unrelated event. ADR-0071 lists every writer of the event log and whether it enqueues.
 
 Starting a run is idempotent as well. `POST /v1/runs` with an `Idempotency-Key` header creates the run once; a repeat in the same namespace returns it with `"created": false`, and a reuse with a different input is a 409.
 
