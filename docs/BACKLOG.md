@@ -992,6 +992,7 @@ Days 61 to 90 are planned from `docs/REVIEW-0.2.md`. Read the finding a day name
 
 - Give the 1,000-run tests explicit budgets sized by measured throughput, or shrink them to what they need to prove.
 - A nightly job that runs `pnpm run verify` three times in parallel under a two-CPU limit.
+- Fix the known flake in `examples/etl-pipeline/src/etl-pipeline.integration.test.ts` ("retries a flaky partition without reading the others again" saw `RUNNING` instead of `COMPLETED` in CI run on `d71d3da`, then passed on the next two commits).
   **Done when:**
 - Three parallel copies of the engine suites pass locally, including `batch.integration.test.ts`.
 - The nightly job is green twice in a row.
