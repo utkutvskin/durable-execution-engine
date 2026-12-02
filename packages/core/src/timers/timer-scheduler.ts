@@ -129,6 +129,7 @@ const DEFAULT_BATCH_SIZE = 100;
 
 interface LockedRunRow {
   id: string;
+  parent_run_id: string | null;
   namespace_id: string;
   status: string;
   traceparent: string | null;
@@ -173,6 +174,14 @@ async function enqueueTimerTasks(
     [timers.map((timer) => timer.run_id)],
   );
   return new Map(pending.rows.map((row) => [row.run_id, row.id]));
+}
+
+function timeoutParentHeld(
+  timer: DueTimerRow,
+  runsById: ReadonlyMap<string, LockedRunRow>,
+): boolean {
+  const parentRunId = runsById.get(timer.run_id)?.parent_run_id ?? null;
+  return !isTimeoutTimerId(timer.timer_id) || parentRunId === null || runsById.has(parentRunId);
 }
 
 function timeoutFiredTimer(timer: DueTimerRow, now: Date): FiredTimer {
@@ -285,19 +294,20 @@ export function createTimerScheduler(pool: Pool, options: TimerSchedulerOptions)
     limit: number,
   ): Promise<Map<string, LockedRunRow>> {
     const runs = await client.query<LockedRunRow>(
-      `select r.id, r.namespace_id, r.status, r.traceparent, r.queue_name,
-              greatest(
-                run_event_sequence(r.id),
-                coalesce((select s.last_sequence_number from run_snapshots s where s.run_id = r.id), 0)
-              ) as current_seq
-       from workflow_runs r
-       where r.id in (
-         select timers.run_id from timers
+      `with due as (
+         select timers.run_id, q.parent_run_id from timers
          join workflow_runs q on q.id = timers.run_id
          where timers.state = 'PENDING' and timers.fire_at <= $1 and q.queue_name = $2
          order by timers.fire_at, timers.id
          limit $3
        )
+       select r.id, r.parent_run_id, r.namespace_id, r.status, r.traceparent, r.queue_name,
+              greatest(
+                run_event_sequence(r.id),
+                coalesce((select s.last_sequence_number from run_snapshots s where s.run_id = r.id), 0)
+              ) as current_seq
+       from workflow_runs r
+       where r.id in (select due.run_id from due union select due.parent_run_id from due)
        order by r.id
        for no key update of r skip locked`,
       [now, options.queueName, limit],
@@ -320,7 +330,8 @@ export function createTimerScheduler(pool: Pool, options: TimerSchedulerOptions)
          for update of timers skip locked`,
         [now, [...runs.keys()], limit],
       );
-      const first = due.rows[0];
+      const ready = due.rows.filter((timer) => timeoutParentHeld(timer, runs));
+      const first = ready[0];
       if (first === undefined) {
         await client.query("commit");
         return undefined;
@@ -333,8 +344,8 @@ export function createTimerScheduler(pool: Pool, options: TimerSchedulerOptions)
             ? { fired: [], cancelled: 1, traces: [] }
             : { fired: [fired], cancelled: 0, traces: [] };
       } else {
-        const cut = due.rows.findIndex((timer) => isTimeoutTimerId(timer.timer_id));
-        const batch = cut < 0 ? due.rows : due.rows.slice(0, cut);
+        const cut = ready.findIndex((timer) => isTimeoutTimerId(timer.timer_id));
+        const batch = cut < 0 ? ready : ready.slice(0, cut);
         outcome = await fireWorkflowTimers(client, batch, runs, now);
       }
       await client.query("commit");
