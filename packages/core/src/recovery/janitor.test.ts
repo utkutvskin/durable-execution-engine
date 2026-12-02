@@ -381,41 +381,38 @@ describe("janitor", () => {
     expect(later.map((task) => task.runId)).toEqual([runId]);
   });
 
-  it(
-    "recovers the stalled runs it can lock and skips a run another transaction holds",
-    async () => {
-      const clock = movableClock();
-      const janitor = createJanitor(database.pool, { clock });
-      const held = await createRun(START);
-      const free = await createRun(START);
-      clock.advance(60_000);
-      const holder = await database.pool.connect();
-      try {
-        await holder.query("begin");
-        const pid = await holder.query<{ pid: number }>("select pg_backend_pid() as pid");
-        await holder.query("select 1 from workflow_runs where id = $1 for update", [held]);
-        const progress = { settled: false };
-        const recovery = janitor
-          .recoverStalledRuns({ graceMs: 30_000, queueName: "q" })
-          .finally(() => {
-            progress.settled = true;
-          });
-        const holderPid = pid.rows[0]?.pid ?? 0;
-        let blocked = false;
-        while (!progress.settled && !blocked) {
-          blocked = await blockedBy(holderPid);
-        }
-        await holder.query("commit");
-        const recovered = await recovery;
-        expect({ blocked, recovered: recovered.map((run) => run.runId) }).toEqual({
-          blocked: false,
-          recovered: [free],
+  it("recovers the stalled runs it can lock and skips a run another transaction holds", async () => {
+    const clock = movableClock();
+    const janitor = createJanitor(database.pool, { clock });
+    const held = await createRun(START);
+    const free = await createRun(START);
+    clock.advance(60_000);
+    const holder = await database.pool.connect();
+    try {
+      await holder.query("begin");
+      const pid = await holder.query<{ pid: number }>("select pg_backend_pid() as pid");
+      await holder.query("select 1 from workflow_runs where id = $1 for update", [held]);
+      const progress = { settled: false };
+      const recovery = janitor
+        .recoverStalledRuns({ graceMs: 30_000, queueName: "q" })
+        .finally(() => {
+          progress.settled = true;
         });
-      } finally {
-        holder.release();
+      const holderPid = pid.rows[0]?.pid ?? 0;
+      let blocked = false;
+      while (!progress.settled && !blocked) {
+        blocked = await blockedBy(holderPid);
       }
-    },
-  );
+      await holder.query("commit");
+      const recovered = await recovery;
+      expect({ blocked, recovered: recovered.map((run) => run.runId) }).toEqual({
+        blocked: false,
+        recovered: [free],
+      });
+    } finally {
+      holder.release();
+    }
+  });
 
   it("rejects a negative grace period", async () => {
     const janitor = createJanitor(database.pool);
