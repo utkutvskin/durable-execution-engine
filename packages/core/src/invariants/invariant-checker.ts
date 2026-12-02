@@ -14,6 +14,7 @@ export const INVARIANT_NAMES = [
   "step-result-written-once",
   "projection-consistent",
   "timer-fired-once",
+  "closed-run-timers-settled",
   "concurrency-limit-held",
 ] as const;
 
@@ -78,6 +79,9 @@ export interface InvariantCheckOptions {
  *   terminal whenever the log is.
  * - `timer-fired-once`: a timer has at most one `timer_fired` event, a fired
  *   timer has its event and no timer fired before it was due.
+ * - `closed-run-timers-settled`: a run that is no longer `RUNNING` keeps no
+ *   `PENDING` timer, since closing a run cancels its timers in the same
+ *   transaction (ADR-0072).
  * - `concurrency-limit-held`: the slot history of a concurrency key never
  *   has more runs (or step executions) holding a slot at once than the
  *   limit of the one that acquired last, a leased task of a run with a
@@ -345,6 +349,27 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
         violation(
           "timer-fired-once",
           `timer "${row.timer_id}" fired before it was due`,
+          row.run_id,
+        ),
+      );
+    }
+    const pendingAfterClose = await pool.query<{
+      run_id: string;
+      timer_id: string;
+      status: string;
+    }>(
+      `select t.run_id, t.timer_id, r.status from timers t
+       join workflow_runs r on r.id = t.run_id
+       where t.state = 'PENDING' and r.status <> 'RUNNING'
+         and ($1::uuid[] is null or t.run_id = any($1::uuid[]))
+       order by t.run_id, t.timer_id`,
+      [runIds],
+    );
+    for (const row of pendingAfterClose.rows) {
+      violations.push(
+        violation(
+          "closed-run-timers-settled",
+          `timer "${row.timer_id}" is still pending on a ${row.status} run`,
           row.run_id,
         ),
       );

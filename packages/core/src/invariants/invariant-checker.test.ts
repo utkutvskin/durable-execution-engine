@@ -194,6 +194,38 @@ describe("invariant checker", () => {
     expect(details).toContain('timer "t1" fired before it was due');
   });
 
+  async function closedRunWithTimer(timerState: "PENDING" | "CANCELLED"): Promise<string> {
+    const runId = await createRun([
+      { type: "timer_started", timerId: "t1", fireAt: "2030-01-01T00:00:00.000Z" },
+      { type: "run_completed", result: 1 },
+    ]);
+    await refreshProjection(database.pool, store, runId);
+    await database.pool.query(
+      `insert into timers (run_id, timer_id, fire_at, state, fired_at)
+       values ($1, 't1', '2030-01-01T00:00:00.000Z', $2, case when $2 = 'PENDING' then null else now() end)`,
+      [runId, timerState],
+    );
+    return runId;
+  }
+
+  it("flags a pending timer left on a closed run", async () => {
+    const runId = await closedRunWithTimer("PENDING");
+    const violations = await violationsOf(runId);
+    expect(violations).toEqual([
+      {
+        invariant: "closed-run-timers-settled",
+        runId,
+        taskId: null,
+        detail: 'timer "t1" is still pending on a COMPLETED run',
+      },
+    ]);
+  });
+
+  it("accepts a cancelled timer on a closed run", async () => {
+    const runId = await closedRunWithTimer("CANCELLED");
+    expect(await violationsOf(runId)).toEqual([]);
+  });
+
   it("limits the check to the given runs", async () => {
     const stalled = await createRun();
     const other = await createRun();
