@@ -85,22 +85,44 @@ describe("timer scheduler lock order", () => {
     return outcomes;
   }
 
-  it(
-    `purges a closed run with a due timer while the scheduler fires it, ${String(ROUNDS)} times without a deadlock`,
-    async () => {
-      for (let round = 0; round < ROUNDS; round += 1) {
-        const runId = await closedRunWithDueTimer();
-        const holder = await database.pool.connect();
-        try {
-          const outcomes = await purgeWhileTicking(holder, runId);
-          expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
-        } finally {
-          holder.release();
-        }
-        const left = await database.pool.query("select 1 from timers where run_id = $1", [runId]);
-        expect(left.rowCount).toBe(0);
+  it(`purges a closed run with a due timer while the scheduler fires it, ${String(ROUNDS)} times without a deadlock`, async () => {
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const runId = await closedRunWithDueTimer();
+      const holder = await database.pool.connect();
+      try {
+        const outcomes = await purgeWhileTicking(holder, runId);
+        expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
+      } finally {
+        holder.release();
       }
-    },
-    30_000,
-  );
+      const left = await database.pool.query("select 1 from timers where run_id = $1", [runId]);
+      expect(left.rowCount).toBe(0);
+    }
+  }, 30_000);
+
+  it("skips the timer of a run another transaction holds and fires it on the next tick", async () => {
+    const runs = await database.pool.query<{ id: string }>(
+      `insert into workflow_runs (namespace_id, workflow_type, queue_name)
+       values ($1, 'sleeper', $2), ($1, 'sleeper', $2) returning id`,
+      [namespaceId, QUEUE],
+    );
+    const [held = "", free = ""] = runs.rows.map((run) => run.id);
+    await database.pool.query(
+      "insert into timers (run_id, timer_id, fire_at) values ($1, 'wake', $3), ($2, 'wake', $3)",
+      [held, free, CLOSED_AT],
+    );
+    const scheduler = createTimerScheduler(database.pool, { queueName: QUEUE, clock });
+    const holder = await database.pool.connect();
+    try {
+      await holder.query("begin");
+      await holder.query("select 1 from workflow_runs where id = $1 for update", [held]);
+      const first = await scheduler.tick();
+      expect(first.fired.map((timer) => timer.runId)).toEqual([free]);
+      await holder.query("commit");
+    } finally {
+      holder.release();
+    }
+    const second = await scheduler.tick();
+    expect(second.fired.map((timer) => timer.runId)).toEqual([held]);
+  });
 });
