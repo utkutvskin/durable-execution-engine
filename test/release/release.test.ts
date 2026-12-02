@@ -6,6 +6,7 @@ import { HELP_TEXT } from "../../packages/cli/src/main.ts";
 import { workflows } from "../../examples/hello/src/index.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+const LAST_MIGRATION_OF_V020 = "0039_reset_and_batches";
 
 function read(relative: string): string {
   return readFileSync(path.join(root, relative), "utf8");
@@ -190,9 +191,9 @@ describe("release 0.2.0", () => {
     }
   });
 
-  it("names in the upgrade guide exactly the migrations added since v0.1.1", () => {
+  it("names in the upgrade guide exactly the migrations v0.2.0 added to v0.1.1", () => {
     const old = migrationsOfV011();
-    const added = migrationIds().filter((id) => !old.includes(id));
+    const added = migrationIds().filter((id) => !old.includes(id) && id <= LAST_MIGRATION_OF_V020);
     const guide = read("docs/UPGRADING.md");
     expect(old).toHaveLength(20);
     expect(guide).toContain(`adds ${String(added.length)} migrations`);
