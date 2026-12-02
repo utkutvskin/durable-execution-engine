@@ -70,7 +70,7 @@ Starting a run is idempotent as well. `POST /v1/runs` with an `Idempotency-Key` 
 
 ## Timers and schedules
 
-`ctx.sleep(ms)` appends a `timer_started` event and a row in `timers`. The run is suspended and consumes nothing. The timer loop fires due timers from the database in due-time order, so a sleep survives restarts and a worker that was down for an hour fires every missed timer when it returns. A timer that fires for a run that has already closed is closed without effect.
+`ctx.sleep(ms)` appends a `timer_started` event and a row in `timers`. The run is suspended and consumes nothing. The timer loop fires due timers from the database in due-time order, so a sleep survives restarts and a worker that was down for an hour fires every missed timer when it returns. Closing a run cancels its pending timers in the same transaction, so a run that has closed has no timer left to fire.
 
 A **schedule** is a cron expression, a time zone and an overlap policy (`skip`, `buffer_one` or `allow_all`) stored in Postgres. The schedule loop starts a run for each trigger, including the ones missed during downtime, and a trigger ledger makes each trigger start exactly one run even with several loops racing. Schedules can be paused, resumed and backfilled over a past range.
 
@@ -171,7 +171,7 @@ A worker sends the acks and the heartbeats of the tasks that finish or beat in t
 
 Some work must happen once per queue, not once per process: firing due timers, starting cron runs, reclaiming expired leases and recovering stalled runs, compacting closed histories. Every engine is a candidate, and the one that holds a Postgres session advisory lock for its queue and schema runs those loops; the others only run tasks. A candidate tries the lock once per lease period (one second by default) on a session of its own. Postgres releases a session lock when the session ends, so when a leader's process dies, the next attempt of another engine takes over, within two lease periods; a leader that loses its session stops its loops at once. The loops were already safe to run in several processes, so a short overlap during a handover costs duplicated reads, not duplicated effects.
 
-Due timers are fired in batches: one transaction takes up to a hundred due timers with `for update skip locked`, locks their runs, appends one `timer_fired` per timer, marks them fired and enqueues one workflow task per run.
+Due timers are fired in batches: one transaction locks the runs of up to a hundred due timers with `skip locked`, then takes the timers themselves, appends one `timer_fired` per timer, marks them fired and enqueues one workflow task per run. A timer whose run another transaction holds fires on the next tick. Every path locks the run before its tasks and timers, in the order of ADR-0072, so the timer loop, the janitor and the retention purge cannot deadlock each other.
 
 Workers poll, backing off to half a second when the queue is empty. With wake-ups on, the `tasks` insert trigger sends one `NOTIFY` per transaction and queue, and an engine listening on a dedicated session polls at once. The notification is only a hint: polling stays on, so a notification lost while the listening session reconnects costs latency, never a task. See `docs/DEPLOYMENT.md` for the sessions this needs behind a connection pooler.
 
@@ -201,7 +201,7 @@ With a read replica (`DATABASE_READ_URL`, `wf serve --database-read-url`), the A
 
 ## Run and execution timeouts
 
-A run can bound its own life. `runTimeoutMs` ends one run, `executionTimeoutMs` ends a whole continue-as-new chain at a fixed deadline. Both are set when the run starts: `POST /v1/runs` accepts them in the body, and `ctx.startChild` and `ctx.executeChild` accept them in their options. A run created with a timeout gets a durable timer (`run-timeout`, `execution-timeout`) in the same transaction. When it comes due, the timer loop appends `run_timed_out` (with `kind` `run` or `execution`) and closes the run: the run becomes `TIMED_OUT`, its waiting tasks are withdrawn and its parent receives a `child_failed` event named `TimedOutError`. A run that closed first just cancels its timer. A continued run keeps the chain's deadline and restarts its own run timeout.
+A run can bound its own life. `runTimeoutMs` ends one run, `executionTimeoutMs` ends a whole continue-as-new chain at a fixed deadline. Both are set when the run starts: `POST /v1/runs` accepts them in the body, and `ctx.startChild` and `ctx.executeChild` accept them in their options. A run created with a timeout gets a durable timer (`run-timeout`, `execution-timeout`) in the same transaction. When it comes due, the timer loop appends `run_timed_out` (with `kind` `run` or `execution`) and closes the run: the run becomes `TIMED_OUT`, its waiting tasks are withdrawn and its parent receives a `child_failed` event named `TimedOutError`. A run that closed first cancelled its timer when it closed. A continued run keeps the chain's deadline and restarts its own run timeout.
 
 `ctx.sleep()` rejects a negative, `NaN` or infinite duration with an `InvalidSleepDurationError`.
 
