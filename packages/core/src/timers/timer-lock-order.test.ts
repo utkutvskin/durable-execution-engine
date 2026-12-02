@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PoolClient } from "pg";
 import { createIsolatedDatabase, type IsolatedSchema } from "../db/test-harness.ts";
+import { EXECUTION_TIMEOUT_TIMER_ID } from "../timeouts/run-timeouts.ts";
 import { createTimerScheduler, type TickReport } from "./timer-scheduler.ts";
 
 const QUEUE = "default/workflows";
@@ -125,4 +126,53 @@ describe("timer scheduler lock order", () => {
     const second = await scheduler.tick();
     expect(second.fired.map((timer) => timer.runId)).toEqual([held]);
   });
+
+  it.fails(
+    "does not hold a child run while it waits for the parent to time the child out",
+    async () => {
+      const parent = await database.pool.query<{ id: string }>(
+        "insert into workflow_runs (namespace_id, workflow_type, queue_name) values ($1, 'parent', $2) returning id",
+        [namespaceId, QUEUE],
+      );
+      const parentId = parent.rows[0]?.id ?? "";
+      const child = await database.pool.query<{ id: string }>(
+        `insert into workflow_runs (namespace_id, workflow_type, queue_name, parent_run_id)
+       values ($1, 'child', $2, $3) returning id`,
+        [namespaceId, QUEUE, parentId],
+      );
+      const childId = child.rows[0]?.id ?? "";
+      await database.pool.query(
+        "insert into timers (run_id, timer_id, fire_at) values ($1, $2, $3)",
+        [childId, EXECUTION_TIMEOUT_TIMER_ID, CLOSED_AT],
+      );
+      const scheduler = createTimerScheduler(database.pool, { queueName: QUEUE, clock });
+      const holder = await database.pool.connect();
+      try {
+        await holder.query("begin");
+        const pid = await holder.query<{ pid: number }>("select pg_backend_pid() as pid");
+        await holder.query("select 1 from workflow_runs where id = $1 for update", [parentId]);
+        const progress = { settled: false };
+        const tick = scheduler.tick().finally(() => {
+          progress.settled = true;
+        });
+        const holderPid = pid.rows[0]?.pid ?? 0;
+        let blocked = false;
+        while (!progress.settled && !blocked) {
+          blocked = await blockedBy(holderPid);
+        }
+        await holder.query("commit");
+        const first = await tick;
+        expect({ blocked, fired: first.fired.length }).toEqual({ blocked: false, fired: 0 });
+      } finally {
+        holder.release();
+      }
+      const second = await scheduler.tick();
+      expect(second.fired.map((timer) => timer.runId)).toEqual([childId]);
+      const status = await database.pool.query<{ status: string }>(
+        "select status from workflow_runs where id = $1",
+        [childId],
+      );
+      expect(status.rows[0]?.status).toBe("TIMED_OUT");
+    },
+  );
 });
