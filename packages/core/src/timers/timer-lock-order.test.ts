@@ -85,7 +85,7 @@ describe("timer scheduler lock order", () => {
     return outcomes;
   }
 
-  it.fails(
+  it(
     `purges a closed run with a due timer while the scheduler fires it, ${String(ROUNDS)} times without a deadlock`,
     async () => {
       for (let round = 0; round < ROUNDS; round += 1) {

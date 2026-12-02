@@ -80,7 +80,9 @@ export interface TimerScheduler {
    * `WORKFLOW_TASK` per run whose `visible_at` is the earliest `fireAt`,
    * so tasks are delivered in the order the timers came due. A due run
    * timeout timer is fired in a transaction of its own. Concurrent ticks
-   * never fire a timer twice.
+   * never fire a timer twice. A tick locks the runs of due timers before
+   * the timers themselves and skips a run another transaction holds, so its
+   * timers wait for a later tick instead of risking a deadlock (ADR-0072).
    */
   tick(): Promise<TickReport>;
 
@@ -215,25 +217,12 @@ export function createTimerScheduler(pool: Pool, options: TimerSchedulerOptions)
   async function fireWorkflowTimers(
     client: PoolClient,
     timers: readonly DueTimerRow[],
+    runsById: ReadonlyMap<string, LockedRunRow>,
     now: Date,
   ): Promise<BatchOutcome> {
-    const runIds = [...new Set(timers.map((timer) => timer.run_id))].sort();
-    const runs = await client.query<LockedRunRow>(
-      `select r.id, r.namespace_id, r.status, r.traceparent, r.queue_name,
-              greatest(
-                run_event_sequence(r.id),
-                coalesce((select s.last_sequence_number from run_snapshots s where s.run_id = r.id), 0)
-              ) as current_seq
-       from workflow_runs r
-       where r.id = any($1::uuid[])
-       order by r.id
-       for no key update of r`,
-      [runIds],
-    );
-    const runsById = new Map(runs.rows.map((run) => [run.id, run]));
     const live = timers.filter((timer) => runsById.get(timer.run_id)?.status === "RUNNING");
     const dead = timers.filter((timer) => runsById.get(timer.run_id)?.status !== "RUNNING");
-    const nextSeq = new Map(runs.rows.map((run) => [run.id, Number(run.current_seq)]));
+    const nextSeq = new Map([...runsById.values()].map((run) => [run.id, Number(run.current_seq)]));
     const sequences = live.map((timer) => {
       const sequence = (nextSeq.get(timer.run_id) ?? 0) + 1;
       nextSeq.set(timer.run_id, sequence);
@@ -290,20 +279,46 @@ export function createTimerScheduler(pool: Pool, options: TimerSchedulerOptions)
     };
   }
 
+  async function lockRunsWithDueTimers(
+    client: PoolClient,
+    now: Date,
+    limit: number,
+  ): Promise<Map<string, LockedRunRow>> {
+    const runs = await client.query<LockedRunRow>(
+      `select r.id, r.namespace_id, r.status, r.traceparent, r.queue_name,
+              greatest(
+                run_event_sequence(r.id),
+                coalesce((select s.last_sequence_number from run_snapshots s where s.run_id = r.id), 0)
+              ) as current_seq
+       from workflow_runs r
+       where r.id in (
+         select timers.run_id from timers
+         join workflow_runs q on q.id = timers.run_id
+         where timers.state = 'PENDING' and timers.fire_at <= $1 and q.queue_name = $2
+         order by timers.fire_at, timers.id
+         limit $3
+       )
+       order by r.id
+       for no key update of r skip locked`,
+      [now, options.queueName, limit],
+    );
+    return new Map(runs.rows.map((run) => [run.id, run]));
+  }
+
   async function fireBatch(now: Date, limit: number): Promise<BatchOutcome | undefined> {
     const client = await pool.connect();
     let broken = false;
     try {
       await client.query("begin");
+      const runs = await lockRunsWithDueTimers(client, now, limit);
       const due = await client.query<DueTimerRow>(
         `select timers.id, timers.run_id, timers.timer_id, timers.fire_at, timers.created_at
          from timers
-         join workflow_runs r on r.id = timers.run_id
-         where timers.state = 'PENDING' and timers.fire_at <= $1 and r.queue_name = $2
+         where timers.state = 'PENDING' and timers.fire_at <= $1 and timers.run_id = any($2::uuid[])
          order by timers.fire_at, timers.id
          limit $3
          for update of timers skip locked`,
-        [now, options.queueName, limit],
+        [now, [...runs.keys()], limit],
       );
       const first = due.rows[0];
       if (first === undefined) {
@@ -320,7 +335,7 @@ export function createTimerScheduler(pool: Pool, options: TimerSchedulerOptions)
       } else {
         const cut = due.rows.findIndex((timer) => isTimeoutTimerId(timer.timer_id));
         const batch = cut < 0 ? due.rows : due.rows.slice(0, cut);
-        outcome = await fireWorkflowTimers(client, batch, now);
+        outcome = await fireWorkflowTimers(client, batch, runs, now);
       }
       await client.query("commit");
       outcome.traces.forEach(({ timer, traceparent }) => {
