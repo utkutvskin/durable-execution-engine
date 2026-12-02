@@ -1569,7 +1569,7 @@ export class InvalidTransitionError extends Error {
 }
 
 // @public
-export const INVARIANT_NAMES: readonly ["run-terminal-or-advancing", "task-not-lost", "step-result-written-once", "projection-consistent", "timer-fired-once", "concurrency-limit-held"];
+export const INVARIANT_NAMES: readonly ["run-terminal-or-advancing", "task-not-lost", "step-result-written-once", "projection-consistent", "timer-fired-once", "closed-run-timers-settled", "concurrency-limit-held"];
 
 // @public
 export interface InvariantChecker {
@@ -4675,7 +4675,7 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/invariants/invariant-checker.d.ts:41:5 - (ae-undocumented) Missing documentation for "runIds".
 // dist/invariants/invariant-checker.d.ts:42:5 - (ae-undocumented) Missing documentation for "expectedTaskIds".
 // dist/invariants/invariant-checker.d.ts:43:5 - (ae-undocumented) Missing documentation for "at".
-// dist/invariants/invariant-checker.d.ts:71:5 - (ae-undocumented) Missing documentation for "check".
+// dist/invariants/invariant-checker.d.ts:74:5 - (ae-undocumented) Missing documentation for "check".
 // dist/observability/engine-metrics.d.ts:27:5 - (ae-undocumented) Missing documentation for "queues".
 // dist/observability/engine-metrics.d.ts:28:5 - (ae-undocumented) Missing documentation for "registry".
 // dist/observability/engine-metrics.d.ts:29:5 - (ae-undocumented) Missing documentation for "recovery".
@@ -4833,10 +4833,10 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/recovery/janitor.d.ts:61:5 - (ae-undocumented) Missing documentation for "reclaimed".
 // dist/recovery/janitor.d.ts:62:5 - (ae-undocumented) Missing documentation for "stalled".
 // dist/recovery/janitor.d.ts:63:5 - (ae-undocumented) Missing documentation for "recovered".
-// dist/recovery/janitor.d.ts:101:5 - (ae-undocumented) Missing documentation for "metrics".
-// dist/recovery/janitor.d.ts:109:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/recovery/janitor.d.ts:110:5 - (ae-undocumented) Missing documentation for "metrics".
-// dist/recovery/janitor.d.ts:111:5 - (ae-undocumented) Missing documentation for "poisonThreshold".
+// dist/recovery/janitor.d.ts:103:5 - (ae-undocumented) Missing documentation for "metrics".
+// dist/recovery/janitor.d.ts:111:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/recovery/janitor.d.ts:112:5 - (ae-undocumented) Missing documentation for "metrics".
+// dist/recovery/janitor.d.ts:113:5 - (ae-undocumented) Missing documentation for "poisonThreshold".
 // dist/recovery/metrics.d.ts:7:5 - (ae-undocumented) Missing documentation for "sweeps".
 // dist/recovery/metrics.d.ts:8:5 - (ae-undocumented) Missing documentation for "leasesReclaimed".
 // dist/recovery/metrics.d.ts:9:5 - (ae-undocumented) Missing documentation for "tasksQuarantined".
