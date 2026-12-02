@@ -1,0 +1,2 @@
+drop trigger workflow_runs_cancel_timers_at_close on workflow_runs;
+drop function workflow_runs_cancel_timers_at_close();
