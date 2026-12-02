@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { systemClock, type ClockSource } from "../workflow/sources.ts";
 import type { RateLimitDecision } from "./token-bucket.ts";
+import { runFirstLock } from "../queue/run-first.ts";
 
 /**
  * A rate limit shared by every process on one database: at most
@@ -173,11 +174,13 @@ export async function deferLeasedTask(
   task: { readonly taskId: string; readonly leaseToken: string },
   visibleAt: Date,
 ): Promise<boolean> {
+  const runFirst = runFirstLock("$1");
   const released = await pool.query(
-    `update tasks
+    `${runFirst.cte}
+     update tasks
      set state = 'PENDING', lease_token = null, leased_by = null, leased_by_version = null,
          visible_at = $3, updated_at = $3
-     where id = $1 and lease_token = $2 and state = 'LEASED'`,
+     where id = $1 and lease_token = $2 and state = 'LEASED' and ${runFirst.predicate}`,
     [task.taskId, task.leaseToken, visibleAt],
   );
   return released.rowCount === 1;

@@ -97,8 +97,8 @@ export interface ConcurrencyAssignment {
 /**
  * Records the evaluated keys of a task whose definition has a concurrency
  * rule, and hands the task back to the queue in the same transaction, so the
- * next dequeue leases it only once it holds a slot. Nothing ran under the
- * lease that is given back. Resolves `false`, writing nothing, when the
+ * next dequeue leases it only once it holds a slot. It locks the run before
+ * the task (ADR-0072). Nothing ran under the lease that is given back. Resolves `false`, writing nothing, when the
  * lease is no longer current.
  */
 export async function requeueWithConcurrency(
@@ -108,6 +108,9 @@ export async function requeueWithConcurrency(
 ): Promise<boolean> {
   const now = options.clock?.now() ?? null;
   return withTransaction(pool, async (client) => {
+    await client.query("select 1 from workflow_runs where id = $1 for no key update", [
+      assignment.runId,
+    ]);
     const released = await client.query(
       `update tasks
        set state = 'PENDING', lease_token = null, leased_by = null, leased_by_version = null,

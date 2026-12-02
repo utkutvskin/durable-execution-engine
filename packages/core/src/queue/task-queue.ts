@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { DEFAULT_POISON_THRESHOLD } from "../recovery/janitor.ts";
 import type { ClockSource } from "../workflow/sources.ts";
+import { runFirstLock } from "./run-first.ts";
 
 /**
  * The kinds of work a queue carries: a `WORKFLOW_TASK` asks a worker to run
@@ -541,11 +542,13 @@ export function createTaskQueue(
 
     async nack(taskId: string, leaseToken: string, delayMs = 0): Promise<boolean> {
       assertNonNegativeInteger("delayMs", delayMs);
+      const runFirst = runFirstLock("$1");
       const result = await pool.query(
-        `update tasks
+        `${runFirst.cte}
+         update tasks
          set state = 'PENDING', lease_token = null, leased_by = null, leased_by_version = null,
              visible_at = ${at("$3")} + $4 * interval '1 millisecond', updated_at = ${at("$3")}
-         where id = $1 and lease_token = $2 and state = 'LEASED'`,
+         where id = $1 and lease_token = $2 and state = 'LEASED' and ${runFirst.predicate}`,
         [taskId, leaseToken, instant(), delayMs],
       );
       return result.rowCount === 1;

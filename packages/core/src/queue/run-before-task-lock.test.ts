@@ -98,7 +98,7 @@ describe("a workflow task handed back to the queue locks its run first", () => {
     }
   }
 
-  it.fails("nack waits for the run without holding the task", async () => {
+  it("nack waits for the run without holding the task", async () => {
     const { runId, taskId, leaseToken } = await leasedWorkflowTask();
     const queue = createTaskQueue(database.pool);
     expect(
@@ -106,7 +106,7 @@ describe("a workflow task handed back to the queue locks its run first", () => {
     ).toEqual({ taskFree: true, result: true });
   });
 
-  it.fails("deferLeasedTask waits for the run without holding the task", async () => {
+  it("deferLeasedTask waits for the run without holding the task", async () => {
     const { runId, taskId, leaseToken } = await leasedWorkflowTask();
     expect(
       await waitsOnRunWithoutHoldingTask(runId, taskId, () =>
@@ -115,7 +115,7 @@ describe("a workflow task handed back to the queue locks its run first", () => {
     ).toEqual({ taskFree: true, result: true });
   });
 
-  it.fails("releaseQuarantined waits for the run without holding the task", async () => {
+  it("releaseQuarantined waits for the run without holding the task", async () => {
     const { runId, taskId } = await leasedWorkflowTask();
     await database.pool.query(
       `update tasks set state = 'QUARANTINED', lease_token = null, quarantined_at = now(),
@@ -128,7 +128,7 @@ describe("a workflow task handed back to the queue locks its run first", () => {
     ).toEqual({ taskFree: true, result: true });
   });
 
-  it.fails("requeueWithConcurrency waits for the run without holding the task", async () => {
+  it("requeueWithConcurrency waits for the run without holding the task", async () => {
     const { runId, taskId, leaseToken } = await leasedWorkflowTask();
     expect(
       await waitsOnRunWithoutHoldingTask(runId, taskId, () =>

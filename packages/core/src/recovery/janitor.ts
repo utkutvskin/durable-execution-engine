@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { systemClock, type ClockSource } from "../workflow/sources.ts";
 import { createRecoveryMetrics, type RecoveryMetrics } from "./metrics.ts";
 import { rollbackQuietly, withTransaction } from "../db/transaction.ts";
+import { runFirstLock } from "../queue/run-first.ts";
 
 /**
  * A task whose lease expired without an ack, nack or heartbeat, and that the
@@ -287,11 +288,14 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
       return false;
     }
     const now = instant();
+    const runFirst = runFirstLock("$1::uuid");
     const result = await pool.query(
-      `update tasks
+      `${runFirst.cte}
+       update tasks
        set state = 'PENDING', reclaim_count = 0, quarantined_at = null, quarantine_reason = null,
            visible_at = coalesce($2::timestamptz, now()), updated_at = coalesce($2::timestamptz, now())
-       where id = $1 and state = 'QUARANTINED' and ($3::uuid is null or namespace_id = $3)`,
+       where id = $1 and state = 'QUARANTINED' and ($3::uuid is null or namespace_id = $3)
+         and ${runFirst.predicate}`,
       [taskId, now, namespaceId ?? null],
     );
     return result.rowCount === 1;
