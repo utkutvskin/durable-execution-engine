@@ -102,8 +102,10 @@ export interface Janitor {
 
   /**
    * Enqueues one `WORKFLOW_TASK` for each stalled run so a worker replays it.
-   * Concurrent calls cannot enqueue twice for the same run. Resolves with the
-   * runs that got a task.
+   * Concurrent calls cannot enqueue twice for the same run. It locks the
+   * stalled runs in id order and skips a run another transaction holds,
+   * which is busy and so not stalled (ADR-0072). Resolves with the runs that
+   * got a task.
    */
   recoverStalledRuns(options: RecoverStalledRunsOptions): Promise<StalledRun[]>;
 
@@ -335,6 +337,8 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
            select r.id, r.namespace_id, r.workflow_type, r.queue_name
            from workflow_runs r
            where ${STALLED_PREDICATE}
+           order by r.id
+           for no key update of r skip locked
          ),
          bumped as (
            update workflow_runs

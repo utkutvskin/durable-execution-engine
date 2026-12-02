@@ -381,7 +381,7 @@ describe("janitor", () => {
     expect(later.map((task) => task.runId)).toEqual([runId]);
   });
 
-  it.fails(
+  it(
     "recovers the stalled runs it can lock and skips a run another transaction holds",
     async () => {
       const clock = movableClock();
