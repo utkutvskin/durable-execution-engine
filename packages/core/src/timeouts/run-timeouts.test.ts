@@ -175,11 +175,16 @@ describe("run timeouts", () => {
       expectedSeq: 1,
       events: [{ type: "run_completed", result: "fast" }],
     });
+    const timer = await database.pool.query<{ state: string }>(
+      "select state from timers where run_id = $1",
+      [runId],
+    );
+    expect(timer.rows.map((row) => row.state)).toEqual(["CANCELLED"]);
 
     now = new Date(START.getTime() + 2 * HOUR);
     const report = await timers().tick();
 
-    expect(report).toEqual({ fired: [], cancelled: 1 });
+    expect(report).toEqual({ fired: [], cancelled: 0 });
     expect(await status(runId)).toBe("COMPLETED");
   });
 
