@@ -93,8 +93,12 @@ describe("flow control in the engine", () => {
   }
 
   async function insertFillers(namespaceId: string, count: number, ageSeconds: number) {
-    await pool.query(
-      `with runs as (
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("set local plan_cache_mode = force_custom_plan");
+      await client.query(
+        `with runs as (
          insert into workflow_runs (namespace_id, workflow_type, input, queue_name, created_at)
          select $1, 'filler', 'null'::jsonb, 'default', now() - $3 * interval '1 second'
          from generate_series(1, $2::int)
@@ -111,8 +115,15 @@ describe("flow control in the engine", () => {
        select $1, id, 'default', 'WORKFLOW_TASK', '{"reason":"start"}'::jsonb,
               now() - $3 * interval '1 second'
        from runs`,
-      [namespaceId, count, ageSeconds],
-    );
+        [namespaceId, count, ageSeconds],
+      );
+      await client.query("commit");
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    } finally {
+      client.release();
+    }
     await pool.query("analyze tasks");
   }
 
