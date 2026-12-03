@@ -1,0 +1,44 @@
+name: deadlock-gate
+
+on:
+  schedule:
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - "packages/core/migrations/**"
+      - "packages/core/src/recovery/**"
+      - "packages/core/src/queue/**"
+      - "packages/core/src/timers/**"
+      - "packages/worker/src/**"
+      - "scripts/deadlock-gate*.mjs"
+      - ".github/workflows/deadlock-gate.yml"
+
+jobs:
+  deadlock-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: run three copies of the engine and chaos suites and fail on any deadlock
+        run: node scripts/deadlock-gate.mjs --copies 3
+
+      - name: show the end of every copy's log after a failure
+        if: failure()
+        run: |
+          for log in .deadlock-gate/copy-*.log; do
+            echo "--- $log"
+            grep -v '"level":"info"' "$log" | tail -n 120 || true
+          done
