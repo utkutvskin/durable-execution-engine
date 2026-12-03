@@ -148,6 +148,8 @@ pnpm run verify
 
 `pnpm run verify` runs lint, typecheck and the test suite, in that order.
 
+`node scripts/deadlock-gate.mjs` checks for deadlocks. It needs Docker: it starts its own Postgres with `log_lock_waits=on` and `deadlock_timeout=100ms`, runs three parallel copies of the engine and chaos suites against it, and prints every `deadlock detected` line of the server log with its detail. It exits non-zero when it finds one. `--copies <n>` changes the number of copies and `--suite <path>` (repeatable) the files it runs. The logs and the report stay in `.deadlock-gate/`. CI runs the same script nightly and on pushes that touch the lock paths (ADR-0073).
+
 ## License
 
 Apache License 2.0. See `LICENSE` and `NOTICE`.
