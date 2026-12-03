@@ -24,11 +24,13 @@ import { startEngine, type Engine, type EngineOptions } from "./runtime.ts";
 const VISIBILITY_TIMEOUT_MS = 30_000;
 
 async function waitUntil(
+  signal: AbortSignal,
   condition: () => Promise<boolean>,
   what: string,
   attempts = 3000,
 ): Promise<void> {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
+    signal.throwIfAborted();
     if (await condition()) {
       return;
     }
@@ -106,9 +108,11 @@ describe("batch operations in the engine", () => {
   });
 
   function boot(
+    signal: AbortSignal,
     options: Partial<Omit<EngineOptions, "pool" | "clock">> = {},
     enginePool: Pool = pool,
   ): Engine {
+    signal.throwIfAborted();
     const engine = startEngine({
       pool: enginePool,
       clock,
@@ -167,10 +171,12 @@ describe("batch operations in the engine", () => {
     return Object.fromEntries(result.rows.map((row) => [row.status, Number(row.count)]));
   }
 
-  it("terminates 1,000 runs exactly once each, across a worker killed in the middle of the batch", async () => {
+  it("terminates 1,000 runs exactly once each, across a worker killed in the middle of the batch", async ({
+    signal,
+  }) => {
     const runIds = await startMany("parked", 1000, "doomed");
     const crashing = createSeverablePool(pool);
-    const first = boot({ onError: () => undefined }, crashing.pool);
+    const first = boot(signal, { onError: () => undefined }, crashing.pool);
     const batch = await startBatch({
       operation: "terminate",
       query: "kind = 'doomed'",
@@ -180,6 +186,7 @@ describe("batch operations in the engine", () => {
     expect(batch.total).toBe(1000);
 
     await waitUntil(
+      signal,
       async () => ((await readBatchOperation(pool, batch.batchId))?.applied ?? 0) >= 200,
       "the batch to get going",
     );
@@ -191,9 +198,9 @@ describe("batch operations in the engine", () => {
     expect(atKill?.remaining).toBeGreaterThan(0);
 
     const errors: unknown[] = [];
-    boot({ onError: (error) => errors.push(error) });
+    boot(signal, { onError: (error) => errors.push(error) });
     clock.shift(VISIBILITY_TIMEOUT_MS + 1);
-    await waitUntil(() => batchDone(batch.batchId), "the batch to finish", 6000);
+    await waitUntil(signal, () => batchDone(batch.batchId), "the batch to finish", 6000);
 
     const done = await readBatchOperation(pool, batch.batchId);
     expect(done).toMatchObject({ applied: 1000, skipped: 0, remaining: 0, status: "COMPLETED" });
@@ -210,8 +217,10 @@ describe("batch operations in the engine", () => {
     expect(errors).toEqual([]);
   });
 
-  it("signals only the runs its query matches, once each, and skips the closed ones", async () => {
-    boot();
+  it("signals only the runs its query matches, once each, and skips the closed ones", async ({
+    signal,
+  }) => {
+    boot(signal);
     const matching = await startMany("parked", 6, "blue");
     const others = await startMany("parked", 4, "green");
     const closed = matching.slice(0, 2);
@@ -224,7 +233,7 @@ describe("batch operations in the engine", () => {
       query: "kind = 'blue'",
       signal: { name: "go", payload: "now" },
     });
-    await waitUntil(() => batchDone(batch.batchId), "the batch");
+    await waitUntil(signal, () => batchDone(batch.batchId), "the batch");
 
     expect(await readBatchOperation(pool, batch.batchId)).toMatchObject({
       total: 6,
@@ -232,6 +241,7 @@ describe("batch operations in the engine", () => {
       skipped: 2,
     });
     await waitUntil(
+      signal,
       async () => (await countByStatus(matching.slice(2)))["COMPLETED"] === 4,
       "the signalled runs",
     );
@@ -246,10 +256,10 @@ describe("batch operations in the engine", () => {
     expect(targets.find((target) => target.state === "SKIPPED")?.detail).toMatch(/TERMINATED/);
   });
 
-  it("does not target its own batch runs or runs of another namespace", async () => {
-    boot();
+  it("does not target its own batch runs or runs of another namespace", async ({ signal }) => {
+    boot(signal);
     const first = await startBatch({ operation: "cancel", query: "" });
-    await waitUntil(() => batchDone(first.batchId), "the empty batch");
+    await waitUntil(signal, () => batchDone(first.batchId), "the empty batch");
     const other = await pool.query<{ id: string }>(
       "insert into namespaces (name) values ('other') returning id",
     );
@@ -259,7 +269,7 @@ describe("batch operations in the engine", () => {
     });
 
     const second = await startBatch({ operation: "cancel", query: "" });
-    await waitUntil(() => batchDone(second.batchId), "the second batch");
+    await waitUntil(signal, () => batchDone(second.batchId), "the second batch");
 
     expect(first.total).toBe(0);
     expect(second.total).toBe(0);
@@ -270,11 +280,15 @@ describe("batch operations in the engine", () => {
     expect(types.rows).toEqual([{ workflow_type: BATCH_WORKFLOW_TYPE }]);
   });
 
-  it("resets failed runs to their failed step after a fix", async () => {
+  it("resets failed runs to their failed step after a fix", async ({ signal }) => {
     chargeIsBroken = true;
-    boot();
+    boot(signal);
     const failing = await startMany("paying", 3, "broken");
-    await waitUntil(async () => (await countByStatus(failing))["FAILED"] === 3, "the runs to fail");
+    await waitUntil(
+      signal,
+      async () => (await countByStatus(failing))["FAILED"] === 3,
+      "the runs to fail",
+    );
     chargeIsBroken = false;
 
     const batch = await startBatch({
@@ -282,7 +296,7 @@ describe("batch operations in the engine", () => {
       query: "kind = 'broken' and status = 'FAILED'",
       resetPoint: { kind: "failed-step" },
     });
-    await waitUntil(() => batchDone(batch.batchId), "the reset batch");
+    await waitUntil(signal, () => batchDone(batch.batchId), "the reset batch");
 
     const targets = await listBatchTargets(pool, batch.batchId);
     expect(targets.map((target) => target.state)).toEqual(["APPLIED", "APPLIED", "APPLIED"]);
@@ -292,25 +306,32 @@ describe("batch operations in the engine", () => {
     );
     expect(resets.rows).toHaveLength(3);
     await waitUntil(
+      signal,
       async () => (await countByStatus(resets.rows.map((row) => row.id)))["COMPLETED"] === 3,
       "the reset runs",
     );
     expect(chargeCalls).toHaveLength(6);
   });
 
-  it("requeues each dead-lettered step of the runs it targets once, skipping runs without one", async () => {
+  it("requeues each dead-lettered step of the runs it targets once, skipping runs without one", async ({
+    signal,
+  }) => {
     chargeIsBroken = true;
-    boot();
+    boot(signal);
     const stuck = await startMany("retrying", 3, "stuck");
     const idle = await startMany("parked", 2, "stuck");
-    await waitUntil(async () => {
-      const letters = await pool.query("select 1 from dead_letters where requeued_at is null");
-      return letters.rowCount === 3;
-    }, "the dead letters");
+    await waitUntil(
+      signal,
+      async () => {
+        const letters = await pool.query("select 1 from dead_letters where requeued_at is null");
+        return letters.rowCount === 3;
+      },
+      "the dead letters",
+    );
     chargeIsBroken = false;
 
     const batch = await startBatch({ operation: "requeue", query: "kind = 'stuck'" });
-    await waitUntil(() => batchDone(batch.batchId), "the requeue batch");
+    await waitUntil(signal, () => batchDone(batch.batchId), "the requeue batch");
 
     expect(await readBatchOperation(pool, batch.batchId)).toMatchObject({
       applied: 3,
@@ -331,8 +352,8 @@ describe("batch operations in the engine", () => {
     expect(await countByStatus(idle)).toEqual({ RUNNING: 2 });
   });
 
-  it("applies no more than its rate allows until the clock moves on", async () => {
-    boot();
+  it("applies no more than its rate allows until the clock moves on", async ({ signal }) => {
+    boot(signal);
     await startMany("parked", 30, "slow");
     const batch = await startBatch({
       operation: "cancel",
@@ -342,10 +363,12 @@ describe("batch operations in the engine", () => {
     expect(batch).toMatchObject({ pageSize: 10, pageIntervalMs: 1000 });
 
     await waitUntil(
+      signal,
       async () => ((await readBatchOperation(pool, batch.batchId))?.applied ?? 0) === 10,
       "the first page",
     );
     await waitUntil(
+      signal,
       async () =>
         (await pool.query("select 1 from timers where run_id = $1", [batch.runId])).rowCount === 1,
       "the pause between pages",
@@ -353,11 +376,12 @@ describe("batch operations in the engine", () => {
     expect((await readBatchOperation(pool, batch.batchId))?.applied).toBe(10);
     clock.shift(1000);
     await waitUntil(
+      signal,
       async () => ((await readBatchOperation(pool, batch.batchId))?.applied ?? 0) === 20,
       "the second page",
     );
     clock.shift(1000);
-    await waitUntil(() => batchDone(batch.batchId), "the batch");
+    await waitUntil(signal, () => batchDone(batch.batchId), "the batch");
     expect(await readBatchOperation(pool, batch.batchId)).toMatchObject({ applied: 30 });
   });
 });
