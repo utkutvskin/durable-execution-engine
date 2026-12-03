@@ -8,8 +8,13 @@ const POLL_INTERVAL_MS = 200;
 
 const filler = defineWorkflow("filler", () => Promise.resolve("filled"));
 
-async function waitUntil(condition: () => Promise<boolean>, what: string): Promise<void> {
+async function waitUntil(
+  signal: AbortSignal,
+  condition: () => Promise<boolean>,
+  what: string,
+): Promise<void> {
   for (let attempt = 0; attempt < 3000; attempt += 1) {
+    signal.throwIfAborted();
     if (await condition()) {
       return;
     }
@@ -24,6 +29,7 @@ describe("flow control in the engine", () => {
   let service: RunService;
   let engine: Engine | undefined;
   const errors: unknown[] = [];
+  const seeding = new Set<Promise<void>>();
 
   beforeAll(async () => {
     database = await createIsolatedDatabase();
@@ -43,9 +49,11 @@ describe("flow control in the engine", () => {
   afterEach(async () => {
     await engine?.stop();
     engine = undefined;
+    await Promise.allSettled(seeding);
   });
 
-  function boot(options: Omit<EngineOptions, "pool" | "onError">): Engine {
+  function boot(signal: AbortSignal, options: Omit<EngineOptions, "pool" | "onError">): Engine {
+    signal.throwIfAborted();
     engine = startEngine({
       pool,
       pollIntervalMs: POLL_INTERVAL_MS,
@@ -68,7 +76,23 @@ describe("flow control in the engine", () => {
     return result.rows[0]?.id ?? "";
   }
 
-  async function seedFillers(namespaceId: string, count: number, ageSeconds: number) {
+  async function seedFillers(
+    signal: AbortSignal,
+    namespaceId: string,
+    count: number,
+    ageSeconds: number,
+  ): Promise<void> {
+    signal.throwIfAborted();
+    const seed = insertFillers(namespaceId, count, ageSeconds);
+    seeding.add(seed);
+    try {
+      await seed;
+    } finally {
+      seeding.delete(seed);
+    }
+  }
+
+  async function insertFillers(namespaceId: string, count: number, ageSeconds: number) {
     await pool.query(
       `with runs as (
          insert into workflow_runs (namespace_id, workflow_type, input, queue_name, created_at)
@@ -108,19 +132,30 @@ describe("flow control in the engine", () => {
     return result.rows[0]?.status ?? "missing";
   }
 
-  it("completes a high-priority run within one poll interval of a free slot, with 10,000 low-priority tasks queued", async () => {
+  it("completes a high-priority run within one poll interval of a free slot, with 10,000 low-priority tasks queued", async ({
+    signal,
+  }) => {
     const namespaceId = await createNamespace("default");
-    await seedFillers(namespaceId, 10_000, 60);
+    await seedFillers(signal, namespaceId, 10_000, 60);
     const urgent = defineWorkflow("urgent", () => Promise.resolve("first"));
-    boot({ workflows: [filler, urgent], steps: [], workflowConcurrency: 1, stepConcurrency: 1 });
-    await waitUntil(async () => (await completedCount(namespaceId)) >= 5, "the backlog to move");
+    boot(signal, {
+      workflows: [filler, urgent],
+      steps: [],
+      workflowConcurrency: 1,
+      stepConcurrency: 1,
+    });
+    await waitUntil(
+      signal,
+      async () => (await completedCount(namespaceId)) >= 5,
+      "the backlog to move",
+    );
 
     const before = await pool.query<{ seq: string | null }>(
       "select max(lease_seq) as seq from tasks",
     );
     const started = await service.startRun(namespaceId, { workflowType: "urgent", priority: 10 });
     const runId = started.run.runId;
-    await waitUntil(async () => (await status(runId)) === "COMPLETED", "the urgent run");
+    await waitUntil(signal, async () => (await status(runId)) === "COMPLETED", "the urgent run");
 
     const urgentTask = await pool.query<{ lease_seq: string; leased_at: Date; priority: number }>(
       "select lease_seq, leased_at, priority from tasks where run_id = $1",
@@ -147,20 +182,26 @@ describe("flow control in the engine", () => {
     expect(errors).toEqual([]);
   });
 
-  it("finishes a namespace's 10 tasks before another namespace's 10,000 older ones", async () => {
+  it("finishes a namespace's 10 tasks before another namespace's 10,000 older ones", async ({
+    signal,
+  }) => {
     const big = await createNamespace("big");
     const small = await createNamespace("small");
-    await seedFillers(big, 10_000, 600);
-    await seedFillers(small, 10, 1);
-    boot({ workflows: [filler], steps: [], workflowConcurrency: 2, stepConcurrency: 1 });
+    await seedFillers(signal, big, 10_000, 600);
+    await seedFillers(signal, small, 10, 1);
+    boot(signal, { workflows: [filler], steps: [], workflowConcurrency: 2, stepConcurrency: 1 });
 
-    await waitUntil(async () => (await completedCount(small)) === 10, "the small namespace");
+    await waitUntil(
+      signal,
+      async () => (await completedCount(small)) === 10,
+      "the small namespace",
+    );
 
     expect(await completedCount(big)).toBeLessThanOrEqual(20);
     expect(errors).toEqual([]);
   });
 
-  it("decides workflows while long steps fill the step pool", async () => {
+  it("decides workflows while long steps fill the step pool", async ({ signal }) => {
     await createNamespace("default");
     const namespaceId = (
       await pool.query<{ id: string }>("select id from namespaces where name = 'default'")
@@ -179,7 +220,7 @@ describe("flow control in the engine", () => {
     });
     const long = defineWorkflow("long", (ctx) => ctx.step<string>("slow", {}));
     const quick = defineWorkflow("quick", () => Promise.resolve("decided"));
-    boot({
+    boot(signal, {
       workflows: [long, quick],
       steps: [slow],
       workflowConcurrency: 1,
@@ -192,18 +233,23 @@ describe("flow control in the engine", () => {
         return started.run.runId;
       }),
     );
-    await waitUntil(() => Promise.resolve(running === 2), "both slow steps to start");
+    await waitUntil(signal, () => Promise.resolve(running === 2), "both slow steps to start");
 
     const thirdLong = await service.startRun(namespaceId ?? "", { workflowType: "long" });
-    await waitUntil(async () => {
-      const queued = await pool.query(
-        "select 1 from tasks where run_id = $1 and task_type = 'STEP_TASK'",
-        [thirdLong.run.runId],
-      );
-      return queued.rowCount === 1;
-    }, "the third long run's decision");
+    await waitUntil(
+      signal,
+      async () => {
+        const queued = await pool.query(
+          "select 1 from tasks where run_id = $1 and task_type = 'STEP_TASK'",
+          [thirdLong.run.runId],
+        );
+        return queued.rowCount === 1;
+      },
+      "the third long run's decision",
+    );
     const quickRun = await service.startRun(namespaceId ?? "", { workflowType: "quick" });
     await waitUntil(
+      signal,
       async () => (await status(quickRun.run.runId)) === "COMPLETED",
       "the quick run to complete",
     );
@@ -212,7 +258,7 @@ describe("flow control in the engine", () => {
     expect(await Promise.all(longRuns.map(status))).toEqual(["RUNNING", "RUNNING"]);
     release();
     for (const runId of [...longRuns, thirdLong.run.runId]) {
-      await waitUntil(async () => (await status(runId)) === "COMPLETED", `run ${runId}`);
+      await waitUntil(signal, async () => (await status(runId)) === "COMPLETED", `run ${runId}`);
     }
     expect(running).toBe(3);
     expect(errors).toEqual([]);
