@@ -3,6 +3,7 @@ import { systemClock, type ClockSource } from "../workflow/sources.ts";
 import { createRecoveryMetrics, type RecoveryMetrics } from "./metrics.ts";
 import { rollbackQuietly, withTransaction } from "../db/transaction.ts";
 import { runFirstLock } from "../queue/run-first.ts";
+import { createWorkerHeartbeats, type ReleasedWorkerClaims } from "../sticky/worker-heartbeats.ts";
 
 /**
  * A task whose lease expired without an ack, nack or heartbeat, and that the
@@ -63,12 +64,14 @@ export interface StalledRunOptions {
 export type RecoverStalledRunsOptions = StalledRunOptions;
 
 /**
- * What one `Janitor.sweep` did.
+ * What one `Janitor.sweep` did. `releasedClaims` lists the workers whose
+ * heartbeat expired and whose sticky claims the sweep released.
  */
 export interface SweepReport {
   readonly reclaimed: readonly ReclaimedTask[];
   readonly stalled: readonly StalledRun[];
   readonly recovered: readonly StalledRun[];
+  readonly releasedClaims: readonly ReleasedWorkerClaims[];
 }
 
 /**
@@ -110,8 +113,16 @@ export interface Janitor {
   recoverStalledRuns(options: RecoverStalledRunsOptions): Promise<StalledRun[]>;
 
   /**
-   * One janitor pass: reclaims orphaned leases and, when `stalledRuns` is
-   * given, recovers stalled runs. Updates the metrics.
+   * Releases the sticky claims of every worker whose heartbeat expired (see
+   * `WorkerHeartbeats.releaseExpired`), so the runs of a crashed worker go to
+   * any live worker on their next workflow task.
+   */
+  releaseDeadWorkerClaims(): Promise<ReleasedWorkerClaims[]>;
+
+  /**
+   * One janitor pass: releases the claims of dead workers, reclaims orphaned
+   * leases and, when `stalledRuns` is given, recovers stalled runs. Updates
+   * the metrics.
    */
   sweep(stalledRuns?: RecoverStalledRunsOptions): Promise<SweepReport>;
 
@@ -210,6 +221,10 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
   const instant = (): Date | null => options.clock?.now() ?? null;
   const metrics = options.metrics ?? createRecoveryMetrics();
   const poisonThreshold = options.poisonThreshold ?? DEFAULT_POISON_THRESHOLD;
+  const heartbeats = createWorkerHeartbeats(
+    pool,
+    options.clock === undefined ? {} : { clock: options.clock },
+  );
   if (!Number.isInteger(poisonThreshold) || poisonThreshold <= 0) {
     throw new RangeError(
       `poisonThreshold must be a positive integer, got ${String(poisonThreshold)}`,
@@ -378,7 +393,10 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
     findStalledRuns,
     recoverStalledRuns,
 
+    releaseDeadWorkerClaims: () => heartbeats.releaseExpired(),
+
     async sweep(stalledRuns?: RecoverStalledRunsOptions): Promise<SweepReport> {
+      const releasedClaims = await heartbeats.releaseExpired();
       const reclaimed = await reclaimOrphanedLeases();
       let stalled: StalledRun[] = [];
       let recovered: StalledRun[] = [];
@@ -389,7 +407,7 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
         metrics.recordStalledRecovered(recovered.length);
       }
       metrics.recordSweep(clock.now());
-      return { reclaimed, stalled, recovered };
+      return { reclaimed, stalled, recovered, releasedClaims };
     },
   };
 }

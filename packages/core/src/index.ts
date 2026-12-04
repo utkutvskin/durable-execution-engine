@@ -496,6 +496,12 @@ export type {
 } from "./sticky/sticky-decider.ts";
 export { createStickyRouter } from "./sticky/sticky-router.ts";
 export type { StickyClaim, StickyRouter } from "./sticky/sticky-router.ts";
+export { createWorkerHeartbeats } from "./sticky/worker-heartbeats.ts";
+export type {
+  ReleasedWorkerClaims,
+  WorkerHeartbeats,
+  WorkerHeartbeatsOptions,
+} from "./sticky/worker-heartbeats.ts";
 
 export { createRateLimiter } from "./quota/token-bucket.ts";
 export type { RateLimitDecision, RateLimiter, TokenBucketConfig } from "./quota/token-bucket.ts";
