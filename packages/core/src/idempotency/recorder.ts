@@ -20,6 +20,7 @@ import {
   type WorkflowEvent,
 } from "../event-store/events.ts";
 import type { SerializedError } from "../workflow/error-serialization.ts";
+import type { WaitingOn } from "../recovery/run-waiting.ts";
 
 /**
  * The outcome of one step attempt: the value the step returned, or the
@@ -56,15 +57,34 @@ export interface RecordedStepResult {
 }
 
 /**
+ * The sticky claim a decision leaves on its run. With `claimForMs` the run is
+ * claimed for `workerId` for that long (an unexpired claim of another worker
+ * is kept, as `StickyRouter.claim` keeps it); with `null` the claim of
+ * `workerId` is released.
+ */
+export interface DecisionStickyClaim {
+  readonly workerId: string;
+  readonly claimForMs: number | null;
+}
+
+/**
  * What `recordWorkflowTaskResult` needs. `taskKey` identifies the workflow
  * task across redeliveries; `expectedSeq` is the last sequence number the
- * decision was computed from.
+ * decision was computed from. With `waitingOn`, the run's waiting marker is
+ * set to it (`null` clears it) and a decision that appends events resets the
+ * run's recovery backoff; without it the marker is left alone. `sticky`
+ * claims or releases the run for a worker. Both are written in the
+ * decision's own statement, under the run's row lock, and only when the
+ * decision is recorded, so a superseded or repeated decision cannot leave a
+ * stale marker or claim behind.
  */
 export interface RecordWorkflowTaskResultInput {
   readonly runId: string;
   readonly taskKey: string;
   readonly expectedSeq: number;
   readonly events: readonly WorkflowEvent[];
+  readonly waitingOn?: WaitingOn | null;
+  readonly sticky?: DecisionStickyClaim;
 }
 
 /**
@@ -296,7 +316,8 @@ const RECORD_WORKFLOW_TASK_SQL = `select outcome, first_sequence_number, last_se
           namespace_id, run_status, run_input, run_result, run_error, run_closed_at,
           projected_sequence_number, unfolded_sequence_numbers, unfolded_payloads,
           unfolded_versions, unfolded_created_at
-   from record_workflow_task($1, $2, $3, $4::text[], $5::text[], $6, $7)`;
+   from record_workflow_task($1, $2, $3, $4::text[], $5::text[], $6, $7, $8, $9, $10,
+                             $11::timestamptz + $12::integer * interval '1 millisecond', $11::timestamptz)`;
 
 function unfoldedProjectionOf(codec: Codec, row: WorkflowTaskRow): RunProjection {
   const sequences = row.unfolded_sequence_numbers ?? [];
@@ -402,6 +423,12 @@ export function createResultRecorder(
     async recordWorkflowTaskResult(
       input: RecordWorkflowTaskResultInput,
     ): Promise<RecordedWorkflowTaskResult> {
+      const claimForMs = input.sticky?.claimForMs ?? null;
+      if (claimForMs !== null && (!Number.isInteger(claimForMs) || claimForMs < 1)) {
+        throw new RangeError(
+          `sticky.claimForMs must be a positive integer or null, got ${String(claimForMs)}`,
+        );
+      }
       const events = input.events.map((event) => workflowEventSchema.parse(event));
       const waits = events.filter(
         (event): event is Extract<WorkflowEvent, { type: "event_wait_started" }> =>
@@ -423,6 +450,11 @@ export function createResultRecorder(
         events.map((event) => codec.encode(event)),
         CURRENT_EVENT_VERSION,
         closing,
+        input.waitingOn !== undefined,
+        input.waitingOn ?? null,
+        input.sticky?.workerId ?? null,
+        clock.now(),
+        claimForMs,
       ];
       const recordOn = async (client: Pool | PoolClient): Promise<WorkflowTaskRow> => {
         try {
