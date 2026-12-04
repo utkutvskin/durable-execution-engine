@@ -9,6 +9,7 @@ import type { ClockSource } from "../workflow/sources.ts";
 import { createRunCache } from "./run-cache.ts";
 import { createStickyDecider, type StickyDecider } from "./sticky-decider.ts";
 import { createStickyRouter, type StickyRouter } from "./sticky-router.ts";
+import { createWorkerHeartbeats } from "./worker-heartbeats.ts";
 import type { LiveSession } from "../workflow/live-session.ts";
 
 interface FakeClock extends ClockSource {
@@ -56,6 +57,7 @@ describe("sticky routing against postgres", () => {
 
   beforeEach(async () => {
     await database.pool.query("delete from run_stickiness");
+    await database.pool.query("delete from worker_heartbeats");
     await database.pool.query("delete from workflow_task_results");
     await database.pool.query("delete from step_results");
     await database.pool.query("delete from tasks");
@@ -251,6 +253,45 @@ describe("sticky routing against postgres", () => {
       stickyFor: "worker-b",
     });
     expect(forB).toHaveLength(1);
+  });
+
+  it("hands a run to another worker once its claimant's heartbeat expired, before any janitor sweep", async () => {
+    const runId = await startRun({ steps: 6 });
+    const heartbeats = createWorkerHeartbeats(database.pool, { clock });
+    await heartbeats.beat("worker-a", 2_500);
+    await router.claim(runId, "worker-a", STICKY_TIMEOUT_MS);
+    clock.advance(2_499);
+    const early = await queue.dequeue({
+      queueName: QUEUE,
+      visibilityTimeoutMs: 1000,
+      stickyFor: "worker-b",
+    });
+    expect(early).toEqual([]);
+
+    clock.advance(1);
+    const forB = await queue.dequeue({
+      queueName: QUEUE,
+      visibilityTimeoutMs: 1000,
+      stickyFor: "worker-b",
+    });
+    expect(forB).toHaveLength(1);
+  });
+
+  it("keeps a run with its claimant while the claimant keeps beating", async () => {
+    const runId = await startRun({ steps: 6 });
+    const heartbeats = createWorkerHeartbeats(database.pool, { clock });
+    await heartbeats.beat("worker-a", 2_500);
+    await router.claim(runId, "worker-a", STICKY_TIMEOUT_MS);
+    for (let beat = 0; beat < 5; beat += 1) {
+      clock.advance(1_000);
+      await heartbeats.beat("worker-a", 2_500);
+    }
+    const forB = await queue.dequeue({
+      queueName: QUEUE,
+      visibilityTimeoutMs: 1000,
+      stickyFor: "worker-b",
+    });
+    expect(forB).toEqual([]);
   });
 
   it("ignores stickiness for a consumer that does not ask for it", async () => {

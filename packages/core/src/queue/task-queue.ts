@@ -54,7 +54,9 @@ export interface EnqueueInput {
  * `workerVersion` are stamped on every task the call leases, so a reclaim
  * can tell which worker an orphaned lease belonged to. When `stickyFor` is
  * set, workflow tasks of runs that another worker holds a live sticky claim on
- * (see `createStickyRouter`) are skipped; an expired claim no longer blocks.
+ * (see `createStickyRouter`) are skipped; an expired claim no longer blocks,
+ * and neither does the claim of a worker whose heartbeat expired (see
+ * `createWorkerHeartbeats`).
  *
  * `taskTypes` limits the call to tasks of those types (default both), which
  * is how a worker keeps separate pools for decisions and steps.
@@ -381,6 +383,11 @@ export function createTaskQueue(
                  where sticky.run_id = tasks.run_id
                    and sticky.worker_id <> $7
                    and sticky.expires_at > ${at("$2")}
+                   and not exists (
+                     select 1 from worker_heartbeats beat
+                     where beat.worker_id = sticky.worker_id
+                       and beat.expires_at <= ${at("$2")}
+                   )
                ))
                and (concurrency_key is null or exists (
                  select 1 from concurrency_slots held
