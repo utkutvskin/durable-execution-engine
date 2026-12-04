@@ -46,7 +46,8 @@ describe("converting run_events to a partitioned table", () => {
   beforeAll(async () => {
     database = await createIsolatedDatabase();
     pool = database.pool;
-    expect(await migrateDown(pool, undefined, 5)).toEqual([
+    expect(await migrateDown(pool, undefined, 6)).toEqual([
+      "0042_worker_heartbeats",
       "0041_record_waiting_with_decision",
       "0040_cancel_timers_at_close",
       "0039_reset_and_batches",
@@ -133,6 +134,7 @@ describe("converting run_events to a partitioned table", () => {
       "0039_reset_and_batches",
       "0040_cancel_timers_at_close",
       "0041_record_waiting_with_decision",
+      "0042_worker_heartbeats",
     ]);
 
     expect(await count("select count(*) from run_events")).toBe(eventsBefore);

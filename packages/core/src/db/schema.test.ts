@@ -116,6 +116,7 @@ describe("initial schema", () => {
       "task_history",
       "tasks",
       "timers",
+      "worker_heartbeats",
       "workflow_runs",
       "workflow_task_results",
     ]);
