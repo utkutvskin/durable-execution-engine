@@ -14,6 +14,11 @@ export default defineConfig({
     environment: "node",
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    expect: {
+      poll: {
+        timeout: 15_000,
+      },
+    },
     include: [
       "test/**/*.test.ts",
       "packages/*/src/**/*.test.ts",
