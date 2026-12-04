@@ -14,6 +14,7 @@ import { startEngine } from "../engine/runtime.ts";
 import { waitFor } from "../test-support.ts";
 import { completeBenchRun, startBenchRun, type BenchContext } from "./harness.ts";
 
+const DECISION_SIDE_WRITE = /set waiting_on|into run_stickiness|from run_stickiness where run_id/;
 const POLL_STATEMENT = /^(with lanes as|select scope, namespace_id, run_id from pauses)/;
 
 describe("statements per run", () => {
@@ -146,5 +147,6 @@ describe("statements per run", () => {
 
     const runStatements = counting.statements.filter((sql) => !POLL_STATEMENT.test(sql));
     expect(runStatements.length).toBeLessThanOrEqual(90);
+    expect(runStatements.filter((sql) => DECISION_SIDE_WRITE.test(sql))).toEqual([]);
   });
 });
