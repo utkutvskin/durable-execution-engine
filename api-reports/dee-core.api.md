@@ -745,6 +745,9 @@ export function createTracing(tracer: Tracer): Tracing;
 export function createTracingProvider(options: TracingProviderOptions): TracingProvider;
 
 // @public
+export function createWorkerHeartbeats(pool: Pool, options?: WorkerHeartbeatsOptions): WorkerHeartbeats;
+
+// @public
 export function createWorkflowRegistry(): WorkflowRegistry;
 
 // @public
@@ -903,6 +906,14 @@ export type DecisionResult<TResult = unknown> = ({
 
 // @public
 export type DecisionSource = "cache" | "replay";
+
+// @public
+export interface DecisionStickyClaim {
+    // (undocumented)
+    readonly claimForMs: number | null;
+    // (undocumented)
+    readonly workerId: string;
+}
 
 // @public
 export function decodeEventPayloads(codec: PayloadCodec, event: WorkflowEvent): WorkflowEvent;
@@ -1634,8 +1645,10 @@ export interface Janitor {
     readonly metrics: RecoveryMetrics;
     reclaimOrphanedLeases(): Promise<ReclaimedTask[]>;
     recoverStalledRuns(options: RecoverStalledRunsOptions): Promise<StalledRun[]>;
+    recoverWaitingRuns(options: RecoverWaitingRunsOptions): Promise<StalledRun[]>;
+    releaseDeadWorkerClaims(): Promise<ReleasedWorkerClaims[]>;
     releaseQuarantined(taskId: string, namespaceId?: string): Promise<boolean>;
-    sweep(stalledRuns?: RecoverStalledRunsOptions): Promise<SweepReport>;
+    sweep(stalledRuns?: RecoverStalledRunsOptions, waitingRuns?: RecoverWaitingRunsOptions): Promise<SweepReport>;
 }
 
 // @public
@@ -2466,11 +2479,23 @@ export interface RecordWorkflowTaskResultInput {
     // (undocumented)
     readonly runId: string;
     // (undocumented)
+    readonly sticky?: DecisionStickyClaim;
+    // (undocumented)
     readonly taskKey: string;
+    // (undocumented)
+    readonly waitingOn?: WaitingOn | null;
 }
 
 // @public
 export type RecoverStalledRunsOptions = StalledRunOptions;
+
+// @public
+export interface RecoverWaitingRunsOptions {
+    // (undocumented)
+    readonly graceMs: number;
+    // (undocumented)
+    readonly queueName: string;
+}
 
 // @public
 export interface RecoveryMetrics {
@@ -2508,6 +2533,14 @@ export interface RecoveryMetricsSnapshot {
 
 // @public
 export function refreshProjection(pool: Pool, store: EventStore, runId: string): Promise<RunProjection>;
+
+// @public
+export interface ReleasedWorkerClaims {
+    // (undocumented)
+    readonly releasedClaims: number;
+    // (undocumented)
+    readonly workerId: string;
+}
 
 // @public
 export function releaseExpiredIdempotencyKeyOnClient(client: PoolClient, namespaceId: string, idempotencyKey: string, now: Date): Promise<void>;
@@ -3856,9 +3889,13 @@ export interface StoredEvent {
 // @public
 export interface SweepReport {
     // (undocumented)
+    readonly healed: readonly StalledRun[];
+    // (undocumented)
     readonly reclaimed: readonly ReclaimedTask[];
     // (undocumented)
     readonly recovered: readonly StalledRun[];
+    // (undocumented)
+    readonly releasedClaims: readonly ReleasedWorkerClaims[];
     // (undocumented)
     readonly stalled: readonly StalledRun[];
 }
@@ -4252,6 +4289,19 @@ export function withCorrelationId<T>(correlationId: string, callback: () => T): 
 // @public
 export function withTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T>;
 
+// @public
+export interface WorkerHeartbeats {
+    beat(workerId: string, ttlMs: number): Promise<void>;
+    forget(workerId: string): Promise<void>;
+    releaseExpired(): Promise<ReleasedWorkerClaims[]>;
+}
+
+// @public
+export interface WorkerHeartbeatsOptions {
+    // (undocumented)
+    readonly clock?: ClockSource;
+}
+
 // Warning: (ae-forgotten-export) The symbol "RecordPatchCommand" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "RecordTimeCommand" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "RecordCompensationFailureCommand" needs to be exported by the entry point index.d.ts
@@ -4638,32 +4688,36 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/events/external-events.d.ts:73:5 - (ae-undocumented) Missing documentation for "payload".
 // dist/events/external-events.d.ts:102:5 - (ae-undocumented) Missing documentation for "codec".
 // dist/events/external-events.d.ts:103:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/idempotency/recorder.d.ts:25:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/idempotency/recorder.d.ts:26:5 - (ae-undocumented) Missing documentation for "stepId".
-// dist/idempotency/recorder.d.ts:27:5 - (ae-undocumented) Missing documentation for "attemptKey".
-// dist/idempotency/recorder.d.ts:28:5 - (ae-undocumented) Missing documentation for "outcome".
-// dist/idempotency/recorder.d.ts:36:5 - (ae-undocumented) Missing documentation for "recorded".
-// dist/idempotency/recorder.d.ts:37:5 - (ae-undocumented) Missing documentation for "outcome".
-// dist/idempotency/recorder.d.ts:45:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/idempotency/recorder.d.ts:46:5 - (ae-undocumented) Missing documentation for "taskKey".
-// dist/idempotency/recorder.d.ts:47:5 - (ae-undocumented) Missing documentation for "expectedSeq".
-// dist/idempotency/recorder.d.ts:48:5 - (ae-undocumented) Missing documentation for "events".
-// dist/idempotency/recorder.d.ts:57:5 - (ae-undocumented) Missing documentation for "recorded".
-// dist/idempotency/recorder.d.ts:58:5 - (ae-undocumented) Missing documentation for "firstSequenceNumber".
-// dist/idempotency/recorder.d.ts:59:5 - (ae-undocumented) Missing documentation for "lastSequenceNumber".
-// dist/idempotency/recorder.d.ts:65:5 - (ae-undocumented) Missing documentation for "id".
-// dist/idempotency/recorder.d.ts:66:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/idempotency/recorder.d.ts:67:5 - (ae-undocumented) Missing documentation for "leaseToken".
-// dist/idempotency/recorder.d.ts:77:5 - (ae-undocumented) Missing documentation for "result".
-// dist/idempotency/recorder.d.ts:78:5 - (ae-undocumented) Missing documentation for "followUpQueue".
-// dist/idempotency/recorder.d.ts:79:5 - (ae-undocumented) Missing documentation for "followUpPayload".
-// dist/idempotency/recorder.d.ts:80:5 - (ae-undocumented) Missing documentation for "now".
-// dist/idempotency/recorder.d.ts:88:5 - (ae-undocumented) Missing documentation for "recorded".
-// dist/idempotency/recorder.d.ts:89:5 - (ae-undocumented) Missing documentation for "outcome".
-// dist/idempotency/recorder.d.ts:90:5 - (ae-undocumented) Missing documentation for "acked".
-// dist/idempotency/recorder.d.ts:144:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/idempotency/recorder.d.ts:145:5 - (ae-undocumented) Missing documentation for "tracing".
-// dist/idempotency/recorder.d.ts:146:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/idempotency/recorder.d.ts:26:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/idempotency/recorder.d.ts:27:5 - (ae-undocumented) Missing documentation for "stepId".
+// dist/idempotency/recorder.d.ts:28:5 - (ae-undocumented) Missing documentation for "attemptKey".
+// dist/idempotency/recorder.d.ts:29:5 - (ae-undocumented) Missing documentation for "outcome".
+// dist/idempotency/recorder.d.ts:37:5 - (ae-undocumented) Missing documentation for "recorded".
+// dist/idempotency/recorder.d.ts:38:5 - (ae-undocumented) Missing documentation for "outcome".
+// dist/idempotency/recorder.d.ts:47:5 - (ae-undocumented) Missing documentation for "workerId".
+// dist/idempotency/recorder.d.ts:48:5 - (ae-undocumented) Missing documentation for "claimForMs".
+// dist/idempotency/recorder.d.ts:62:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/idempotency/recorder.d.ts:63:5 - (ae-undocumented) Missing documentation for "taskKey".
+// dist/idempotency/recorder.d.ts:64:5 - (ae-undocumented) Missing documentation for "expectedSeq".
+// dist/idempotency/recorder.d.ts:65:5 - (ae-undocumented) Missing documentation for "events".
+// dist/idempotency/recorder.d.ts:66:5 - (ae-undocumented) Missing documentation for "waitingOn".
+// dist/idempotency/recorder.d.ts:67:5 - (ae-undocumented) Missing documentation for "sticky".
+// dist/idempotency/recorder.d.ts:76:5 - (ae-undocumented) Missing documentation for "recorded".
+// dist/idempotency/recorder.d.ts:77:5 - (ae-undocumented) Missing documentation for "firstSequenceNumber".
+// dist/idempotency/recorder.d.ts:78:5 - (ae-undocumented) Missing documentation for "lastSequenceNumber".
+// dist/idempotency/recorder.d.ts:84:5 - (ae-undocumented) Missing documentation for "id".
+// dist/idempotency/recorder.d.ts:85:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/idempotency/recorder.d.ts:86:5 - (ae-undocumented) Missing documentation for "leaseToken".
+// dist/idempotency/recorder.d.ts:96:5 - (ae-undocumented) Missing documentation for "result".
+// dist/idempotency/recorder.d.ts:97:5 - (ae-undocumented) Missing documentation for "followUpQueue".
+// dist/idempotency/recorder.d.ts:98:5 - (ae-undocumented) Missing documentation for "followUpPayload".
+// dist/idempotency/recorder.d.ts:99:5 - (ae-undocumented) Missing documentation for "now".
+// dist/idempotency/recorder.d.ts:107:5 - (ae-undocumented) Missing documentation for "recorded".
+// dist/idempotency/recorder.d.ts:108:5 - (ae-undocumented) Missing documentation for "outcome".
+// dist/idempotency/recorder.d.ts:109:5 - (ae-undocumented) Missing documentation for "acked".
+// dist/idempotency/recorder.d.ts:163:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/idempotency/recorder.d.ts:164:5 - (ae-undocumented) Missing documentation for "tracing".
+// dist/idempotency/recorder.d.ts:165:5 - (ae-undocumented) Missing documentation for "clock".
 // dist/invariants/invariant-checker.d.ts:16:5 - (ae-undocumented) Missing documentation for "invariant".
 // dist/invariants/invariant-checker.d.ts:17:5 - (ae-undocumented) Missing documentation for "runId".
 // dist/invariants/invariant-checker.d.ts:18:5 - (ae-undocumented) Missing documentation for "taskId".
@@ -4778,21 +4832,21 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/queue/task-queue.d.ts:39:5 - (ae-undocumented) Missing documentation for "taskType".
 // dist/queue/task-queue.d.ts:40:5 - (ae-undocumented) Missing documentation for "payload".
 // dist/queue/task-queue.d.ts:41:5 - (ae-undocumented) Missing documentation for "delayMs".
-// dist/queue/task-queue.d.ts:69:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/queue/task-queue.d.ts:70:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
-// dist/queue/task-queue.d.ts:71:5 - (ae-undocumented) Missing documentation for "limit".
-// dist/queue/task-queue.d.ts:72:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/queue/task-queue.d.ts:73:5 - (ae-undocumented) Missing documentation for "workerVersion".
-// dist/queue/task-queue.d.ts:74:5 - (ae-undocumented) Missing documentation for "stickyFor".
-// dist/queue/task-queue.d.ts:75:5 - (ae-undocumented) Missing documentation for "taskTypes".
-// dist/queue/task-queue.d.ts:89:5 - (ae-undocumented) Missing documentation for "enqueue".
-// dist/queue/task-queue.d.ts:90:5 - (ae-undocumented) Missing documentation for "dequeue".
-// dist/queue/task-queue.d.ts:91:5 - (ae-undocumented) Missing documentation for "ack".
-// dist/queue/task-queue.d.ts:96:5 - (ae-undocumented) Missing documentation for "nack".
-// dist/queue/task-queue.d.ts:97:5 - (ae-undocumented) Missing documentation for "quarantine".
-// dist/queue/task-queue.d.ts:98:5 - (ae-undocumented) Missing documentation for "extend".
-// dist/queue/task-queue.d.ts:105:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/queue/task-queue.d.ts:106:5 - (ae-undocumented) Missing documentation for "leaseToken".
+// dist/queue/task-queue.d.ts:71:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/queue/task-queue.d.ts:72:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
+// dist/queue/task-queue.d.ts:73:5 - (ae-undocumented) Missing documentation for "limit".
+// dist/queue/task-queue.d.ts:74:5 - (ae-undocumented) Missing documentation for "workerId".
+// dist/queue/task-queue.d.ts:75:5 - (ae-undocumented) Missing documentation for "workerVersion".
+// dist/queue/task-queue.d.ts:76:5 - (ae-undocumented) Missing documentation for "stickyFor".
+// dist/queue/task-queue.d.ts:77:5 - (ae-undocumented) Missing documentation for "taskTypes".
+// dist/queue/task-queue.d.ts:91:5 - (ae-undocumented) Missing documentation for "enqueue".
+// dist/queue/task-queue.d.ts:92:5 - (ae-undocumented) Missing documentation for "dequeue".
+// dist/queue/task-queue.d.ts:93:5 - (ae-undocumented) Missing documentation for "ack".
+// dist/queue/task-queue.d.ts:98:5 - (ae-undocumented) Missing documentation for "nack".
+// dist/queue/task-queue.d.ts:99:5 - (ae-undocumented) Missing documentation for "quarantine".
+// dist/queue/task-queue.d.ts:100:5 - (ae-undocumented) Missing documentation for "extend".
+// dist/queue/task-queue.d.ts:107:5 - (ae-undocumented) Missing documentation for "taskId".
+// dist/queue/task-queue.d.ts:108:5 - (ae-undocumented) Missing documentation for "leaseToken".
 // dist/quota/quota-store.d.ts:6:5 - (ae-undocumented) Missing documentation for "maxConcurrentRuns".
 // dist/quota/quota-store.d.ts:7:5 - (ae-undocumented) Missing documentation for "maxPendingTasks".
 // dist/quota/quota-store.d.ts:8:5 - (ae-undocumented) Missing documentation for "ratePerSecond".
@@ -4810,33 +4864,37 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/quota/token-bucket.d.ts:18:5 - (ae-undocumented) Missing documentation for "remaining".
 // dist/quota/token-bucket.d.ts:25:5 - (ae-undocumented) Missing documentation for "take".
 // dist/quota/token-bucket.d.ts:26:5 - (ae-undocumented) Missing documentation for "reset".
-// dist/recovery/janitor.d.ts:10:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/recovery/janitor.d.ts:11:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/recovery/janitor.d.ts:12:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/recovery/janitor.d.ts:13:5 - (ae-undocumented) Missing documentation for "attempts".
-// dist/recovery/janitor.d.ts:14:5 - (ae-undocumented) Missing documentation for "leasedBy".
-// dist/recovery/janitor.d.ts:15:5 - (ae-undocumented) Missing documentation for "leasedByVersion".
-// dist/recovery/janitor.d.ts:16:5 - (ae-undocumented) Missing documentation for "quarantined".
-// dist/recovery/janitor.d.ts:22:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/recovery/janitor.d.ts:23:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/recovery/janitor.d.ts:24:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/recovery/janitor.d.ts:25:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/recovery/janitor.d.ts:26:5 - (ae-undocumented) Missing documentation for "taskType".
-// dist/recovery/janitor.d.ts:27:5 - (ae-undocumented) Missing documentation for "reclaimCount".
-// dist/recovery/janitor.d.ts:28:5 - (ae-undocumented) Missing documentation for "quarantinedAt".
-// dist/recovery/janitor.d.ts:29:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/recovery/janitor.d.ts:36:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/recovery/janitor.d.ts:37:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/recovery/janitor.d.ts:38:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/recovery/janitor.d.ts:49:5 - (ae-undocumented) Missing documentation for "graceMs".
-// dist/recovery/janitor.d.ts:50:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/recovery/janitor.d.ts:61:5 - (ae-undocumented) Missing documentation for "reclaimed".
-// dist/recovery/janitor.d.ts:62:5 - (ae-undocumented) Missing documentation for "stalled".
-// dist/recovery/janitor.d.ts:63:5 - (ae-undocumented) Missing documentation for "recovered".
-// dist/recovery/janitor.d.ts:103:5 - (ae-undocumented) Missing documentation for "metrics".
-// dist/recovery/janitor.d.ts:111:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/recovery/janitor.d.ts:112:5 - (ae-undocumented) Missing documentation for "metrics".
-// dist/recovery/janitor.d.ts:113:5 - (ae-undocumented) Missing documentation for "poisonThreshold".
+// dist/recovery/janitor.d.ts:11:5 - (ae-undocumented) Missing documentation for "taskId".
+// dist/recovery/janitor.d.ts:12:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/recovery/janitor.d.ts:13:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/recovery/janitor.d.ts:14:5 - (ae-undocumented) Missing documentation for "attempts".
+// dist/recovery/janitor.d.ts:15:5 - (ae-undocumented) Missing documentation for "leasedBy".
+// dist/recovery/janitor.d.ts:16:5 - (ae-undocumented) Missing documentation for "leasedByVersion".
+// dist/recovery/janitor.d.ts:17:5 - (ae-undocumented) Missing documentation for "quarantined".
+// dist/recovery/janitor.d.ts:23:5 - (ae-undocumented) Missing documentation for "taskId".
+// dist/recovery/janitor.d.ts:24:5 - (ae-undocumented) Missing documentation for "namespaceId".
+// dist/recovery/janitor.d.ts:25:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/recovery/janitor.d.ts:26:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/recovery/janitor.d.ts:27:5 - (ae-undocumented) Missing documentation for "taskType".
+// dist/recovery/janitor.d.ts:28:5 - (ae-undocumented) Missing documentation for "reclaimCount".
+// dist/recovery/janitor.d.ts:29:5 - (ae-undocumented) Missing documentation for "quarantinedAt".
+// dist/recovery/janitor.d.ts:30:5 - (ae-undocumented) Missing documentation for "reason".
+// dist/recovery/janitor.d.ts:37:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/recovery/janitor.d.ts:38:5 - (ae-undocumented) Missing documentation for "namespaceId".
+// dist/recovery/janitor.d.ts:39:5 - (ae-undocumented) Missing documentation for "workflowType".
+// dist/recovery/janitor.d.ts:50:5 - (ae-undocumented) Missing documentation for "graceMs".
+// dist/recovery/janitor.d.ts:51:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/recovery/janitor.d.ts:65:5 - (ae-undocumented) Missing documentation for "graceMs".
+// dist/recovery/janitor.d.ts:66:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/recovery/janitor.d.ts:75:5 - (ae-undocumented) Missing documentation for "reclaimed".
+// dist/recovery/janitor.d.ts:76:5 - (ae-undocumented) Missing documentation for "stalled".
+// dist/recovery/janitor.d.ts:77:5 - (ae-undocumented) Missing documentation for "recovered".
+// dist/recovery/janitor.d.ts:78:5 - (ae-undocumented) Missing documentation for "releasedClaims".
+// dist/recovery/janitor.d.ts:79:5 - (ae-undocumented) Missing documentation for "healed".
+// dist/recovery/janitor.d.ts:140:5 - (ae-undocumented) Missing documentation for "metrics".
+// dist/recovery/janitor.d.ts:148:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/recovery/janitor.d.ts:149:5 - (ae-undocumented) Missing documentation for "metrics".
+// dist/recovery/janitor.d.ts:150:5 - (ae-undocumented) Missing documentation for "poisonThreshold".
 // dist/recovery/metrics.d.ts:7:5 - (ae-undocumented) Missing documentation for "sweeps".
 // dist/recovery/metrics.d.ts:8:5 - (ae-undocumented) Missing documentation for "leasesReclaimed".
 // dist/recovery/metrics.d.ts:9:5 - (ae-undocumented) Missing documentation for "tasksQuarantined".
@@ -5209,6 +5267,9 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/sticky/sticky-router.d.ts:20:5 - (ae-undocumented) Missing documentation for "find".
 // dist/sticky/sticky-router.d.ts:21:5 - (ae-undocumented) Missing documentation for "release".
 // dist/sticky/sticky-router.d.ts:22:5 - (ae-undocumented) Missing documentation for "releaseWorker".
+// dist/sticky/worker-heartbeats.d.ts:8:5 - (ae-undocumented) Missing documentation for "workerId".
+// dist/sticky/worker-heartbeats.d.ts:9:5 - (ae-undocumented) Missing documentation for "releasedClaims".
+// dist/sticky/worker-heartbeats.d.ts:36:5 - (ae-undocumented) Missing documentation for "clock".
 // dist/timers/monotonic-clock.d.ts:8:5 - (ae-undocumented) Missing documentation for "regressions".
 // dist/timers/monotonic-clock.d.ts:9:5 - (ae-undocumented) Missing documentation for "lastReading".
 // dist/timers/timer-scheduler.d.ts:10:5 - (ae-undocumented) Missing documentation for "runId".
