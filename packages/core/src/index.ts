@@ -175,6 +175,7 @@ export { createResultRecorder } from "./idempotency/recorder.ts";
 export type {
   CompleteStepTaskInput,
   CompletedStepTask,
+  DecisionStickyClaim,
   SettledStepTask,
   RecordStepResultInput,
   RecordWorkflowTaskResultInput,

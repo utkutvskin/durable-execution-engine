@@ -135,16 +135,58 @@ describe("the waiting marker of a decision", () => {
     await pool.query("delete from tasks where run_id = $1 and task_type = 'STEP_TASK'", [runId]);
   }
 
-  it.fails(
-    "recovers a run whose worker died between the decision commit and the old marker write",
-    async () => {
-      const runId = await startWaitingRun();
-      await decideSignalAndCrash(runId);
+  it("recovers a run whose worker died between the decision commit and the old marker write", async () => {
+    const runId = await startWaitingRun();
+    await decideSignalAndCrash(runId);
 
-      const janitor = createJanitor(pool, { clock: later });
-      const recovered = await janitor.recoverStalledRuns({ queueName: "default", graceMs: 1_000 });
+    const janitor = createJanitor(pool, { clock: later });
+    const recovered = await janitor.recoverStalledRuns({ queueName: "default", graceMs: 1_000 });
 
-      expect(recovered.map((run) => run.runId)).toEqual([runId]);
-    },
-  );
+    expect(recovered.map((run) => run.runId)).toEqual([runId]);
+  });
+
+  it("completes the recovered run", async () => {
+    const runId = await startWaitingRun();
+    await decideSignalAndCrash(runId);
+    await createJanitor(pool, { clock: later }).recoverStalledRuns({
+      queueName: "default",
+      graceMs: 1_000,
+    });
+    const laterQueue = createTaskQueue(pool, { clock: later });
+
+    await decide("WORKFLOW_TASK", laterQueue);
+    await decide("STEP_TASK", laterQueue);
+    await decide("WORKFLOW_TASK", laterQueue);
+
+    const run = await pool.query<{ status: string; result: unknown }>(
+      "select status, result from workflow_runs where id = $1",
+      [runId],
+    );
+    expect(run.rows[0]).toEqual({ status: "COMPLETED", result: "shipped o-1" });
+  });
+
+  it("clears the marker in the decision itself, with no statement after the commit", async () => {
+    const runId = await startWaitingRun();
+    await service.signalRun(namespaceId, runId, "approved", "o-1");
+    const task = await takeOne("WORKFLOW_TASK", queue);
+    const watched = crashingAt(pool, OLD_MARKER_WRITE);
+
+    await handlerOver(watched.pool)(task, context);
+
+    expect(watched.crashed()).toBe(false);
+    expect(await waitingOn(runId)).toBeNull();
+  });
+
+  it("marks a run waiting on a signal again in the decision that waits", async () => {
+    const runId = await startWaitingRun();
+    await pool.query("update workflow_runs set waiting_on = null where id = $1", [runId]);
+    await service.signalRun(namespaceId, runId, "unrelated", null);
+    const task = await takeOne("WORKFLOW_TASK", queue);
+    const watched = crashingAt(pool, OLD_MARKER_WRITE);
+
+    await handlerOver(watched.pool)(task, context);
+
+    expect(watched.crashed()).toBe(false);
+    expect(await waitingOn(runId)).toBe("external");
+  });
 });

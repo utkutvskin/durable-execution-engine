@@ -16,7 +16,6 @@ import {
   deferLeasedTask,
   enqueueStepTaskOnClient,
   isTerminalState,
-  markRunWaiting,
   NonDeterminismError,
   requeueWithConcurrency,
   resolveConcurrency,
@@ -26,6 +25,7 @@ import {
   systemRandomSource,
   withTransaction,
   type ClockSource,
+  type DecisionStickyClaim,
   type EventStore,
   type LeasedTask,
   type LiveSession,
@@ -293,33 +293,15 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     return allDeadLettered ? "dead_letter" : null;
   }
 
-  async function markWaiting(
-    runId: string,
-    outcome: string,
-    all: readonly WorkflowEvent[],
-    recordedCount: number,
-  ): Promise<void> {
-    const waitingOn = outcome === "suspended" ? await waitingOnFor(runId, all) : null;
-    await markRunWaiting(options.pool, { runId, waitingOn, progressed: recordedCount > 0 });
-  }
-
-  async function updateClaim(runId: string, outcome: string): Promise<void> {
+  function stickyClaimFor(outcome: string): DecisionStickyClaim | undefined {
     if (options.router === undefined || options.workerId === undefined) {
-      return;
+      return undefined;
     }
-    try {
-      if (outcome === "suspended") {
-        await options.router.claim(
-          runId,
-          options.workerId,
-          options.stickyTimeoutMs ?? DEFAULT_STICKY_TIMEOUT_MS,
-        );
-      } else {
-        await options.router.release(runId, options.workerId);
-      }
-    } catch (error) {
-      options.onError?.(error);
-    }
+    return {
+      workerId: options.workerId,
+      claimForMs:
+        outcome === "suspended" ? (options.stickyTimeoutMs ?? DEFAULT_STICKY_TIMEOUT_MS) : null,
+    };
   }
 
   async function handOverSupersededTask(task: LeasedTask, workflowType: string): Promise<void> {
@@ -371,6 +353,11 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     const events = decision.commands.map((command) =>
       encodeEventPayloads(payloadCodec, commandToEvent(command)),
     );
+    const waitingOn =
+      decision.outcome === "suspended"
+        ? await waitingOnFor(task.runId, [...history, ...events])
+        : null;
+    const sticky = stickyClaimFor(decision.outcome);
     let recorded;
     try {
       recorded = await recorder.recordWorkflowTaskResult({
@@ -378,6 +365,8 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
         taskKey: task.id,
         expectedSeq: stored.at(-1)?.sequenceNumber ?? 0,
         events,
+        waitingOn,
+        ...(sticky === undefined ? {} : { sticky }),
       });
     } catch (error) {
       decider.invalidate(task.runId);
@@ -397,10 +386,6 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
       recordedEvents: recorded.recorded ? events.length : 0,
       source,
     });
-    await updateClaim(task.runId, decision.outcome);
-    if (recorded.recorded) {
-      await markWaiting(task.runId, decision.outcome, [...history, ...events], events.length);
-    }
     if (decision.outcome === "suspended") {
       await ensureStepTasks(run.namespace_id, task.runId, [...recordedHistory, ...events]);
     }
