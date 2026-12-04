@@ -36,7 +36,11 @@ import {
   type PartitionLoop,
 } from "../partition-loop.ts";
 import { createWorkerIdentity } from "../identity.ts";
-import { startJanitorLoop, type JanitorLoop } from "../janitor-loop.ts";
+import {
+  DEFAULT_WAITING_RUN_SWEEP_EVERY,
+  startJanitorLoop,
+  type JanitorLoop,
+} from "../janitor-loop.ts";
 import {
   DEFAULT_WORKER_HEARTBEAT_MS,
   startWorkerHeartbeatLoop,
@@ -57,7 +61,10 @@ import {
 /**
  * Configuration of `startEngine`. The loops run every `loopIntervalMs`
  * (default 1000); the janitor reclaims leases and recovers runs that made no
- * progress for `stalledRunGraceMs` (default 60000). A task whose handler
+ * progress for `stalledRunGraceMs` (default 60000). Every
+ * `waitingRunSweepEvery`-th sweep (default `DEFAULT_WAITING_RUN_SWEEP_EVERY`)
+ * also heals the waiting runs whose workflow task was lost, once their
+ * newest event is `stalledRunGraceMs` old. A task whose handler
  * fails is redelivered after `nackBackoff` (default 250 ms doubling up to
  * 30 s, from `task.attempts`) and quarantined after `maxHandlerAttempts`
  * failed deliveries (default 8) or `poisonThreshold` lost leases (default 3).
@@ -135,6 +142,7 @@ export interface EngineOptions {
   readonly visibilityTimeoutMs?: number;
   readonly loopIntervalMs?: number;
   readonly stalledRunGraceMs?: number;
+  readonly waitingRunSweepEvery?: number;
   readonly shutdownTimeoutMs?: number;
   readonly nackBackoff?: NackBackoff;
   readonly maxHandlerAttempts?: number;
@@ -378,6 +386,11 @@ export function startEngine(options: EngineOptions): Engine {
         janitor,
         intervalMs: loopIntervalMs,
         stalledRuns: { queueName, graceMs: options.stalledRunGraceMs ?? 60_000 },
+        waitingRuns: {
+          queueName,
+          graceMs: options.stalledRunGraceMs ?? 60_000,
+          everySweeps: options.waitingRunSweepEvery ?? DEFAULT_WAITING_RUN_SWEEP_EVERY,
+        },
         onError,
       }),
       compactor:

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createJanitor,
+  createPostgresEventStore,
   createTaskQueue,
   defineStep,
   defineWorkflow,
@@ -10,7 +11,9 @@ import {
 } from "@dee/core";
 import { createRunService, type RunService } from "../../../api/src/index.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
+import { startEngine } from "./runtime.ts";
 import { createEngineTaskHandler } from "./task-handler.ts";
+import { waitFor } from "../test-support.ts";
 
 const POLL = { queueName: "default", visibilityTimeoutMs: 30_000 } as const;
 const OLD_MARKER_WRITE = /^update workflow_runs\s+set waiting_on/;
@@ -188,5 +191,41 @@ describe("the waiting marker of a decision", () => {
 
     expect(watched.crashed()).toBe(false);
     expect(await waitingOn(runId)).toBe("external");
+  });
+  it("heals a waiting run whose signal lost its workflow task while the engine runs", async () => {
+    const engine = startEngine({
+      pool,
+      workflows: [flow],
+      steps: [ship],
+      pollIntervalMs: 10,
+      loopIntervalMs: 20,
+      stalledRunGraceMs: 100,
+      waitingRunSweepEvery: 1,
+    });
+    try {
+      const realService = createRunService(pool, { queueName: engine.queueName });
+      const started = await realService.startRun(namespaceId, {
+        workflowType: "approve-then-ship",
+      });
+      const runId = started.run.runId;
+      await waitFor(async () => (await waitingOn(runId)) === "external");
+      const store = createPostgresEventStore(pool);
+      const history = await store.read(runId);
+      await store.append(runId, history.at(-1)?.sequenceNumber ?? 0, [
+        { type: "signal_received", signalName: "approved", payload: "o-2" },
+      ]);
+
+      await expect
+        .poll(async () => {
+          const run = await pool.query<{ status: string; result: unknown }>(
+            "select status, result from workflow_runs where id = $1",
+            [runId],
+          );
+          return run.rows[0];
+        })
+        .toEqual({ status: "COMPLETED", result: "shipped o-2" });
+    } finally {
+      await engine.stop();
+    }
   });
 });

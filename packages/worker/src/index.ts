@@ -26,8 +26,8 @@ export type {
 } from "./worker.ts";
 export { createWorkerIdentity } from "./identity.ts";
 export type { WorkerIdentity, WorkerIdentityOptions } from "./identity.ts";
-export { startJanitorLoop } from "./janitor-loop.ts";
-export type { JanitorLoop, JanitorLoopOptions } from "./janitor-loop.ts";
+export { DEFAULT_WAITING_RUN_SWEEP_EVERY, startJanitorLoop } from "./janitor-loop.ts";
+export type { JanitorLoop, JanitorLoopOptions, WaitingRunSweepOptions } from "./janitor-loop.ts";
 export {
   DEFAULT_WORKER_HEARTBEAT_MS,
   startWorkerHeartbeatLoop,
