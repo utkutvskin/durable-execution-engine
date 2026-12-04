@@ -129,6 +129,18 @@ describe("closing a run cancels its pending timers", () => {
 describe("migration 0040_cancel_timers_at_close", () => {
   let database: IsolatedSchema;
 
+  async function revertThrough(id: string): Promise<string[]> {
+    const reverted: string[] = [];
+    while (reverted.at(-1) !== id) {
+      const [last] = await migrateDown(database.pool);
+      if (last === undefined) {
+        throw new Error(`migration ${id} is not applied`);
+      }
+      reverted.push(last);
+    }
+    return reverted;
+  }
+
   beforeAll(async () => {
     database = await createIsolatedDatabase();
   });
@@ -138,7 +150,7 @@ describe("migration 0040_cancel_timers_at_close", () => {
   });
 
   it("cancels the pending timers that runs closed before it kept", async () => {
-    expect(await migrateDown(database.pool)).toEqual(["0040_cancel_timers_at_close"]);
+    const reverted = await revertThrough("0040_cancel_timers_at_close");
     const namespace = await database.pool.query<{ id: string }>(
       "insert into namespaces (name) values ('default') returning id",
     );
@@ -153,7 +165,7 @@ describe("migration 0040_cancel_timers_at_close", () => {
       [runs.rows.map((run) => run.id), FIRE_AT],
     );
 
-    expect(await migrateUp(database.pool)).toEqual(["0040_cancel_timers_at_close"]);
+    expect(await migrateUp(database.pool)).toEqual([...reverted].reverse());
 
     const states = await database.pool.query<{ status: string; state: string }>(
       "select r.status, t.state from timers t join workflow_runs r on r.id = t.run_id order by r.status",
