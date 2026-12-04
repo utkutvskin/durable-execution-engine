@@ -9,6 +9,7 @@ import {
   createPartitionMaintainer,
   createRetentionSweeper,
   createStickyRouter,
+  createWorkerHeartbeats,
   createScheduleManager,
   createTaskQueue,
   createSessionConnector,
@@ -36,6 +37,11 @@ import {
 } from "../partition-loop.ts";
 import { createWorkerIdentity } from "../identity.ts";
 import { startJanitorLoop, type JanitorLoop } from "../janitor-loop.ts";
+import {
+  DEFAULT_WORKER_HEARTBEAT_MS,
+  startWorkerHeartbeatLoop,
+  type WorkerHeartbeatLoop,
+} from "../heartbeat-loop.ts";
 import { startLeaderElection, type LeaderElection } from "../leader-election.ts";
 import { startWakeupListener, type WakeupListener } from "../wakeup-listener.ts";
 import { startScheduleLoop, type ScheduleLoop } from "../schedule-loop.ts";
@@ -60,7 +66,11 @@ import {
  * `stickyRouting` (default true) makes the engine claim each open run it
  * decides and leave the workflow tasks of runs another live worker has
  * claimed to that worker, so decisions advance a cached session instead of
- * replaying the history. `compaction` adds a loop that compacts closed runs
+ * replaying the history. While sticky routing is on, the engine beats every
+ * `workerHeartbeatMs` (default `DEFAULT_WORKER_HEARTBEAT_MS`); the janitor
+ * releases the claims of a worker that stopped beating, so the runs of a
+ * crashed worker move to a live one within a few beats instead of after
+ * `stickyTimeoutMs`. `compaction` adds a loop that compacts closed runs
  * every `intervalMs` under `policy` (`batchSize` runs per sweep).
  * `retention` (on by default, `false` turns it off) runs a retention sweep
  * every `intervalMs` (default `loopIntervalMs`): completed tasks older than
@@ -130,6 +140,7 @@ export interface EngineOptions {
   readonly maxHandlerAttempts?: number;
   readonly poisonThreshold?: number;
   readonly stickyRouting?: boolean;
+  readonly workerHeartbeatMs?: number;
   readonly compaction?: CompactionOptions;
   readonly retention?: EngineRetentionOptions | false;
   readonly partitions?: EnginePartitionOptions | false;
@@ -446,6 +457,14 @@ export function startEngine(options: EngineOptions): Engine {
           onError,
         })
       : undefined;
+  const heartbeat: WorkerHeartbeatLoop | undefined = stickyRouting
+    ? startWorkerHeartbeatLoop({
+        heartbeats: createWorkerHeartbeats(options.pool, clockOption),
+        workerId: identity.id,
+        intervalMs: options.workerHeartbeatMs ?? DEFAULT_WORKER_HEARTBEAT_MS,
+        onError,
+      })
+    : undefined;
   workers.forEach((worker) => {
     worker.start();
   });
@@ -468,6 +487,7 @@ export function startEngine(options: EngineOptions): Engine {
         completed: results.reduce((total, entry) => total + entry.completed, 0),
         dropped: results.reduce((total, entry) => total + entry.dropped, 0),
       };
+      await heartbeat?.stop();
       if (router !== undefined) {
         await router.releaseWorker(identity.id).catch(onError);
       }

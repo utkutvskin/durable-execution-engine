@@ -28,6 +28,12 @@ export { createWorkerIdentity } from "./identity.ts";
 export type { WorkerIdentity, WorkerIdentityOptions } from "./identity.ts";
 export { startJanitorLoop } from "./janitor-loop.ts";
 export type { JanitorLoop, JanitorLoopOptions } from "./janitor-loop.ts";
+export {
+  DEFAULT_WORKER_HEARTBEAT_MS,
+  startWorkerHeartbeatLoop,
+  WORKER_HEARTBEAT_TTL_FACTOR,
+} from "./heartbeat-loop.ts";
+export type { WorkerHeartbeatLoop, WorkerHeartbeatLoopOptions } from "./heartbeat-loop.ts";
 export { startTimerLoop } from "./timer-loop.ts";
 export type { TimerLoop, TimerLoopOptions } from "./timer-loop.ts";
 export { startScheduleLoop } from "./schedule-loop.ts";

@@ -75,36 +75,58 @@ describe("the sticky claims of a killed worker", () => {
     return result.rows[0]?.status;
   }
 
-  it.fails(
-    "resumes a run waiting on a signal within 5 s of the signal after kill -9 of the only worker",
-    async () => {
-      child = spawnChaosChild({
-        schema: database.schema,
-        queueName: QUEUE,
-        runtime: "engine",
-        stickyTimeoutMs: 60_000,
-      });
-      await child.waitForLine("ready", SPAWN_TIMEOUT_MS);
-      const started = await service.startRun(namespaceId, { workflowType: "awaiter" });
-      const runId = started.run.runId;
-      await until("the run parking on its signal", SPAWN_TIMEOUT_MS, () => parkedRun(runId));
-      await child.kill("SIGKILL");
-      child = undefined;
+  it("resumes a run waiting on a signal within 5 s of the signal after kill -9 of the only worker", async () => {
+    child = spawnChaosChild({
+      schema: database.schema,
+      queueName: QUEUE,
+      runtime: "engine",
+      stickyTimeoutMs: 60_000,
+    });
+    await child.waitForLine("ready", SPAWN_TIMEOUT_MS);
+    const started = await service.startRun(namespaceId, { workflowType: "awaiter" });
+    const runId = started.run.runId;
+    await until("the run parking on its signal", SPAWN_TIMEOUT_MS, () => parkedRun(runId));
+    await child.kill("SIGKILL");
+    child = undefined;
 
-      const flow = createEngineFlow();
-      engine = startEngine({
-        pool,
-        queueName: QUEUE,
-        workflows: flow.workflows,
-        steps: flow.steps,
-      });
-      await service.signalRun(namespaceId, runId, "go", ENGINE_RUN_RESULT);
-      const elapsed = await until("the run completing", RESUME_BUDGET_MS, async () => {
-        return (await runStatus(runId)) === "COMPLETED";
-      });
+    const flow = createEngineFlow();
+    engine = startEngine({
+      pool,
+      queueName: QUEUE,
+      workflows: flow.workflows,
+      steps: flow.steps,
+    });
+    await service.signalRun(namespaceId, runId, "go", ENGINE_RUN_RESULT);
+    const elapsed = await until("the run completing", RESUME_BUDGET_MS, async () => {
+      return (await runStatus(runId)) === "COMPLETED";
+    });
 
-      expect(elapsed).toBeLessThanOrEqual(RESUME_BUDGET_MS);
-    },
-    90_000,
-  );
+    expect(elapsed).toBeLessThanOrEqual(RESUME_BUDGET_MS);
+  }, 90_000);
+
+  it("beats while it runs and leaves no heartbeat and no claim after a clean stop", async () => {
+    await pool.query("truncate worker_heartbeats, run_stickiness");
+    const flow = createEngineFlow();
+    const running = startEngine({
+      pool,
+      queueName: QUEUE,
+      workflows: flow.workflows,
+      steps: flow.steps,
+    });
+    engine = running;
+    const started = await service.startRun(namespaceId, { workflowType: "awaiter" });
+    await until("the run parking on its signal", 10_000, () => parkedRun(started.run.runId));
+    const beats = await pool.query<{ worker_id: string }>(
+      "select worker_id from worker_heartbeats",
+    );
+    expect(beats.rows.map((row) => row.worker_id)).toEqual([running.workerId]);
+
+    await running.stop();
+    engine = undefined;
+
+    const left = await pool.query(
+      "select 1 from worker_heartbeats union all select 1 from run_stickiness",
+    );
+    expect(left.rowCount).toBe(0);
+  });
 });
