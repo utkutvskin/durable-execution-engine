@@ -4,8 +4,9 @@ import type { CrashPoint } from "./flow.ts";
 
 /**
  * How to start a chaos child: the schema and queue it works on, the
- * checkpoint at which it parks itself (none runs to completion) and the
- * version it stamps on its leases.
+ * checkpoint at which it parks itself (none runs to completion), the
+ * version it stamps on its leases and, for the engine runtime, how long it
+ * claims a run it decided (500 ms unless given).
  */
 export interface ChaosChildOptions {
   readonly schema: string;
@@ -13,6 +14,7 @@ export interface ChaosChildOptions {
   readonly crashPoint?: CrashPoint;
   readonly version?: string;
   readonly runtime?: "recorder" | "engine";
+  readonly stickyTimeoutMs?: number;
 }
 
 /**
@@ -45,6 +47,9 @@ export function spawnChaosChild(options: ChaosChildOptions): ChaosChild {
       DEE_CHAOS_VERSION: options.version ?? "0.0.0",
       DEE_CHAOS_RUNTIME: options.runtime ?? "recorder",
       ...(options.crashPoint === undefined ? {} : { DEE_CHAOS_CRASH_POINT: options.crashPoint }),
+      ...(options.stickyTimeoutMs === undefined
+        ? {}
+        : { DEE_CHAOS_STICKY_TIMEOUT_MS: String(options.stickyTimeoutMs) }),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

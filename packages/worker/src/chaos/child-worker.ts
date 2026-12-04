@@ -56,7 +56,7 @@ if (process.env["DEE_CHAOS_RUNTIME"] === "engine") {
     pollIntervalMs: 50,
     visibilityTimeoutMs: 30_000,
     poisonThreshold: 50,
-    stickyTimeoutMs: 500,
+    stickyTimeoutMs: Number(process.env["DEE_CHAOS_STICKY_TIMEOUT_MS"] ?? "500"),
     buildId: process.env["DEE_CHAOS_VERSION"] ?? "0.0.0",
   });
   writeSync(1, `ready ${identity.id}\n`);
