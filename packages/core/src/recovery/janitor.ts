@@ -64,14 +64,28 @@ export interface StalledRunOptions {
 export type RecoverStalledRunsOptions = StalledRunOptions;
 
 /**
+ * Options for `Janitor.recoverWaitingRuns`. Only runs of `queueName` are
+ * looked at, and a run qualifies only once its newest event is `graceMs` old,
+ * so a writer that appends an event and enqueues the run's workflow task in
+ * two steps is not raced.
+ */
+export interface RecoverWaitingRunsOptions {
+  readonly graceMs: number;
+  readonly queueName: string;
+}
+
+/**
  * What one `Janitor.sweep` did. `releasedClaims` lists the workers whose
- * heartbeat expired and whose sticky claims the sweep released.
+ * heartbeat expired and whose sticky claims the sweep released, and `healed`
+ * the waiting runs that got back a lost workflow task (only when the sweep
+ * was given `waitingRuns`).
  */
 export interface SweepReport {
   readonly reclaimed: readonly ReclaimedTask[];
   readonly stalled: readonly StalledRun[];
   readonly recovered: readonly StalledRun[];
   readonly releasedClaims: readonly ReleasedWorkerClaims[];
+  readonly healed: readonly StalledRun[];
 }
 
 /**
@@ -113,6 +127,21 @@ export interface Janitor {
   recoverStalledRuns(options: RecoverStalledRunsOptions): Promise<StalledRun[]>;
 
   /**
+   * Heals a lost enqueue on a waiting run. The stalled run recovery skips a
+   * run marked waiting, because whoever ends the wait enqueues a workflow
+   * task; when that enqueue is lost, the run waits forever. This finds the
+   * `RUNNING` runs of `queueName` that are marked waiting, have no pending,
+   * leased or quarantined workflow task, and have an event newer than the
+   * last one a recorded decision saw, and enqueues one `WORKFLOW_TASK` for
+   * each (reason `waiting_run_recovery`). The decision that follows records
+   * the newer event as seen, so a run is healed once per lost enqueue. Like
+   * `recoverStalledRuns` it locks the runs in id order and skips a run
+   * another transaction holds (ADR-0072). The scan reads every waiting run,
+   * so it is meant to run far less often than the other sweeps.
+   */
+  recoverWaitingRuns(options: RecoverWaitingRunsOptions): Promise<StalledRun[]>;
+
+  /**
    * Releases the sticky claims of every worker whose heartbeat expired (see
    * `WorkerHeartbeats.releaseExpired`), so the runs of a crashed worker go to
    * any live worker on their next workflow task.
@@ -121,10 +150,13 @@ export interface Janitor {
 
   /**
    * One janitor pass: releases the claims of dead workers, reclaims orphaned
-   * leases and, when `stalledRuns` is given, recovers stalled runs. Updates
-   * the metrics.
+   * leases, recovers stalled runs when `stalledRuns` is given and heals
+   * waiting runs when `waitingRuns` is given. Updates the metrics.
    */
-  sweep(stalledRuns?: RecoverStalledRunsOptions): Promise<SweepReport>;
+  sweep(
+    stalledRuns?: RecoverStalledRunsOptions,
+    waitingRuns?: RecoverWaitingRunsOptions,
+  ): Promise<SweepReport>;
 
   readonly metrics: RecoveryMetrics;
 }
@@ -200,6 +232,27 @@ const STALLED_PREDICATE = `
   and not exists (
     select 1 from timers m where m.run_id = r.id and m.state = 'PENDING'
   )`;
+
+const UNDECIDED_WAITING_PREDICATE = `
+  r.status = 'RUNNING'
+  and r.queue_name = $3
+  and r.waiting_on is not null
+  and not exists (
+    select 1 from tasks t
+    where t.run_id = r.id and t.task_type = 'WORKFLOW_TASK'
+      and t.state in ('PENDING', 'LEASED', 'QUARANTINED')
+  )
+  and newest.sequence_number > coalesce((
+    select max(w.last_sequence_number) from workflow_task_results w where w.run_id = r.id
+  ), 0)
+  and newest.created_at <= ${DB_NOW} - $2 * interval '1 millisecond'`;
+
+const NEWEST_EVENT_JOIN = `cross join lateral (
+  select e.sequence_number, e.created_at from run_events e
+  where e.run_id = r.id and e.run_created_at = r.created_at
+  order by e.sequence_number desc
+  limit 1
+) newest`;
 
 function toStalledRun(row: StalledRow): StalledRun {
   return { runId: row.run_id, namespaceId: row.namespace_id, workflowType: row.workflow_type };
@@ -385,9 +438,39 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
     }
   }
 
+  async function recoverWaitingRuns(
+    waitingOptions: RecoverWaitingRunsOptions,
+  ): Promise<StalledRun[]> {
+    assertNonNegativeInteger("graceMs", waitingOptions.graceMs);
+    return withTransaction(pool, async (client) => {
+      const result = await client.query<StalledRow>(
+        `with waiting as (
+           select r.id, r.namespace_id, r.workflow_type, r.queue_name
+           from workflow_runs r ${NEWEST_EVENT_JOIN}
+           where ${UNDECIDED_WAITING_PREDICATE}
+           order by r.id
+           for no key update of r skip locked
+         ),
+         enqueued as (
+           insert into tasks (namespace_id, run_id, queue_name, task_type, payload, visible_at)
+           select namespace_id, id, queue_name, 'WORKFLOW_TASK', '{"reason":"waiting_run_recovery"}'::jsonb, ${DB_NOW}
+           from waiting
+           returning run_id
+         )
+         select waiting.id as run_id, waiting.namespace_id, waiting.workflow_type
+         from waiting
+         join enqueued on enqueued.run_id = waiting.id
+         order by waiting.id`,
+        [instant(), waitingOptions.graceMs, waitingOptions.queueName],
+      );
+      return result.rows.map(toStalledRun);
+    });
+  }
+
   return {
     metrics,
     reclaimOrphanedLeases,
+    recoverWaitingRuns,
     listQuarantined,
     releaseQuarantined,
     findStalledRuns,
@@ -395,7 +478,10 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
 
     releaseDeadWorkerClaims: () => heartbeats.releaseExpired(),
 
-    async sweep(stalledRuns?: RecoverStalledRunsOptions): Promise<SweepReport> {
+    async sweep(
+      stalledRuns?: RecoverStalledRunsOptions,
+      waitingRuns?: RecoverWaitingRunsOptions,
+    ): Promise<SweepReport> {
       const releasedClaims = await heartbeats.releaseExpired();
       const reclaimed = await reclaimOrphanedLeases();
       let stalled: StalledRun[] = [];
@@ -406,8 +492,9 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
         metrics.recordStalledDetected(stalled.length);
         metrics.recordStalledRecovered(recovered.length);
       }
+      const healed = waitingRuns === undefined ? [] : await recoverWaitingRuns(waitingRuns);
       metrics.recordSweep(clock.now());
-      return { reclaimed, stalled, recovered, releasedClaims };
+      return { reclaimed, stalled, recovered, releasedClaims, healed };
     },
   };
 }

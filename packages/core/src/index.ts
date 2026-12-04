@@ -202,6 +202,7 @@ export type {
   QuarantinedTask,
   ReclaimedTask,
   RecoverStalledRunsOptions,
+  RecoverWaitingRunsOptions,
   StalledRun,
   StalledRunOptions,
   SweepReport,

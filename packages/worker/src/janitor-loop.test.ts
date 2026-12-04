@@ -4,7 +4,13 @@ import { createRecoveryMetrics } from "@dee/core";
 import { startJanitorLoop } from "./janitor-loop.ts";
 import { createDeferred, createVirtualTime, waitFor } from "./test-support.ts";
 
-const emptyReport: SweepReport = { reclaimed: [], stalled: [], recovered: [], releasedClaims: [] };
+const emptyReport: SweepReport = {
+  reclaimed: [],
+  stalled: [],
+  recovered: [],
+  releasedClaims: [],
+  healed: [],
+};
 
 function fakeJanitor(sweep: Janitor["sweep"]): Janitor {
   return {
@@ -16,6 +22,7 @@ function fakeJanitor(sweep: Janitor["sweep"]): Janitor {
     findStalledRuns: () => Promise.resolve([]),
     recoverStalledRuns: () => Promise.resolve([]),
     releaseDeadWorkerClaims: () => Promise.resolve([]),
+    recoverWaitingRuns: () => Promise.resolve([]),
   };
 }
 
