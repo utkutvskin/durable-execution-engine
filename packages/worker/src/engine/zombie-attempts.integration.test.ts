@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTaskQueue, defineStep, type Pool, type TaskQueue } from "@dee/core";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createDeferred, createVirtualTime, waitFor, type VirtualTime } from "../test-support.ts";
+import { ZombieAttemptError } from "../errors.ts";
 import { createWorker, type Worker } from "../worker.ts";
 import { createEngineTaskHandler } from "./task-handler.ts";
 
@@ -235,5 +236,73 @@ describe("a long step during a deploy", () => {
       [runId],
     );
     expect(attempts.rows).toEqual([{ attempt: 1 }]);
+  });
+
+  it("rejects the result of an attempt that lost its lease and records the one of the delivery that holds it", async () => {
+    const answers = ["from the lost lease", "from the current lease"];
+    const lostLeaseReturns = createDeferred();
+    const definition = defineStep<unknown, string>("charge", {
+      handler: async () => {
+        const answer = answers.shift() ?? "unexpected";
+        if (answer === "from the lost lease") {
+          await lostLeaseReturns.promise;
+        }
+        return answer;
+      },
+    });
+    const errors: unknown[] = [];
+    const losing = engineWorker(definition, {
+      abortGraceMs: 1000,
+      onError: (error) => errors.push(error),
+    });
+    losing.start();
+    await waitFor(() => answers.length === 1);
+    await pool.query(
+      `update tasks set visible_at = $1, lease_extended_until = null
+       where task_type = 'STEP_TASK' and state = 'LEASED'`,
+      [time.clock.now()],
+    );
+    const [current] = await queue.dequeue({
+      queueName: "default",
+      visibilityTimeoutMs: 30_000,
+      taskTypes: ["STEP_TASK"],
+    });
+    time.advance(10_000);
+    await waitFor(() => time.pendingDelays().includes(1000));
+    time.advance(1000);
+    expect(
+      errors.filter((error) => error instanceof ZombieAttemptError).map((error) => error.taskId),
+    ).toEqual([current?.id]);
+
+    lostLeaseReturns.resolve();
+    await waitFor(() => losing.activeCount === 0);
+    const handler = createEngineTaskHandler({
+      pool,
+      queue,
+      queueName: "default",
+      workflows: [],
+      steps: [definition],
+      clock: time.clock,
+    });
+    if (current === undefined) {
+      throw new Error("no step task was leased");
+    }
+    await handler(current, { signal: new AbortController().signal });
+    await losing.stop();
+
+    const results = await pool.query<{ result: unknown }>(
+      "select result from step_results where run_id = $1",
+      [runId],
+    );
+    expect(results.rows).toEqual([{ result: "from the current lease" }]);
+    const history = await pool.query<{ event_type: string }>(
+      "select event_type from run_events where run_id = $1 order by sequence_number",
+      [runId],
+    );
+    expect(history.rows.map((row) => row.event_type)).toEqual([
+      "run_started",
+      "step_scheduled",
+      "step_completed",
+    ]);
   });
 });
