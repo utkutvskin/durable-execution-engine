@@ -218,3 +218,7 @@ Still open:
 - Rename the packages to a scope the owner controls, then release `0.2.1` through the pipeline (`docs/RELEASING.md`, npm scope).
 - Publish each renamed package once by hand and add `release.yml` as its trusted publisher.
 - Make the GHCR package public and link it to the repository.
+
+## A bound on the wait for a timed-out step attempt (day 65)
+
+Since day 65 the step processor waits for a timed-out attempt to settle before it schedules the retry, and the worker keeps renewing the lease meanwhile (ADR-0075). A step that ignores its abort signal and never settles therefore holds its task, its lease and its worker slot until the worker stops; the run does not move on. Not done: a bound on that wait after which the worker stops renewing the lease, so the retry starts once the lease expires and the hung attempt is reported as a zombie. To close this: give the step processor a way to hand the lease back to the worker (for example an `abandon()` on the task context that stops the heartbeat without settling the task), call it a configurable time after the deadline, and test it with a step that never settles.
