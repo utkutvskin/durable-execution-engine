@@ -106,7 +106,7 @@ From 0.1 to 0.2, follow `docs/UPGRADING.md`: the old and new processes cannot ru
 1. Read `CHANGELOG.md` for migrations and behavior changes.
 2. Back up the database.
 3. Run `wf migrate` with the new version. Migrations add tables, columns and indexes; the previous version keeps working against them during a rolling restart unless the changelog says otherwise.
-4. Roll the processes one at a time. A stopping worker finishes the tasks it holds (`SIGTERM` drains) and its leases are released; if it is killed instead, the janitor reclaims them after the visibility timeout.
+4. Roll the processes one at a time. A stopping worker finishes the tasks it holds (`SIGTERM` drains) and its leases are released; if it is killed instead, the janitor reclaims them after the visibility timeout. A step still running when the shutdown timeout (`shutdownTimeoutMs`, 10 s for the engine) runs out is aborted but not handed back: its lease is left to expire (`visibilityTimeoutMs`, 30 s), so no other worker starts it while it may still be running. Give long steps a shutdown timeout that fits them, and make them stop on their abort signal; a step that outlives its lease is logged as a `zombie attempt` with its task id (ADR-0075).
 5. Changing workflow code while runs are open needs care: see `docs/VERSIONING.md`.
 
 ## Observability
