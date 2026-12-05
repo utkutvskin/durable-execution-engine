@@ -125,7 +125,8 @@ export interface CompleteStepTaskInput {
 /**
  * The result of `completeStepTask`: what `recordStepResult` would have
  * returned (`recorded` is false and `outcome` undefined when nothing was to
- * be recorded) and whether the lease was still current, so the ack applied.
+ * be recorded or the lease was lost) and whether the lease was still
+ * current, so the statement applied.
  */
 export interface CompletedStepTask {
   readonly recorded: boolean;
@@ -153,9 +154,13 @@ export interface ResultRecorder {
   /**
    * Settles a step task in one statement: records `input.result` with the
    * rules of `recordStepResult`, enqueues the run's follow-up workflow task
-   * and acks `task`, in that order and atomically. A recorded result whose
-   * ack finds the lease gone stays recorded, as it would with three separate
-   * calls.
+   * and acks `task`, in that order and atomically. The statement is fenced
+   * by `task.leaseToken`: when the lease is no longer current (it expired and
+   * another consumer took the task, or the task was settled), nothing is
+   * recorded, enqueued or acked, `acked` and `recorded` are false and
+   * `outcome` is undefined. The result of an attempt that lost its lease is
+   * therefore never recorded; the attempt that holds the lease records its
+   * own.
    */
   completeStepTask(task: SettledStepTask, input: CompleteStepTaskInput): Promise<CompletedStepTask>;
 
@@ -415,7 +420,10 @@ export function createResultRecorder(
       }
       return {
         recorded: row.recorded,
-        outcome: input.result === undefined ? undefined : storedOutcome(row, input.result.outcome),
+        outcome:
+          input.result === undefined || !row.acked
+            ? undefined
+            : storedOutcome(row, input.result.outcome),
         acked: row.acked,
       };
     },

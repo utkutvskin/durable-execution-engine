@@ -86,7 +86,7 @@ describe("step results fenced by the lease", () => {
     return result.rowCount ?? 0;
   }
 
-  it.fails("rejects a result reported by a lease another consumer took over", async () => {
+  it("rejects a result reported by a lease another consumer took over", async () => {
     const runId = await createRun();
     const lost = await leaseStepTask(runId);
     await expireLeases();
