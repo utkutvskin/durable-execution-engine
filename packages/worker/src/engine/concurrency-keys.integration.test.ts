@@ -206,7 +206,7 @@ describe("concurrency keys in the engine", () => {
     expect(errors).toEqual([]);
   });
 
-  it("releases the step slot of a hanging task that a graceful stop drops", async () => {
+  it("keeps the step slot of a hanging task that a graceful stop drops until the task settles", async () => {
     let release: () => void = () => undefined;
     const hang = new Promise<void>((resolve) => {
       release = resolve;
@@ -240,13 +240,13 @@ describe("concurrency keys in the engine", () => {
        from tasks task where task.run_id = $1 and task.task_type = 'STEP_TASK'`,
       [runIds[calls[0] ?? 0]],
     );
-    expect(dropped.rows).toEqual([{ state: "PENDING", slots: "0" }]);
+    expect(dropped.rows).toEqual([{ state: "LEASED", slots: "1" }]);
     hanging = false;
     boot({ workflows: [pay], steps: [charge] });
-    await waitUntil(() => allCompleted(runIds), "both payments without the lease expiring");
     release();
+    await waitUntil(() => allCompleted(runIds), "both payments without the lease expiring");
 
-    expect(calls.slice(1).sort()).toEqual([0, 1]);
+    expect([...calls].sort()).toEqual([0, 1]);
     expect((await check(runIds)).violations).toEqual([]);
   });
 
