@@ -306,7 +306,12 @@ describe("step task processor", () => {
       defineStep("charge", {
         retry: policy,
         timeoutMs: 5000,
-        handler: () => new Promise<string>(() => undefined),
+        handler: (_input, { signal }) =>
+          new Promise<string>((_resolve, reject) => {
+            signal.addEventListener("abort", () => {
+              reject(new Error("aborted"));
+            });
+          }),
       }),
     );
     await enqueueStep();

@@ -189,7 +189,11 @@ describe("step heartbeats and step timeouts", () => {
             typeof context.heartbeatDetails === "number" ? context.heartbeatDetails + 1 : 1;
           for (let row = resumeAt; row <= 5; row += 1) {
             if (context.attempt === 1 && row === 4) {
-              await new Promise<void>(() => undefined);
+              await new Promise<void>((_resolve, reject) => {
+                context.signal.addEventListener("abort", () => {
+                  reject(new Error("aborted"));
+                });
+              });
             }
             await new Promise<void>((resolve) => {
               release = resolve;
@@ -346,7 +350,11 @@ describe("step heartbeats and step timeouts", () => {
         scheduleToCloseTimeoutMs: 5000,
         handler: (_input, context) => {
           signal = context.signal;
-          return new Promise<never>(() => undefined);
+          return new Promise<never>((_resolve, reject) => {
+            context.signal.addEventListener("abort", () => {
+              reject(new Error("aborted"));
+            });
+          });
         },
       }),
     );

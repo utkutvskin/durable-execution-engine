@@ -156,87 +156,84 @@ describe("a long step during a deploy", () => {
     expect(results.rows).toEqual([{ result: "charged" }]);
   });
 
-  it.fails(
-    "does not start the retry of a timed-out step while the timed-out attempt still runs",
-    async () => {
-      const overlap = { active: 0, maxActive: 0, attempts: 0 };
-      const firstAttemptGivesUp = createDeferred();
-      const definition = defineStep<unknown, string>("charge", {
-        timeoutMs: 1000,
-        retry: {
-          initialIntervalMs: 100,
-          backoffCoefficient: 1,
-          maxIntervalMs: 100,
-          maxAttempts: 3,
-          jitter: 0,
-          nonRetryableErrorNames: [],
-        },
-        handler: async (_input, { attempt }) => {
-          overlap.attempts += 1;
-          overlap.active += 1;
-          overlap.maxActive = Math.max(overlap.maxActive, overlap.active);
-          try {
-            if (attempt === 1) {
-              await firstAttemptGivesUp.promise;
-              throw new Error("gave up after its timeout");
-            }
-            return "charged";
-          } finally {
-            overlap.active -= 1;
+  it("does not start the retry of a timed-out step while the timed-out attempt still runs", async () => {
+    const overlap = { active: 0, maxActive: 0, attempts: 0 };
+    const firstAttemptGivesUp = createDeferred();
+    const definition = defineStep<unknown, string>("charge", {
+      timeoutMs: 1000,
+      retry: {
+        initialIntervalMs: 100,
+        backoffCoefficient: 1,
+        maxIntervalMs: 100,
+        maxAttempts: 3,
+        jitter: 0,
+        nonRetryableErrorNames: [],
+      },
+      handler: async (_input, { attempt }) => {
+        overlap.attempts += 1;
+        overlap.active += 1;
+        overlap.maxActive = Math.max(overlap.maxActive, overlap.active);
+        try {
+          if (attempt === 1) {
+            await firstAttemptGivesUp.promise;
+            throw new Error("gave up after its timeout");
           }
-        },
-      });
-      const counting = countingPolls();
-      const worker = createWorker({
-        queue: counting.queue,
-        queueName: "default",
-        handler: createEngineTaskHandler({
-          pool,
-          queue,
-          queueName: "default",
-          workflows: [],
-          steps: [definition],
-          clock: time.clock,
-          stepTimers: time.timers,
-        }),
-        taskTypes: ["STEP_TASK"],
-        concurrency: 2,
-        pollIntervalMs: 100,
-        maxPollIntervalMs: 100,
-        visibilityTimeoutMs: 30_000,
-        heartbeatIntervalMs: 10_000,
-        timers: time.timers,
-        clock: time.clock,
-      });
-      worker.start();
-      await waitFor(() => overlap.attempts === 1);
-
-      const tick = async (): Promise<void> => {
-        const before = counting.polls();
-        time.advance(100);
-        await waitFor(() => counting.polls() > before);
-      };
-      for (let elapsed = 0; elapsed < 3000; elapsed += 100) {
-        await tick();
-      }
-      firstAttemptGivesUp.resolve();
-      await waitFor(async () => {
-        const results = await pool.query("select 1 from step_results where run_id = $1", [runId]);
-        if (results.rowCount === 1) {
-          return true;
+          return "charged";
+        } finally {
+          overlap.active -= 1;
         }
-        await tick();
-        return false;
-      });
-      await worker.stop();
+      },
+    });
+    const counting = countingPolls();
+    const worker = createWorker({
+      queue: counting.queue,
+      queueName: "default",
+      handler: createEngineTaskHandler({
+        pool,
+        queue,
+        queueName: "default",
+        workflows: [],
+        steps: [definition],
+        clock: time.clock,
+        stepTimers: time.timers,
+      }),
+      taskTypes: ["STEP_TASK"],
+      concurrency: 2,
+      pollIntervalMs: 100,
+      maxPollIntervalMs: 100,
+      visibilityTimeoutMs: 30_000,
+      heartbeatIntervalMs: 10_000,
+      timers: time.timers,
+      clock: time.clock,
+    });
+    worker.start();
+    await waitFor(() => overlap.attempts === 1);
 
-      expect(overlap.attempts).toBe(2);
-      expect(overlap.maxActive).toBe(1);
-      const attempts = await pool.query<{ attempt: number }>(
-        "select attempt from step_attempts where run_id = $1 order by attempt",
-        [runId],
-      );
-      expect(attempts.rows).toEqual([{ attempt: 1 }]);
-    },
-  );
+    const tick = async (): Promise<void> => {
+      const before = counting.polls();
+      time.advance(100);
+      await waitFor(() => counting.polls() > before);
+    };
+    for (let elapsed = 0; elapsed < 3000; elapsed += 100) {
+      await tick();
+    }
+    firstAttemptGivesUp.resolve();
+    await waitFor(async () => {
+      const results = await pool.query("select 1 from step_results where run_id = $1", [runId]);
+      if (results.rowCount === 1) {
+        return true;
+      }
+      await tick();
+      return false;
+    });
+    await worker.stop();
+
+    expect(overlap.attempts).toBe(2);
+    expect(overlap.maxActive).toBe(1);
+    const attempts = await pool.query<{ attempt: number }>(
+      "select attempt from step_attempts where run_id = $1 order by attempt",
+      [runId],
+    );
+    expect(attempts.rows).toEqual([{ attempt: 1 }]);
+  });
 });

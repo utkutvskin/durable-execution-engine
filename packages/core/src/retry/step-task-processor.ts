@@ -120,9 +120,12 @@ export interface StepTaskProcessor {
    *
    * The step's timeouts apply to every attempt: `timeoutMs` (start to
    * close) and `heartbeatTimeoutMs` fail the attempt with a retryable
-   * `StepTimeoutError` or `StepHeartbeatTimeoutError`. When the
-   * schedule-to-close deadline passes, during an attempt, before one starts,
-   * or because the next retry would start after it, the step ends with
+   * `StepTimeoutError` or `StepHeartbeatTimeoutError`. A deadline aborts the
+   * handler's signal, and the failure is recorded and the retry scheduled
+   * only once the handler has settled, so a timed-out attempt never runs
+   * beside its retry. When the schedule-to-close deadline passes, during an
+   * attempt, before one starts, or because the next retry would start after
+   * it, the step ends with
    * `step_failed` carrying a `StepScheduleToCloseTimeoutError`. The handler
    * receives the details of the step's last heartbeat; heartbeats still
    * being stored when an attempt fails are written before the failure is
@@ -164,6 +167,13 @@ export interface StepTaskContext {
 
 function isAborted(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
+}
+
+async function settled(work: Promise<unknown> | undefined): Promise<void> {
+  await work?.then(
+    () => undefined,
+    () => undefined,
+  );
 }
 
 const systemTimers: TimeoutTimers = {
@@ -272,13 +282,14 @@ export function createStepTaskProcessor(options: StepTaskProcessorOptions): Step
     span: TraceSpan,
     leaseSignal: AbortSignal | undefined,
   ): Promise<unknown> {
+    let attempt: Promise<unknown> | undefined;
     try {
       if (definition === undefined) {
         throw new NonRetryableError(`no step registered for type "${payload.stepType}"`);
       }
       const run = runWithDeadlines(
-        (deadlineSignal, restartHeartbeat) =>
-          Promise.resolve(
+        (deadlineSignal, restartHeartbeat) => {
+          attempt = Promise.resolve(
             definition.handler(payloadCodec.decode(payload.input), {
               ...context,
               signal:
@@ -293,12 +304,15 @@ export function createStepTaskProcessor(options: StepTaskProcessorOptions): Step
                 writer.send(payloadCodec.encode(details));
               },
             }),
-          ),
+          );
+          return attempt;
+        },
         attemptDeadlines(definition, scheduleDeadline),
         timers,
       );
       return await run;
     } catch (thrown) {
+      await settled(attempt);
       span.recordError(thrown);
       throw thrown;
     } finally {
