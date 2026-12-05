@@ -9,6 +9,7 @@ import {
 } from "@dee/core";
 import { startEngine, startOpsServer, type OpsServer } from "@dee/worker";
 import { databaseUrl, ensureDatabase, findComposeDirectory, isProduction } from "../database.ts";
+import { logEngineError } from "../engine-errors.ts";
 import { CliError } from "../errors.ts";
 import type { CliIo } from "../io.ts";
 import {
@@ -328,9 +329,7 @@ export async function workerCommand(
           : { archiveDirectory: path.resolve(io.cwd, retention.archiveDirectory) }),
       },
       onError: (error) => {
-        logger.error("worker error", {
-          error: error instanceof Error ? error.message : String(error),
-        });
+        logEngineError(logger, error);
       },
     });
     let opsServer: OpsServer | undefined;
