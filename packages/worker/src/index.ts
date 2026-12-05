@@ -9,6 +9,7 @@ export {
   ParkTaskError,
   ShutdownTimeoutError,
   TaskReleasedError,
+  ZombieAttemptError,
 } from "./errors.ts";
 export { installShutdownHandlers } from "./shutdown.ts";
 export type { ProcessLike } from "./shutdown.ts";

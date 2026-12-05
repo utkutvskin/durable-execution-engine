@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LeaseLostError, ShutdownTimeoutError } from "./errors.ts";
+import { LeaseLostError, ShutdownTimeoutError, ZombieAttemptError } from "./errors.ts";
 import { createDeferred, createMemoryQueue, createVirtualTime, waitFor } from "./test-support.ts";
 import { createWorker, type TaskHandler } from "./worker.ts";
 
@@ -175,5 +175,102 @@ describe("a shutdown that drops a step", () => {
     expect(await stopped).toEqual({ completed: 0, dropped: 1 });
     expect(queue.nacked).toEqual([]);
     expect(queue.acked).toEqual([]);
+  });
+});
+
+describe("a zombie attempt", () => {
+  function zombies(errors: unknown[]): string[] {
+    return errors
+      .filter((error): error is ZombieAttemptError => error instanceof ZombieAttemptError)
+      .map((error) => error.taskId);
+  }
+
+  async function dropAfterShutdown(
+    handler: TaskHandler,
+  ): Promise<{ errors: unknown[]; time: ReturnType<typeof createVirtualTime> }> {
+    const errors: unknown[] = [];
+    const { queue, time, worker } = setup(handler, {
+      shutdownTimeoutMs: 1000,
+      abortGraceMs: 400,
+      onError: (error) => errors.push(error),
+    });
+    queue.add(1);
+    worker.start();
+    await waitFor(() => worker.activeCount === 1);
+    const stopped = worker.stop();
+    await waitFor(() => time.pendingDelays().includes(1000));
+    time.advance(1000);
+    await waitFor(() => time.pendingDelays().includes(400));
+    time.advance(400);
+    expect(await stopped).toEqual({ completed: 0, dropped: 1 });
+    return { errors, time };
+  }
+
+  it("is reported with its task id when a dropped handler still runs as its lease expires", async () => {
+    const { errors, time } = await dropAfterShutdown(() => new Promise<void>(() => undefined));
+
+    time.advance(7599);
+    expect(zombies(errors)).toEqual([]);
+    time.advance(1);
+
+    expect(zombies(errors)).toEqual(["task-1"]);
+    expect(String(errors.at(-1))).toContain("task-1");
+  });
+
+  it("is not reported when a dropped handler settles before its lease expires", async () => {
+    const finish = createDeferred();
+    const { errors, time } = await dropAfterShutdown(() => finish.promise);
+
+    time.advance(5000);
+    finish.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    time.advance(5000);
+
+    expect(zombies(errors)).toEqual([]);
+  });
+
+  it("is reported and frees its slot when a handler ignores a lost lease for the abort grace", async () => {
+    const errors: unknown[] = [];
+    const started: string[] = [];
+    const { queue, time, worker } = setup(
+      (task) => {
+        started.push(task.id);
+        return new Promise<void>(() => undefined);
+      },
+      { abortGraceMs: 400, pollIntervalMs: 100, onError: (error) => errors.push(error) },
+    );
+    queue.add(1);
+    worker.start();
+    await waitFor(() => started.length === 1);
+    queue.extendResult = false;
+    time.advance(3000);
+    await waitFor(() => time.pendingDelays().includes(400));
+    expect(worker.activeCount).toBe(1);
+    queue.add(1);
+    time.advance(400);
+
+    expect(zombies(errors)).toEqual(["task-1"]);
+    await waitFor(() => worker.activeCount === 1 && started.length === 2);
+    expect(started).toEqual(["task-1", "task-2"]);
+  });
+
+  it("is not reported when a handler settles within the abort grace of a lost lease", async () => {
+    const errors: unknown[] = [];
+    const { queue, time, worker } = setup(
+      async (_task, { signal }) => {
+        await untilAborted(signal);
+      },
+      { abortGraceMs: 400, onError: (error) => errors.push(error) },
+    );
+    queue.add(1);
+    worker.start();
+    await waitFor(() => worker.activeCount === 1);
+    queue.extendResult = false;
+    time.advance(3000);
+    await waitFor(() => worker.activeCount === 0);
+    time.advance(400);
+
+    expect(zombies(errors)).toEqual([]);
+    await worker.stop();
   });
 });

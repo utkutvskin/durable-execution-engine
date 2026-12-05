@@ -5,6 +5,7 @@ import {
   ParkTaskError,
   ShutdownTimeoutError,
   TaskReleasedError,
+  ZombieAttemptError,
 } from "./errors.ts";
 import { createLeaseBatcher } from "./lease-batcher.ts";
 import { systemTimers, type Timers } from "./timers.ts";
@@ -64,6 +65,11 @@ export function nackDelayFor(attempts: number, backoff: NackBackoff): number {
  * - A heartbeat that cannot reach the queue for a whole `visibilityTimeoutMs`
  *   aborts the task's signal with a `LeaseLostError`, because the lease has
  *   expired by then whether the queue says so or not.
+ * - A handler that outlives its lease is a zombie attempt and is reported to
+ *   `onError` as a `ZombieAttemptError` carrying the task id: after a lost
+ *   lease, when the handler has not settled `abortGraceMs` after the abort
+ *   (its slot is then freed for new tasks); after a shutdown dropped it,
+ *   when the handler is still running at the moment its lease expires.
  * - `nackDelayMs`: the redelivery delay of a task whose handler threw
  *   (default 0). `nackBackoff` replaces it with a delay that doubles with
  *   `task.attempts`.
@@ -162,6 +168,7 @@ interface RunningTask {
   leaseConfirmedAt: number;
   finished: boolean;
   dropped: boolean;
+  settled: boolean;
   done: Promise<void>;
 }
 
@@ -187,6 +194,12 @@ interface ResolvedOptions {
   readonly onTaskSettled: ((settled: SettledTask) => void) | undefined;
   readonly clock: { now(): Date };
   readonly onError: (error: unknown) => void;
+}
+
+function unref(handle: unknown): void {
+  if (typeof handle === "object" && handle !== null && "unref" in handle) {
+    (handle as { unref?: () => void }).unref?.();
+  }
 }
 
 function requirePositiveInteger(name: string, value: number): number {
@@ -317,6 +330,29 @@ export function createWorker(options: WorkerOptions): Worker {
     });
   }
 
+  function release(running: RunningTask): void {
+    if (inFlight.get(running.task.id) !== running) {
+      return;
+    }
+    inFlight.delete(running.task.id);
+    wake?.();
+  }
+
+  function whenStillRunning(running: RunningTask, delayMs: number, action: () => void): void {
+    const handle = config.timers.setTimeout(
+      () => {
+        if (!running.settled) {
+          action();
+        }
+      },
+      Math.max(0, delayMs),
+    );
+    unref(handle);
+    void running.done.then(() => {
+      config.timers.clearTimeout(handle);
+    });
+  }
+
   function stopHeartbeat(running: RunningTask): void {
     running.finished = true;
     if (running.heartbeat !== undefined) {
@@ -347,6 +383,10 @@ export function createWorker(options: WorkerOptions): Worker {
     if (!leaseHeld) {
       running.finished = true;
       running.controller.abort(new LeaseLostError(running.task.id));
+      whenStillRunning(running, config.abortGraceMs, () => {
+        release(running);
+        config.onError(new ZombieAttemptError(running.task.id));
+      });
       return;
     }
     scheduleHeartbeat(running);
@@ -421,9 +461,9 @@ export function createWorker(options: WorkerOptions): Worker {
         config.onError(error);
       }
     }
+    running.settled = true;
     await settle(running, failure);
-    inFlight.delete(running.task.id);
-    wake?.();
+    release(running);
   }
 
   function launch(task: LeasedTask): void {
@@ -434,6 +474,7 @@ export function createWorker(options: WorkerOptions): Worker {
       leaseConfirmedAt: config.clock.now().getTime(),
       finished: false,
       dropped: false,
+      settled: false,
       done: Promise.resolve(),
     };
     inFlight.set(task.id, running);
@@ -528,8 +569,13 @@ export function createWorker(options: WorkerOptions): Worker {
       } catch (error) {
         config.onError(error);
       }
+    } else {
+      const leaseEndsAt = running.leaseConfirmedAt + config.visibilityTimeoutMs;
+      whenStillRunning(running, leaseEndsAt - config.clock.now().getTime(), () => {
+        config.onError(new ZombieAttemptError(running.task.id));
+      });
     }
-    inFlight.delete(running.task.id);
+    release(running);
   }
 
   async function shutDown(): Promise<StopResult> {

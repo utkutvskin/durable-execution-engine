@@ -27,6 +27,25 @@ export class ShutdownTimeoutError extends Error {
 }
 
 /**
+ * Reported to `WorkerOptions.onError` when a task handler is still running
+ * after the lease it was started under ended: the lease was lost and the
+ * handler did not settle within `abortGraceMs` of the abort, or a shutdown
+ * dropped the task and the handler was still running when its lease
+ * expired. Another delivery of the task may then run beside the handler.
+ */
+export class ZombieAttemptError extends Error {
+  readonly taskId: string;
+
+  constructor(taskId: string) {
+    super(
+      `handler of task ${taskId} is still running after its lease ended; another delivery of the task may run beside it`,
+    );
+    this.name = "ZombieAttemptError";
+    this.taskId = taskId;
+  }
+}
+
+/**
  * Thrown by a task handler to say that redelivering the task cannot help until
  * an operator acts, for example deploys a build that knows the workflow. The
  * worker quarantines the task at once with the message as the reason.
