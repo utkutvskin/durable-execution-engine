@@ -65,9 +65,9 @@ describe("a hanging step that loses its lease", () => {
         signal.addEventListener("abort", () => {
           tracker.abortReasons.push(signal.reason);
         });
-        const aborted = new Promise<void>((resolve) => {
+        const aborted = new Promise<never>((_resolve, reject) => {
           signal.addEventListener("abort", () => {
-            resolve();
+            reject(new Error("aborted"));
           });
         });
         try {
@@ -168,10 +168,14 @@ describe("a hanging step that loses its lease", () => {
 
     expect(await stopped).toEqual({ completed: 0, dropped: 1 });
     expect(tracker.active).toBe(0);
-    const task = await pool.query<{ state: string }>("select state from tasks");
+    const task = await pool.query<{ state: string }>(
+      "select state from tasks where task_type = 'STEP_TASK'",
+    );
     expect(task.rows[0]?.state).toBe("PENDING");
     const attempts = await pool.query("select 1 from step_attempts where run_id = $1", [runId]);
     expect(attempts.rowCount).toBe(0);
+    const results = await pool.query("select 1 from step_results where run_id = $1", [runId]);
+    expect(results.rowCount).toBe(0);
   });
 });
 

@@ -106,56 +106,53 @@ describe("a long step during a deploy", () => {
     };
   }
 
-  it.fails(
-    "runs a step that is still running after the shutdown timeout exactly once",
-    async () => {
-      const { counts, tenSecondsLater, definition } = chargeStep();
-      const leaving = engineWorker(definition, { shutdownTimeoutMs: 2000, abortGraceMs: 1000 });
-      const counting = countingPolls();
-      const staying = engineWorker(definition, {
-        queue: counting.queue,
-        concurrency: 2,
-        pollIntervalMs: 1000,
-        maxPollIntervalMs: 1000,
-      });
-      leaving.start();
-      await waitFor(() => counts.started === 1);
-      staying.start();
-      await waitFor(() => counting.polls() === 1);
+  it("runs a step that is still running after the shutdown timeout exactly once", async () => {
+    const { counts, tenSecondsLater, definition } = chargeStep();
+    const leaving = engineWorker(definition, { shutdownTimeoutMs: 2000, abortGraceMs: 1000 });
+    const counting = countingPolls();
+    const staying = engineWorker(definition, {
+      queue: counting.queue,
+      concurrency: 2,
+      pollIntervalMs: 1000,
+      maxPollIntervalMs: 1000,
+    });
+    leaving.start();
+    await waitFor(() => counts.started === 1);
+    staying.start();
+    await waitFor(() => counting.polls() === 1);
 
-      const stopped = leaving.stop();
-      await waitFor(() => time.pendingDelays().includes(2000));
-      time.advance(2000);
-      await waitFor(() => time.pendingDelays().includes(1000) && counting.polls() >= 2);
+    const stopped = leaving.stop();
+    await waitFor(() => time.pendingDelays().includes(2000));
+    time.advance(2000);
+    await waitFor(() => time.pendingDelays().includes(1000) && counting.polls() >= 2);
+    time.advance(1000);
+    expect(await stopped).toEqual({ completed: 0, dropped: 1 });
+
+    const tick = async (): Promise<void> => {
+      const before = counting.polls();
       time.advance(1000);
-      expect(await stopped).toEqual({ completed: 0, dropped: 1 });
-
-      const tick = async (): Promise<void> => {
-        const before = counting.polls();
-        time.advance(1000);
-        await waitFor(() => counting.polls() > before);
-      };
-      for (let second = 3; second < 10; second += 1) {
-        await tick();
-      }
-      tenSecondsLater.resolve();
-      await waitFor(async () => {
-        const task = await pool.query<{ state: string }>(
-          "select state from tasks where task_type = 'STEP_TASK'",
-        );
-        return task.rows[0]?.state === "COMPLETED" || counts.started > 1;
-      });
-      for (let second = 10; second < 45; second += 1) {
-        await tick();
-      }
-      await staying.stop();
-
-      expect(counts).toEqual({ started: 1, charged: 1 });
-      const results = await pool.query<{ result: unknown }>(
-        "select result from step_results where run_id = $1",
-        [runId],
+      await waitFor(() => counting.polls() > before);
+    };
+    for (let second = 3; second < 10; second += 1) {
+      await tick();
+    }
+    tenSecondsLater.resolve();
+    await waitFor(async () => {
+      const task = await pool.query<{ state: string }>(
+        "select state from tasks where task_type = 'STEP_TASK'",
       );
-      expect(results.rows).toEqual([{ result: "charged" }]);
-    },
-  );
+      return task.rows[0]?.state === "COMPLETED" || counts.started > 1;
+    });
+    for (let second = 10; second < 45; second += 1) {
+      await tick();
+    }
+    await staying.stop();
+
+    expect(counts).toEqual({ started: 1, charged: 1 });
+    const results = await pool.query<{ result: unknown }>(
+      "select result from step_results where run_id = $1",
+      [runId],
+    );
+    expect(results.rows).toEqual([{ result: "charged" }]);
+  });
 });

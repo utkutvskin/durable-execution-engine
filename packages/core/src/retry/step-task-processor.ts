@@ -148,9 +148,15 @@ export interface StepTaskProcessor {
 /**
  * What the caller of `StepTaskProcessor.process` can tell it about the
  * delivery. `signal` aborts when the task's lease is lost or the worker drops
- * it. The step handler receives it, combined with its own timeout, and an
- * aborted delivery reports `lease_lost` without recording an attempt, an ack
- * or a nack: the step's next delivery decides what happens.
+ * it. The step handler receives it, combined with its own timeout. The
+ * processor still waits for the handler to settle. A handler that throws
+ * after the abort reports `lease_lost` without recording an attempt, an ack
+ * or a nack: the step's next delivery decides what happens. A handler that
+ * returns after the abort has its result settled through the lease fence
+ * (see `ResultRecorder.completeStepTask`): recorded when the lease is still
+ * this delivery's, as after a shutdown that left it to expire, and rejected
+ * as `lease_lost` when another delivery holds it. Without `followUp` such a
+ * result is not recorded.
  */
 export interface StepTaskContext {
   readonly signal?: AbortSignal;
@@ -158,39 +164,6 @@ export interface StepTaskContext {
 
 function isAborted(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
-}
-
-function abortError(signal: AbortSignal): Error {
-  return signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason));
-}
-
-function rejectOnAbort(signal: AbortSignal | undefined): {
-  readonly promise: Promise<never>;
-  dispose(): void;
-} {
-  if (signal === undefined) {
-    return { promise: new Promise<never>(() => undefined), dispose: () => undefined };
-  }
-  let listener: (() => void) | undefined;
-  const promise = new Promise<never>((_resolve, reject) => {
-    if (signal.aborted) {
-      reject(abortError(signal));
-      return;
-    }
-    listener = (): void => {
-      reject(abortError(signal));
-    };
-    signal.addEventListener("abort", listener, { once: true });
-  });
-  promise.catch(() => undefined);
-  return {
-    promise,
-    dispose(): void {
-      if (listener !== undefined) {
-        signal.removeEventListener("abort", listener);
-      }
-    },
-  };
 }
 
 const systemTimers: TimeoutTimers = {
@@ -299,36 +272,36 @@ export function createStepTaskProcessor(options: StepTaskProcessorOptions): Step
     span: TraceSpan,
     leaseSignal: AbortSignal | undefined,
   ): Promise<unknown> {
-    const abortion = rejectOnAbort(leaseSignal);
     try {
       if (definition === undefined) {
         throw new NonRetryableError(`no step registered for type "${payload.stepType}"`);
       }
       const run = runWithDeadlines(
         (deadlineSignal, restartHeartbeat) =>
-          definition.handler(payloadCodec.decode(payload.input), {
-            ...context,
-            signal:
-              leaseSignal === undefined
-                ? deadlineSignal
-                : AbortSignal.any([deadlineSignal, leaseSignal]),
-            heartbeat: (details?: unknown): void => {
-              if (deadlineSignal.aborted || isAborted(leaseSignal)) {
-                return;
-              }
-              restartHeartbeat();
-              writer.send(payloadCodec.encode(details));
-            },
-          }),
+          Promise.resolve(
+            definition.handler(payloadCodec.decode(payload.input), {
+              ...context,
+              signal:
+                leaseSignal === undefined
+                  ? deadlineSignal
+                  : AbortSignal.any([deadlineSignal, leaseSignal]),
+              heartbeat: (details?: unknown): void => {
+                if (deadlineSignal.aborted || isAborted(leaseSignal)) {
+                  return;
+                }
+                restartHeartbeat();
+                writer.send(payloadCodec.encode(details));
+              },
+            }),
+          ),
         attemptDeadlines(definition, scheduleDeadline),
         timers,
       );
-      return await Promise.race([run, abortion.promise]);
+      return await run;
     } catch (thrown) {
       span.recordError(thrown);
       throw thrown;
     } finally {
-      abortion.dispose();
       span.end();
     }
   }
@@ -494,6 +467,9 @@ export function createStepTaskProcessor(options: StepTaskProcessorOptions): Step
       }
       writer.close();
       await writer.flush();
+      if (isAborted(context.signal) && options.followUp === undefined) {
+        return { status: "lease_lost" };
+      }
       const recorded = await settleStep(task, {
         stepId,
         attemptKey: `attempt-${String(attempt)}`,

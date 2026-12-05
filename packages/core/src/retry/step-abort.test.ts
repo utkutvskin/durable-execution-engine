@@ -161,25 +161,36 @@ describe("step abort signal", () => {
     expect(state.rows[0]?.state).toBe("LEASED");
   });
 
-  it("stops waiting for a step that ignores the signal once its lease is lost", async () => {
+  it("waits for a step that ignores the signal to settle after its lease is lost", async () => {
     const started = deferred();
+    const finish = deferred();
     steps.set(
       "charge",
       defineStep("charge", {
-        handler: () => {
+        handler: async () => {
           started.resolve();
-          return new Promise<never>(() => undefined);
+          await finish.promise;
+          throw new Error("gave up late");
         },
       }),
     );
     const task = await leaseStep();
     const lease = new AbortController();
+    let outcome: unknown;
 
-    const processing = processor.process(task, { signal: lease.signal });
+    const processing = processor.process(task, { signal: lease.signal }).then((settled) => {
+      outcome = settled;
+      return settled;
+    });
     await started.promise;
     lease.abort(new Error("lease lost"));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(outcome).toBeUndefined();
+    finish.resolve();
 
     expect(await processing).toEqual({ status: "lease_lost" });
+    const attempts = await database.pool.query("select 1 from step_attempts");
+    expect(attempts.rowCount).toBe(0);
   });
 
   it("does not run a step for a delivery that arrives already aborted", async () => {
