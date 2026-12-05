@@ -104,33 +104,28 @@ describe("step results fenced by the lease", () => {
     expect(current.leaseToken).not.toBe(lost.leaseToken);
   });
 
-  it.fails(
-    "records the result of the attempt that holds the lease after a lost one was rejected",
-    async () => {
-      const runId = await createRun();
-      const lost = await leaseStepTask(runId);
-      await expireLeases();
-      const current = await leaseAgain();
-      await recorder.completeStepTask(lost, charge(1, "from the lost lease"));
+  it("records the result of the attempt that holds the lease after a lost one was rejected", async () => {
+    const runId = await createRun();
+    const lost = await leaseStepTask(runId);
+    await expireLeases();
+    const current = await leaseAgain();
+    await recorder.completeStepTask(lost, charge(1, "from the lost lease"));
 
-      const winner = await recorder.completeStepTask(current, charge(2, "from the current lease"));
+    const winner = await recorder.completeStepTask(current, charge(2, "from the current lease"));
 
-      expect(winner).toEqual({
-        recorded: true,
-        outcome: { status: "completed", result: "from the current lease" },
-        acked: true,
-      });
-      const results = await database.pool.query<{ attempt_key: string; result: unknown }>(
-        "select attempt_key, result from step_results where run_id = $1",
-        [runId],
-      );
-      expect(results.rows).toEqual([
-        { attempt_key: "attempt-2", result: "from the current lease" },
-      ]);
-    },
-  );
+    expect(winner).toEqual({
+      recorded: true,
+      outcome: { status: "completed", result: "from the current lease" },
+      acked: true,
+    });
+    const results = await database.pool.query<{ attempt_key: string; result: unknown }>(
+      "select attempt_key, result from step_results where run_id = $1",
+      [runId],
+    );
+    expect(results.rows).toEqual([{ attempt_key: "attempt-2", result: "from the current lease" }]);
+  });
 
-  it.fails("enqueues no follow-up workflow task for a lost lease", async () => {
+  it("enqueues no follow-up workflow task for a lost lease", async () => {
     const runId = await createRun();
     const lost = await leaseStepTask(runId);
     await expireLeases();
@@ -141,7 +136,7 @@ describe("step results fenced by the lease", () => {
     expect(await workflowTasks(runId)).toBe(0);
   });
 
-  it.fails("does not settle a lost lease of a step whose result is already recorded", async () => {
+  it("does not settle a lost lease of a step whose result is already recorded", async () => {
     const runId = await createRun();
     const lost = await leaseStepTask(runId);
     await expireLeases();

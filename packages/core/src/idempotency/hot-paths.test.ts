@@ -130,7 +130,7 @@ describe("hot paths in one statement", () => {
     ]);
   });
 
-  it("gives a redelivered step the stored outcome and keeps a recorded result when the lease is gone", async () => {
+  it("gives a redelivered step the stored outcome instead of recording a second one", async () => {
     const runId = await createRun();
     const task = await leaseStepTask(runId);
     const recorder = createResultRecorder(database.pool);
@@ -142,7 +142,7 @@ describe("hot paths in one statement", () => {
     });
 
     const redelivered = await recorder.completeStepTask(
-      { id: task.id, runId, leaseToken: "00000000-0000-4000-8000-000000000000" },
+      { id: task.id, runId, leaseToken: task.leaseToken },
       {
         result: {
           stepId: "charge-card",
@@ -155,7 +155,7 @@ describe("hot paths in one statement", () => {
     expect(redelivered).toEqual({
       recorded: false,
       outcome: { status: "completed", result: "first" },
-      acked: false,
+      acked: true,
     });
     const results = await database.pool.query<{ result: unknown }>(
       "select result from step_results where run_id = $1",
