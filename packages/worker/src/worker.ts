@@ -57,8 +57,10 @@ export function nackDelayFor(attempts: number, backoff: NackBackoff): number {
  * - `shutdownTimeoutMs`: how long `stop` waits for running tasks before
  *   dropping them (default 30000). A dropped task's signal is aborted first;
  *   the worker then waits up to `abortGraceMs` (default 1000) for its handler
- *   to settle before it nacks the task, so the next delivery does not run
- *   beside a handler that is still going.
+ *   to settle. A handler that settled is nacked with no delay. A handler
+ *   that is still running is not nacked: its lease is left to expire, so the
+ *   task is delivered again only once the lease the handler still holds has
+ *   run out, and a result the handler reports before then still counts.
  * - A heartbeat that cannot reach the queue for a whole `visibilityTimeoutMs`
  *   aborts the task's signal with a `LeaseLostError`, because the lease has
  *   expired by then whether the queue says so or not.
@@ -135,8 +137,9 @@ export interface Worker {
 
   /**
    * Takes no new tasks, waits for the running ones up to `shutdownTimeoutMs`,
-   * then aborts and nacks whatever is left. Calling it again returns the
-   * same result.
+   * then aborts whatever is left and nacks each dropped task whose handler
+   * settled within `abortGraceMs`; the lease of a handler still running is
+   * left to expire. Calling it again returns the same result.
    */
   stop(): Promise<StopResult>;
 
@@ -503,24 +506,28 @@ export function createWorker(options: WorkerOptions): Worker {
     }
   }
 
-  async function settledWithin(work: Promise<void>, graceMs: number): Promise<void> {
+  async function settledWithin(work: Promise<void>, graceMs: number): Promise<boolean> {
     let deadline: unknown;
-    const elapsed = new Promise<void>((resolve) => {
-      deadline = config.timers.setTimeout(resolve, graceMs);
+    const elapsed = new Promise<false>((resolve) => {
+      deadline = config.timers.setTimeout(() => {
+        resolve(false);
+      }, graceMs);
     });
-    await Promise.race([work, elapsed]);
+    const settled = await Promise.race([work.then(() => true as const), elapsed]);
     config.timers.clearTimeout(deadline);
+    return settled;
   }
 
   async function drop(running: RunningTask): Promise<void> {
     running.dropped = true;
     stopHeartbeat(running);
     running.controller.abort(new ShutdownTimeoutError(running.task.id));
-    await settledWithin(running.done, config.abortGraceMs);
-    try {
-      await config.queue.nack(running.task.id, running.task.leaseToken);
-    } catch (error) {
-      config.onError(error);
+    if (await settledWithin(running.done, config.abortGraceMs)) {
+      try {
+        await config.queue.nack(running.task.id, running.task.leaseToken);
+      } catch (error) {
+        config.onError(error);
+      }
     }
     inFlight.delete(running.task.id);
   }

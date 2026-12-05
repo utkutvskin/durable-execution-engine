@@ -132,6 +132,7 @@ describe("a shutdown that drops a step", () => {
 
     expect(await stopped).toEqual({ completed: 0, dropped: 1 });
     expect(order).toEqual(["handler settled", "nack"]);
+    expect(queue.nackDelays).toEqual([0]);
   });
 
   it("carries a ShutdownTimeoutError on the signal the handler sees", async () => {
@@ -155,7 +156,7 @@ describe("a shutdown that drops a step", () => {
     expect(reason).toBeInstanceOf(ShutdownTimeoutError);
   });
 
-  it("nacks after the abort grace when the handler ignores the signal", async () => {
+  it("leaves the lease of a handler that ignores the signal to expire instead of nacking it", async () => {
     const { queue, time, worker } = setup(() => new Promise<void>(() => undefined), {
       shutdownTimeoutMs: 1000,
       abortGraceMs: 400,
@@ -172,6 +173,7 @@ describe("a shutdown that drops a step", () => {
     time.advance(400);
 
     expect(await stopped).toEqual({ completed: 0, dropped: 1 });
-    expect(queue.nacked).toEqual(["task-1"]);
+    expect(queue.nacked).toEqual([]);
+    expect(queue.acked).toEqual([]);
   });
 });
