@@ -1,4 +1,8 @@
-import { readFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   README_CLONE_URL,
@@ -9,7 +13,9 @@ import {
   planQuickStart,
 } from "../../scripts/quickstart-lib.mjs";
 
-const README = await readFile(new URL("../../README.md", import.meta.url), "utf8");
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const SCRIPT = path.join(ROOT, "scripts", "quickstart.mjs");
+const README = await readFile(path.join(ROOT, "README.md"), "utf8");
 
 function synthetic(steps: string): string {
   return [
@@ -25,6 +31,31 @@ function synthetic(steps: string): string {
     "docker compose up",
     "```",
   ].join("\n");
+}
+
+async function runQuickStart(readme: string): Promise<{ code: number | null; output: string }> {
+  const directory = await mkdtemp(path.join(tmpdir(), "quickstart-test-"));
+  try {
+    const readmePath = path.join(directory, "README.md");
+    await writeFile(readmePath, readme);
+    const workdir = path.join(directory, "work");
+    await mkdir(workdir);
+    return await new Promise((resolve) => {
+      const child = spawn(
+        process.execPath,
+        [SCRIPT, "--source", ROOT, "--readme", readmePath, "--workdir", workdir],
+        { stdio: ["ignore", "pipe", "pipe"] },
+      );
+      let output = "";
+      child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+      child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+      child.on("close", (code) => {
+        resolve({ code, output });
+      });
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 describe("the README quick start", () => {
@@ -98,4 +129,19 @@ describe("the README quick start", () => {
       `npx wf run signal ${id} approval`,
     );
   });
+
+  it("goes red at step 1 when the install command of the README is wrong", async () => {
+    const { code, output } = await runQuickStart(README.replace("pnpm install\n", "pnpm instal\n"));
+    expect(code).toBe(1);
+    expect(output).toContain("the README quick start failed at step 1:");
+  }, 120_000);
+
+  it("goes red at step 2 when the wf dev command of the README is wrong", async () => {
+    const { code, output } = await runQuickStart(
+      README.replace("npx wf dev --module examples/", "npx wf dev --modul examples/"),
+    );
+    expect(code).toBe(1);
+    expect(output).toContain("the README quick start failed at step 2:");
+    expect(output).toContain("before it listened");
+  }, 300_000);
 });
