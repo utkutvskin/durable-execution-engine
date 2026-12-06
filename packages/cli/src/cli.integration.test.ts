@@ -294,6 +294,28 @@ describe("wf against a real database", () => {
       }
     });
 
+    it("runs and schedules the example's workflows on a queue named after its own namespace", async () => {
+      const schema = await createIsolatedSchema();
+      try {
+        const run = captureIo(directory, { DATABASE_URL: urlForSchema(schema.schema) });
+        expect(await main(["example", "etl-pipeline"], run.io)).toBe(0);
+        const runs = await schema.pool.query<{ queue: string; namespace: string }>(
+          `select distinct r.queue_name as queue, n.name as namespace
+           from workflow_runs r join namespaces n on n.id = r.namespace_id`,
+        );
+        const schedules = await schema.pool.query<{ queue: string; namespace: string }>(
+          `select distinct s.queue_name as queue, n.name as namespace
+           from schedules s join namespaces n on n.id = s.namespace_id`,
+        );
+        expect(runs.rows).toHaveLength(1);
+        expect(runs.rows[0]?.queue).toMatch(/^example-etl-pipeline-\d+$/);
+        expect(runs.rows[0]?.queue).toBe(runs.rows[0]?.namespace);
+        expect(schedules.rows).toEqual(runs.rows);
+      } finally {
+        await schema.close();
+      }
+    });
+
     it("rejects an unknown example name", async () => {
       const run = captureIo(directory, {});
       expect(await main(["example", "nope"], run.io)).toBe(2);
