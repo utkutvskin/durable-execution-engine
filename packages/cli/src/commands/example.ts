@@ -9,9 +9,11 @@ import { parseCommand, requirePositional, stringFlag } from "./shared.ts";
 
 /**
  * `wf example <payment-saga|etl-pipeline|all>`: runs a bundled example end to
- * end. It starts the api and a worker for the example in this process, plays
- * the example's scenarios through the api and prints what happened. The exit
- * code is 0 when every scenario ended as expected.
+ * end. It starts the api and a worker for the example in this process, on a
+ * namespace and a queue of its own so a running `wf dev` on the same database
+ * does not take its tasks, plays the example's scenarios through the api and
+ * prints what happened. The exit code is 0 when every scenario ended as
+ * expected.
  */
 export async function exampleCommand(
   args: readonly string[],
@@ -38,11 +40,13 @@ export async function exampleCommand(
     for (const name of names) {
       const demo = await loadExampleDemo(name);
       io.stdout(`== ${name}: ${demo.description}`);
+      const isolation = `example-${name}-${String(Date.now())}`;
       const environment = await startDevEnvironment({
         pool,
         module: demo.module,
         port: 0,
-        namespace: `example-${name}-${String(Date.now())}`,
+        namespace: isolation,
+        queueName: isolation,
         loopIntervalMs: 200,
         pollIntervalMs: 20,
         onError: (error) => {

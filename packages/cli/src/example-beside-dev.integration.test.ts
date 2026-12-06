@@ -72,15 +72,11 @@ describe("wf example beside a running wf dev", () => {
     await schema.close();
   });
 
-  it.fails(
-    "passes wf example all while wf dev runs in another process on the same database",
-    async () => {
-      const example = spawnWf(["example", "all"], directory, env);
-      const code = await example.exited;
-      expect(code, example.lines.join("\n")).toBe(0);
-      expect(example.lines).toContain("ok: payment-saga");
-      expect(example.lines).toContain("ok: etl-pipeline");
-    },
-    120_000,
-  );
+  it("passes wf example all while wf dev runs in another process on the same database", async () => {
+    const example = spawnWf(["example", "all"], directory, env);
+    const code = await example.exited;
+    expect(code, example.lines.join("\n")).toBe(0);
+    expect(example.lines).toContain("ok: payment-saga");
+    expect(example.lines).toContain("ok: etl-pipeline");
+  }, 120_000);
 });
