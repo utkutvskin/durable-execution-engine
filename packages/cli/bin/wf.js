@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 const built = new URL("../dist/main.js", import.meta.url);
 
 if (existsSync(built)) {
+  const { silenceKnownWarnings } = await import(
+    new URL("../dist/warnings.js", import.meta.url).href
+  );
+  silenceKnownWarnings();
   const { main } = await import(built.href);
   process.exitCode = await main(process.argv.slice(2));
 } else {
