@@ -1,0 +1,36 @@
+name: quickstart
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dee
+          POSTGRES_PASSWORD: dee
+          POSTGRES_DB: dee
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dee -d dee"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: follow the README quick start, steps 1 to 5, in a clean node:22 container
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL=postgres://dee:dee@localhost:5432/dee \
+            -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+            -v "$PWD:/source:ro" -w /root \
+            node:22 sh -c 'git config --global --add safe.directory "*" && corepack enable && node /source/scripts/quickstart.mjs --source /source'
