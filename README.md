@@ -71,6 +71,8 @@ npx wf run describe <runId>
 npx wf example all
 ```
 
+It runs each example on a namespace and a queue of its own, so it works while the `wf dev` of step 2 is still running.
+
 ### With Docker
 
 The image runs the same `wf` command. It needs a database:
@@ -149,6 +151,8 @@ pnpm run verify
 `pnpm run verify` runs lint, typecheck and the test suite, in that order.
 
 `node scripts/deadlock-gate.mjs` checks for deadlocks. It needs Docker: it starts its own Postgres with `log_lock_waits=on` and `deadlock_timeout=100ms`, runs three parallel copies of the engine and chaos suites against it, and prints every `deadlock detected` line of the server log with its detail. It exits non-zero when it finds one. `--copies <n>` changes the number of copies and `--suite <path>` (repeatable) the files it runs. The logs and the report stay in `.deadlock-gate/`. CI runs the same script nightly and on pushes that touch the lock paths (ADR-0073).
+
+`node scripts/quickstart.mjs` follows the quick start above literally: it reads the commands of steps 1 to 5 from this README, clones the current checkout in place of the GitHub address, starts `wf dev`, stops it with `Ctrl-C` while the payment saga waits for its approval, starts it again and sends the signal. It needs a reachable Postgres (`DATABASE_URL`) and port 8080, and exits non-zero naming the step that failed. `--source <path>` clones another checkout, `--readme <path>` follows another README. CI runs it in a clean `node:22` container on every push to `main` (ADR-0076).
 
 ## License
 
