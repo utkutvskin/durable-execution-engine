@@ -78,5 +78,14 @@ describe("wf example beside a running wf dev", () => {
     expect(code, example.lines.join("\n")).toBe(0);
     expect(example.lines).toContain("ok: payment-saga");
     expect(example.lines).toContain("ok: etl-pipeline");
+    expect(example.lines.filter((line) => line.includes("ExperimentalWarning"))).toEqual([]);
   }, 120_000);
+
+  it("prints no experimental warning from wf dev once the ui has been served", async () => {
+    const listening = await printed(dev, "api and ui listening on ");
+    const url = listening.slice("api and ui listening on ".length).split(" ")[0] ?? "";
+    const page = await fetch(`${url}/ui/`);
+    expect(page.status).toBe(200);
+    expect(dev.lines.filter((line) => line.includes("Warning"))).toEqual([]);
+  });
 });
