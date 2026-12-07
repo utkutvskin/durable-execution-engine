@@ -259,6 +259,29 @@ The ranges do not overlap on the rows that moved most: steps per second ranged f
 
 The chaos suite was re-run on the same tree for the release: 170 repetitions across the 17 scenario runs, 0 invariant violations (`docs/CHAOS_REPORT.md`), and the nightly run with 30 repetitions on the day 59 commit was green.
 
+## v0.2.0 against week 1 of v0.3
+
+Re-run on day 67, after week 1 fenced step results by lease (migration 0043), moved the waiting marker and the sticky claim into `record_workflow_task` (migrations 0041 and 0042) and changed the lock order of the timer scheduler (migration 0040). Same method as for v0.2.0: the default benchmark (400 runs of 3 steps), 10 times on each side, alternating between a checkout of the day 60 commit (`fae84a1`) and the day 67 tree, in two rounds of 5 with the order reversed in the second. Medians of the 10 runs:
+
+| Measure                     |     v0.2.0 |     day 67 |       Change |
+| --------------------------- | ---------: | ---------: | -----------: |
+| Runs started per second     |      1,808 |      1,740 | within noise |
+| Steps completed per second  |      1,445 |      1,395 | within noise |
+| Events appended per second  |     94,855 |     99,765 | within noise |
+| Start a run, p50 / p99 (ms) | 7.2 / 47.5 | 7.3 / 45.6 | within noise |
+| Run end to end p50 (ms)     |        360 |        372 | within noise |
+| Run end to end p95 (ms)     |        437 |        444 | within noise |
+| Run end to end p99 (ms)     |        442 |        452 | within noise |
+| Append 10 events, p50 (ms)  |        1.5 |        1.4 | within noise |
+| Append 10 events, p95 (ms)  |        2.9 |        2.8 | within noise |
+| Append 10 events, p99 (ms)  |        3.7 |        3.9 | within noise |
+
+Every row's ranges overlap: steps per second ranged from 1,382 to 1,516 on v0.2.0 and from 1,299 to 1,474 on day 67, the end-to-end p95 from 408 to 468 ms against 425 to 501 ms, and runs started per second from 1,334 to 1,940 against 1,616 to 1,895. The medians of the step and end-to-end rows moved by 3 to 4%, so a small cost of the lease fence in `record_step_result`, which now locks the delivery's task as well as the run, cannot be ruled out, but it does not show above the spread. The figures are higher than in the section above because this machine is faster, not because the code changed: both sides ran here.
+
+The statement counts of `packages/worker/src/bench/statements.integration.test.ts` were read on both trees. The harness's three-step run costs 15 statements on both (its limit is 15). The engine's three-step workflow, with one loop tick and the shutdown, went from 88 on v0.2.0 to 82 on day 67 (limit 90): the decision now writes the waiting marker and the sticky claim inside `record_workflow_task` instead of in statements of their own.
+
+The chaos suite was re-run on the same tree with 30 repetitions per scenario: 510 repetitions across the 17 scenario runs, 0 invariant violations (`docs/CHAOS_REPORT.md`).
+
 ## What to try next
 
 - The engine's own three-step run still costs 86 statements, most of them reads before a step and markers after a decision. Folding those (`docs/DEFERRED.md`, day 53) is the next lever for the engine, where this benchmark's path is down to 14.
