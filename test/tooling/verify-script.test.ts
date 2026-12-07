@@ -26,6 +26,10 @@ describe("root package.json", () => {
     expect(testIndex).toBeGreaterThan(typecheckIndex);
   });
 
+  it("fails lint on a warning, not only on an error", () => {
+    expect(rootPackageJson.scripts["lint"]).toBe("eslint . --max-warnings 0");
+  });
+
   it("checks formatting before anything else in verify", () => {
     const verify = rootPackageJson.scripts["verify"] ?? "";
     expect(verify.startsWith("pnpm run format:check")).toBe(true);
