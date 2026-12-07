@@ -13,15 +13,17 @@ async function main(): Promise<void> {
   const pool = new Pool({ connectionString: resolveDatabaseUrl(process.env) });
   try {
     const applied = direction === "up" ? await migrateUp(pool) : await migrateDown(pool);
-    console.log(
-      applied.length === 0 ? `${direction}: nothing to do` : `${direction}: ${applied.join(", ")}`,
-    );
+    const summary =
+      applied.length === 0 ? `${direction}: nothing to do` : `${direction}: ${applied.join(", ")}`;
+    process.stdout.write(`${summary}\n`);
   } finally {
     await pool.end();
   }
 }
 
 main().catch((error: unknown) => {
-  console.error(error);
+  process.stderr.write(
+    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+  );
   process.exitCode = 1;
 });
