@@ -62,23 +62,34 @@ describe("task priorities and namespace fairness", () => {
     count: number,
     options: { readonly ageSeconds: number; readonly taskType?: TaskType },
   ): Promise<void> {
-    await database.pool.query(
-      `with runs as (
-         insert into workflow_runs (namespace_id, workflow_type, queue_name)
-         select $1, 'filler', $2 from generate_series(1, $3::int)
-         returning id
-       )
-       insert into tasks (namespace_id, run_id, queue_name, task_type, visible_at)
-       select $1, runs.id, $2, $4, $5::timestamptz - $6 * interval '1 second' from runs`,
-      [
-        namespaceId,
-        QUEUE,
-        count,
-        options.taskType ?? "WORKFLOW_TASK",
-        clock.now(),
-        options.ageSeconds,
-      ],
-    );
+    const client = await database.pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("set local plan_cache_mode = force_custom_plan");
+      await client.query(
+        `with runs as (
+           insert into workflow_runs (namespace_id, workflow_type, queue_name)
+           select $1, 'filler', $2 from generate_series(1, $3::int)
+           returning id
+         )
+         insert into tasks (namespace_id, run_id, queue_name, task_type, visible_at)
+         select $1, runs.id, $2, $4, $5::timestamptz - $6 * interval '1 second' from runs`,
+        [
+          namespaceId,
+          QUEUE,
+          count,
+          options.taskType ?? "WORKFLOW_TASK",
+          clock.now(),
+          options.ageSeconds,
+        ],
+      );
+      await client.query("commit");
+    } catch (error: unknown) {
+      await client.query("rollback");
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async function takeOne(): Promise<{ namespaceId: string; priority: number; runId: string }> {
