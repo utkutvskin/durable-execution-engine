@@ -11,27 +11,27 @@ pnpm exec prettier --write docs/CHAOS_REPORT.md
 
 ## Result
 
-170 repetitions across 17 scenario runs, 0 invariant violations.
+510 repetitions across 17 scenario runs, 0 invariant violations.
 
 | Scenario                                       | Repetitions | Runs | Faults injected | Task redeliveries | Errors survived | Violations | Slowest repetition |
 | ---------------------------------------------- | ----------: | ---: | --------------: | ----------------: | --------------: | ---------: | -----------------: |
-| Worker kill                                    |          10 |   40 |              20 |                20 |               0 |          0 |             503 ms |
-| Database connection loss and recovery          |          10 |   60 |              80 |               158 |             396 |          0 |             472 ms |
-| Double delivery                                |          10 |   40 |              64 |                64 |               0 |          0 |              51 ms |
-| Clock shifted forward and backward             |          10 |   60 |              60 |                10 |               0 |          0 |              83 ms |
-| Slow disk                                      |          10 |   80 |             220 |                 4 |               0 |          0 |             127 ms |
-| Network latency                                |          10 |   60 |            2084 |                31 |               4 |          0 |            1060 ms |
-| Worker kill (engine)                           |          10 |   40 |              20 |                20 |               0 |          0 |            5449 ms |
-| Database connection loss and recovery (engine) |          10 |   60 |              37 |                65 |             271 |          0 |             913 ms |
-| Double delivery (engine)                       |          10 |   40 |              64 |                64 |               0 |          0 |              80 ms |
-| Clock shifted forward and backward (engine)    |          10 |   60 |              60 |                 2 |               0 |          0 |             764 ms |
-| Slow disk (engine)                             |          10 |   80 |            1578 |                17 |               0 |          0 |             441 ms |
-| Network latency (engine)                       |          10 |   60 |           10674 |                55 |               0 |          0 |            1881 ms |
-| Slow attempt racing a retry (engine)           |          10 |   30 |              30 |                30 |               0 |          0 |             147 ms |
-| Two queues on one database (engine)            |          10 |   80 |              20 |                 0 |               0 |          0 |             392 ms |
-| Clock skew between workers (engine)            |          10 |   70 |              20 |                 7 |               0 |          0 |             544 ms |
-| Pool smaller than concurrency (engine)         |          10 |  160 |              80 |                 0 |               0 |          0 |             198 ms |
-| Runs waiting on a signal (engine)              |          10 |   80 |              40 |                 0 |               0 |          0 |             432 ms |
+| Worker kill                                    |          30 |  120 |              60 |                60 |               0 |          0 |             515 ms |
+| Database connection loss and recovery          |          30 |  180 |             239 |               454 |            1139 |          0 |             537 ms |
+| Double delivery                                |          30 |  120 |             200 |               200 |               0 |          0 |              46 ms |
+| Clock shifted forward and backward             |          30 |  180 |             180 |                30 |               0 |          0 |              65 ms |
+| Slow disk                                      |          30 |  240 |             640 |                 9 |               0 |          0 |             117 ms |
+| Network latency                                |          30 |  180 |            6054 |                84 |               0 |          0 |            1130 ms |
+| Worker kill (engine)                           |          30 |  120 |              60 |                57 |               0 |          0 |            5656 ms |
+| Database connection loss and recovery (engine) |          30 |  180 |             121 |               225 |             847 |          0 |             796 ms |
+| Double delivery (engine)                       |          30 |  120 |             200 |               200 |               0 |          0 |              82 ms |
+| Clock shifted forward and backward (engine)    |          30 |  180 |             180 |                 3 |               0 |          0 |             390 ms |
+| Slow disk (engine)                             |          30 |  240 |            3450 |                26 |               0 |          0 |             382 ms |
+| Network latency (engine)                       |          30 |  180 |           30376 |               140 |               0 |          0 |            1797 ms |
+| Slow attempt racing a retry (engine)           |          30 |   90 |              90 |                90 |               0 |          0 |             115 ms |
+| Two queues on one database (engine)            |          30 |  240 |              60 |                 5 |               0 |          0 |             347 ms |
+| Clock skew between workers (engine)            |          30 |  210 |              60 |                14 |               0 |          0 |             678 ms |
+| Pool smaller than concurrency (engine)         |          30 |  480 |             240 |                 0 |               0 |          0 |             153 ms |
+| Runs waiting on a signal (engine)              |          30 |  240 |             120 |                 0 |               0 |          0 |             485 ms |
 
 ## Invariants
 
@@ -63,7 +63,7 @@ Two worker processes each take a task and are stopped with SIGKILL at a random p
 
 Fidelity: Real operating system processes and a real signal. The kill lands only at the three checkpoints of the sample flow, not at an arbitrary instruction.
 
-Seeds: 1000 to 1009.
+Seeds: 1000 to 1029.
 
 ### Database connection loss and recovery
 
@@ -71,7 +71,7 @@ The workers reach Postgres through a TCP proxy. At the checkpoints of the flow t
 
 Fidelity: The connections really die and pg really has to reconnect, but Postgres itself keeps running; a restarted server is not simulated.
 
-Seeds: 2000 to 2009.
+Seeds: 2000 to 2029.
 
 ### Double delivery
 
@@ -79,7 +79,7 @@ Every task is leased, its visibility timeout expires, and it is delivered again,
 
 Fidelity: Real concurrent handlers over the real recorder and queue; the deliveries come from a moved clock rather than from a worker that really stalled.
 
-Seeds: 3000 to 3009.
+Seeds: 3000 to 3029.
 
 ### Clock shifted forward and backward
 
@@ -87,7 +87,7 @@ Four runs wait on durable timers of 10 to 13 minutes and two runs have pending s
 
 Fidelity: The clock is an injected source, which is how every component reads time; the operating system clock is not changed.
 
-Seeds: 4000 to 4009.
+Seeds: 4000 to 4029.
 
 ### Slow disk
 
@@ -95,7 +95,7 @@ Every insert, update, delete and commit takes 8 to 27 ms. Three workers with a 4
 
 Fidelity: The delay is added in front of write statements by a wrapper around the pool; the real disk and the real fsync are unchanged, and Postgres sees ordinary statements that arrive later.
 
-Seeds: 5000 to 5009.
+Seeds: 5000 to 5029.
 
 ### Network latency
 
@@ -103,7 +103,7 @@ The workers reach Postgres through a TCP proxy that delays every packet in both 
 
 Fidelity: The delay is real packet delay on a local TCP connection; bandwidth limits, packet loss and reordering across hosts are not simulated.
 
-Seeds: 6000 to 6009.
+Seeds: 6000 to 6029.
 
 ### Worker kill (engine)
 
@@ -111,7 +111,7 @@ Two worker processes each take a task and are stopped with SIGKILL at a random p
 
 Fidelity: Real operating system processes and a real signal. The kill lands only at the three checkpoints of the sample flow, not at an arbitrary instruction.
 
-Seeds: 101000 to 101009.
+Seeds: 101000 to 101029.
 
 ### Database connection loss and recovery (engine)
 
@@ -119,7 +119,7 @@ The workers reach Postgres through a TCP proxy. At the checkpoints of the flow t
 
 Fidelity: The connections really die and pg really has to reconnect, but Postgres itself keeps running; a restarted server is not simulated.
 
-Seeds: 102000 to 102009.
+Seeds: 102000 to 102029.
 
 ### Double delivery (engine)
 
@@ -127,7 +127,7 @@ Every task is leased, its visibility timeout expires, and it is delivered again,
 
 Fidelity: Real concurrent handlers over the real recorder and queue; the deliveries come from a moved clock rather than from a worker that really stalled.
 
-Seeds: 103000 to 103009.
+Seeds: 103000 to 103029.
 
 ### Clock shifted forward and backward (engine)
 
@@ -135,7 +135,7 @@ Four runs wait on durable timers of 10 to 13 minutes and two runs have pending s
 
 Fidelity: The clock is an injected source, which is how every component reads time; the operating system clock is not changed.
 
-Seeds: 104000 to 104009.
+Seeds: 104000 to 104029.
 
 ### Slow disk (engine)
 
@@ -143,7 +143,7 @@ Every insert, update, delete and commit takes 8 to 27 ms. Three workers with a 4
 
 Fidelity: The delay is added in front of write statements by a wrapper around the pool; the real disk and the real fsync are unchanged, and Postgres sees ordinary statements that arrive later.
 
-Seeds: 105000 to 105009.
+Seeds: 105000 to 105029.
 
 ### Network latency (engine)
 
@@ -151,7 +151,7 @@ The workers reach Postgres through a TCP proxy that delays every packet in both 
 
 Fidelity: The delay is real packet delay on a local TCP connection; bandwidth limits, packet loss and reordering across hosts are not simulated.
 
-Seeds: 106000 to 106009.
+Seeds: 106000 to 106029.
 
 ### Slow attempt racing a retry (engine)
 
@@ -159,7 +159,7 @@ Three runs each start a step whose first attempt hangs on a gate while an engine
 
 Fidelity: Two real engines over one database. The expired lease comes from the clock of the second engine, not from a worker that really stalled, and the first attempt ignores its abort signal on purpose.
 
-Seeds: 107000 to 107009.
+Seeds: 107000 to 107029.
 
 ### Two queues on one database (engine)
 
@@ -167,7 +167,7 @@ Two pairs of engines serve two queues, each queue with its own workflow types, o
 
 Fidelity: Real engines and a real janitor per queue. A task that reached the wrong queue would meet an engine that does not know its workflow type and park, which the queue check and the convergence check both catch.
 
-Seeds: 108000 to 108009.
+Seeds: 108000 to 108029.
 
 ### Clock skew between workers (engine)
 
@@ -175,7 +175,7 @@ Three engines on one queue read clocks that differ by 90 seconds in both directi
 
 Fidelity: Each engine has its own injected clock source, which is how every engine component reads time; the operating system clocks are not changed, and the database clock stays the one truth for components that use it.
 
-Seeds: 109000 to 109009.
+Seeds: 109000 to 109029.
 
 ### Pool smaller than concurrency (engine)
 
@@ -183,7 +183,7 @@ Two engines each run six tasks at a time over a pool of two connections, so ever
 
 Fidelity: Real connection pools with a real wait queue. The pressure is structural (six workers over two connections); the suite does not measure how long the waits last.
 
-Seeds: 110000 to 110009.
+Seeds: 110000 to 110029.
 
 ### Runs waiting on a signal (engine)
 
@@ -191,7 +191,7 @@ Six runs park on a signal next to two ordinary runs. While they wait, the invari
 
 Fidelity: Real engines and the real waiting marker of the decision loop. The wait lasts a few hundred real milliseconds and many virtual minutes; a run that waits for days is the same row for longer.
 
-Seeds: 111000 to 111009.
+Seeds: 111000 to 111029.
 
 ## Violations
 
