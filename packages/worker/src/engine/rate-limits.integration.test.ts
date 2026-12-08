@@ -87,8 +87,21 @@ describe("shared rate limits and pending starts in the engine", () => {
     return Number(result.rows[0]?.count);
   }
 
-  async function settle(): Promise<void> {
-    await new Promise<void>((resolve) => setTimeout(resolve, 300));
+  async function idleUntilTheClockMoves(runIds: readonly string[]): Promise<void> {
+    await waitUntil(async () => {
+      const result = await pool.query<{ count: string }>(
+        `select count(*) from tasks
+          where run_id = any($1::uuid[])
+            and (state = 'LEASED' or (state = 'PENDING' and visible_at <= $2))`,
+        [runIds, clock.now()],
+      );
+      return Number(result.rows[0]?.count) === 0;
+    }, "no task of the runs to be leased or due before the clock moves");
+  }
+
+  async function tickSchedules(engine: Engine): Promise<void> {
+    await waitUntil(() => Promise.resolve(engine.isLeader), "the engine to lead");
+    expect(await engine.tick("schedule")).toBe(true);
   }
 
   it("lets two engines together run no more steps of a key than its limit per period", async () => {
@@ -112,13 +125,13 @@ describe("shared rate limits and pending starts in the engine", () => {
     );
     await waitUntil(async () => (await completed(acme)) === 3, "the first window of acme");
     await waitUntil(async () => (await completed(other)) === 2, "the other tenant");
-    await settle();
+    await idleUntilTheClockMoves(acme);
     expect(await completed(acme)).toBe(3);
     expect(calls.filter((call) => call.tenant === "acme")).toHaveLength(3);
 
     clock.shift(PERIOD_MS);
     await waitUntil(async () => (await completed(acme)) === 6, "the second window of acme");
-    await settle();
+    await idleUntilTheClockMoves(acme);
     expect(await completed(acme)).toBe(6);
 
     clock.shift(PERIOD_MS);
@@ -143,7 +156,7 @@ describe("shared rate limits and pending starts in the engine", () => {
 
     const runIds = await Promise.all(Array.from({ length: 6 }, (_, index) => start("job", index)));
     await waitUntil(async () => (await completed(runIds)) === 4, "the first window");
-    await settle();
+    await idleUntilTheClockMoves(runIds);
     expect(executed).toBe(4);
     clock.shift(PERIOD_MS);
     await waitUntil(async () => (await completed(runIds)) === 6, "every run");
@@ -159,7 +172,7 @@ describe("shared rate limits and pending starts in the engine", () => {
       await ctx.waitForSignal("open");
       return input.n;
     });
-    boot({ workflows: [echo, gate], steps: [] });
+    const engine = boot({ workflows: [echo, gate], steps: [] });
 
     const debounced = [];
     for (let n = 1; n <= 10; n += 1) {
@@ -174,7 +187,7 @@ describe("shared rate limits and pending starts in the engine", () => {
     const pending = debounced.at(-1);
     const debouncedRunId =
       pending !== undefined && "pending" in pending ? pending.pending.runId : "";
-    await settle();
+    await tickSchedules(engine);
     expect(await completed([debouncedRunId])).toBe(0);
     clock.shift(5000);
     await waitUntil(async () => (await completed([debouncedRunId])) === 1, "the debounced run");
@@ -198,7 +211,8 @@ describe("shared rate limits and pending starts in the engine", () => {
     });
     const firstRunId = "run" in first ? first.run.runId : "";
     const secondRunId = "pending" in second ? second.pending.runId : "";
-    await settle();
+    await idleUntilTheClockMoves([firstRunId]);
+    await tickSchedules(engine);
     expect(await completed([firstRunId, secondRunId])).toBe(0);
     await service.signalRun(namespaceId, firstRunId, "open", null);
     await waitUntil(async () => (await completed([firstRunId])) === 1, "the first gate");
