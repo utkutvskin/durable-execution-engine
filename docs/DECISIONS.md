@@ -1185,3 +1185,19 @@ Rejected: recording every attempt's result and choosing a winner later, which ne
 Rejected: a copy of the commands in a shell script, which stays green when the README changes; cloning from GitHub, which tests `main` instead of the commit that was pushed.
 
 **Consequence:** a README command that is changed to a wrong one fails the job at its step (`test/tooling/quickstart.test.ts` covers a wrong install command and a wrong `wf dev` command). The job couples the README's quick start to a fixed shape; rewriting it as something other than five steps means changing the script with it. Two `wf example` runs on one database no longer share a queue either. The job takes the install time of a fresh clone plus about 30 s, and uses port 8080 because step 2 does. Another worker that polls the `default` queue of the same database with fewer workflows, as a stray `wf dev` would, still breaks steps 3 and 4, as it would for a reader.
+
+## ADR-0077: tests drive the engine by tick and poll, and a guard rejects fixed sleeps
+
+**Context:** review finding R7 (`docs/REVIEW-0.2.md`). Several tests slept for a fixed time and then asserted that something did not happen: `retention.integration.test.ts` (100 ms twice), `rate-limits.integration.test.ts` (300 ms in four places), `engine.integration.test.ts` (50 rounds of 10 ms), `migrator-lock.test.ts` (300 ms). On a slow machine the background loop or the poll had not yet run when the assertion did, so the tests passed without showing anything. The engine gave a test no way to make a loop run at a known moment.
+
+**Decision:**
+
+- The timer, schedule, janitor, compactor, retention, partition and heartbeat loops share one periodic loop (`packages/worker/src/periodic-loop.ts`). Each has `runOnce()`: it runs one pass after the pass in progress, never two at once, resolves once the pass finished, returns `false` once the loop stopped, and leaves the next scheduled pass where it was.
+- `Worker.pollOnce()` dequeues up to the free slots, runs what it got and resolves with the count once each task settled. It works on a worker that was never started and shares the poll loop's dequeue, so the two never lease past the concurrency.
+- `Engine.tick(loop)` runs one pass of a named loop and returns `false` when this engine does not run it (not the leader, turned off, stopped). `Engine.poll()` polls the decision pool and then the step pool once. With `manual: true` the engine starts no poll loop and schedules no pass; only the first passes the timer, schedule, partition and heartbeat loops take at start still run.
+- A test that asserts that something did not happen first reaches a state in which it cannot happen (a tick that ran at the current fake time, no task of the runs leased or due before the clock moves, a session Postgres reports as blocked) and then asserts.
+- `test/tooling/fixed-sleeps.test.ts` parses every test file with the TypeScript parser and fails on a `setTimeout` that resolves a `new Promise`, or a call from `node:timers/promises`, outside a loop that can end on a condition. The sleeps that may stay are counted per file in `docs/DEFERRED.md`; a file with more fails, and so does one with fewer than its count.
+
+Rejected: a lint rule, which would need a custom ESLint plugin for the loop analysis and the allow list; a fake global timer in integration tests, which would also stop the timers of `pg` and of the HTTP server.
+
+**Consequence:** a negative assertion now waits for a pass or a state that makes it final, and fails rather than passes when that state never comes. The polling helpers that wait for a positive condition keep their real-time pace (`docs/DEFERRED.md`, day 31) until those tests move to `manual: true`. `manual` and `tick` are public API on `Engine`, documented as meant for tests. The guard does not see a sleep hidden in a helper outside test files or a loop whose exit is unrelated to what it waits for.
