@@ -505,6 +505,30 @@ export function createWorker(options: WorkerOptions): Worker {
     }
   }
 
+  async function dequeueBatch(free: number): Promise<LeasedTask[]> {
+    try {
+      const budget = await resolveBudget(free);
+      if (budget <= 0) {
+        return [];
+      }
+      return await config.queue.dequeue({
+        queueName: config.queueName,
+        visibilityTimeoutMs: config.visibilityTimeoutMs,
+        limit: budget,
+        ...(config.taskTypes === undefined ? {} : { taskTypes: config.taskTypes }),
+        ...(config.identity === undefined
+          ? {}
+          : { workerId: config.identity.id, workerVersion: config.identity.version }),
+        ...(config.identity !== undefined && config.stickyRouting
+          ? { stickyFor: config.identity.id }
+          : {}),
+      });
+    } catch (error) {
+      config.onError(error);
+      return [];
+    }
+  }
+
   async function pollLoop(): Promise<void> {
     while (isRunning()) {
       const free = config.concurrency - inFlight.size;
@@ -512,26 +536,7 @@ export function createWorker(options: WorkerOptions): Worker {
         await waitForWake();
         continue;
       }
-      let tasks: LeasedTask[] = [];
-      try {
-        const budget = await resolveBudget(free);
-        if (budget > 0) {
-          tasks = await config.queue.dequeue({
-            queueName: config.queueName,
-            visibilityTimeoutMs: config.visibilityTimeoutMs,
-            limit: budget,
-            ...(config.taskTypes === undefined ? {} : { taskTypes: config.taskTypes }),
-            ...(config.identity === undefined
-              ? {}
-              : { workerId: config.identity.id, workerVersion: config.identity.version }),
-            ...(config.identity !== undefined && config.stickyRouting
-              ? { stickyFor: config.identity.id }
-              : {}),
-          });
-        }
-      } catch (error) {
-        config.onError(error);
-      }
+      const tasks = await dequeueBatch(free);
       if (!isRunning()) {
         await releaseUnstarted(tasks);
         return;
