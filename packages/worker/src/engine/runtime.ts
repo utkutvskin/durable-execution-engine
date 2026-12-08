@@ -50,6 +50,7 @@ import { startLeaderElection, type LeaderElection } from "../leader-election.ts"
 import { startWakeupListener, type WakeupListener } from "../wakeup-listener.ts";
 import { startScheduleLoop, type ScheduleLoop } from "../schedule-loop.ts";
 import { startTimerLoop, type TimerLoop } from "../timer-loop.ts";
+import type { Timers } from "../timers.ts";
 import { createWorker, type NackBackoff, type StopResult, type Worker } from "../worker.ts";
 import {
   createEngineTaskHandler,
@@ -120,6 +121,12 @@ import {
  * The election and the listener each hold one dedicated session outside
  * the pool, opened with the pool's settings or at `sessionConnectionString`,
  * which must reach Postgres without a transaction-mode pooler in between.
+ *
+ * `manual` (default false) is for tests: the engine starts no poll loop and
+ * schedules no background pass, so tasks run only on `Engine.poll` and loop
+ * passes only on `Engine.tick`. The first passes the timer, schedule,
+ * partition and heartbeat loops take at start still run; a tick queues
+ * behind them.
  */
 export interface EngineOptions {
   readonly pool: Pool;
@@ -162,6 +169,7 @@ export interface EngineOptions {
   readonly leaderLeaseMs?: number;
   readonly wakeups?: boolean;
   readonly sessionConnectionString?: string;
+  readonly manual?: boolean;
   readonly clock?: ClockSource;
   readonly random?: RandomSource;
   readonly tracing?: Tracing;
@@ -214,6 +222,14 @@ export interface DecisionTotals {
 }
 
 /**
+ * The background loops of an engine that `Engine.tick` drives. `heartbeat`
+ * runs on every engine with sticky routing; the others run on the elected
+ * engine only.
+ */
+export type EngineLoopName =
+  "timer" | "schedule" | "janitor" | "compactor" | "retention" | "partitions" | "heartbeat";
+
+/**
  * A running engine: a decision pool and a step pool on one queue, plus the
  * timer, schedule and janitor loops.
  * `workerId` is the identity stamped on its leases and sticky claims.
@@ -227,6 +243,20 @@ export interface Engine {
   /** Whether this engine runs the queue's timer, schedule, janitor, compactor and retention loops. */
   readonly isLeader: boolean;
   decisionTotals(): DecisionTotals;
+  /**
+   * Runs one pass of the named background loop now, after the pass in
+   * progress, and resolves once it finished: `true` when it ran, `false`
+   * when this engine does not run that loop (it is not the leader, the loop
+   * is turned off, or the engine stopped). Tests drive the loops with it
+   * instead of waiting for their interval.
+   */
+  tick(loop: EngineLoopName): Promise<boolean>;
+  /**
+   * Polls the decision pool once and then the step pool once (see
+   * `Worker.pollOnce`), and resolves with the number of tasks run once each
+   * of them settled.
+   */
+  poll(): Promise<number>;
   /** Stops the loops, then drains the worker. */
   stop(): Promise<StopResult>;
 }
@@ -239,6 +269,11 @@ interface BackgroundLoops {
   readonly retention: RetentionLoop | undefined;
   readonly partitions: PartitionLoop | undefined;
 }
+
+const manualTimers: Timers = {
+  setTimeout: (): undefined => undefined,
+  clearTimeout: (): void => undefined,
+};
 
 /**
  * The queue `startEngine` serves when `queueName` is not given.
@@ -256,6 +291,7 @@ export function startEngine(options: EngineOptions): Engine {
   const queueName = options.queueName ?? DEFAULT_QUEUE_NAME;
   const loopIntervalMs = options.loopIntervalMs ?? 1000;
   const onError = options.onError ?? ((): void => undefined);
+  const timersOption = options.manual === true ? { timers: manualTimers } : {};
   const clockOption = options.clock === undefined ? {} : { clock: options.clock };
   const poisonOption =
     options.poisonThreshold === undefined ? {} : { poisonThreshold: options.poisonThreshold };
@@ -330,10 +366,8 @@ export function startEngine(options: EngineOptions): Engine {
       onError,
     });
   const stepPool = createPool("STEP_TASK", options.stepConcurrency ?? concurrency);
-  const workers: readonly Worker[] = [
-    createPool("WORKFLOW_TASK", options.workflowConcurrency ?? concurrency),
-    stepPool,
-  ];
+  const decisionPool = createPool("WORKFLOW_TASK", options.workflowConcurrency ?? concurrency);
+  const workers: readonly Worker[] = [decisionPool, stepPool];
   const timerScheduler = createTimerScheduler(options.pool, { queueName, ...clockOption });
   const pendingStarts = createPendingStartFirer(options.pool, clockOption);
   const compactor =
@@ -375,11 +409,17 @@ export function startEngine(options: EngineOptions): Engine {
   let running: BackgroundLoops | undefined;
   const startLoops = (): void => {
     running ??= {
-      timer: startTimerLoop({ scheduler: timerScheduler, intervalMs: loopIntervalMs, onError }),
+      timer: startTimerLoop({
+        scheduler: timerScheduler,
+        intervalMs: loopIntervalMs,
+        ...timersOption,
+        onError,
+      }),
       schedule: startScheduleLoop({
         manager: schedules,
         pendingStarts,
         intervalMs: loopIntervalMs,
+        ...timersOption,
         onError,
       }),
       janitor: startJanitorLoop({
@@ -391,6 +431,7 @@ export function startEngine(options: EngineOptions): Engine {
           graceMs: options.stalledRunGraceMs ?? 60_000,
           everySweeps: options.waitingRunSweepEvery ?? DEFAULT_WAITING_RUN_SWEEP_EVERY,
         },
+        ...timersOption,
         onError,
       }),
       compactor:
@@ -402,6 +443,7 @@ export function startEngine(options: EngineOptions): Engine {
               ...(options.compaction.batchSize === undefined
                 ? {}
                 : { batchSize: options.compaction.batchSize }),
+              ...timersOption,
               onError,
             }),
       retention:
@@ -410,6 +452,7 @@ export function startEngine(options: EngineOptions): Engine {
           : startRetentionLoop({
               sweeper,
               intervalMs: retention?.intervalMs ?? loopIntervalMs,
+              ...timersOption,
               onError,
             }),
       partitions:
@@ -418,6 +461,7 @@ export function startEngine(options: EngineOptions): Engine {
           : startPartitionLoop({
               maintainer,
               intervalMs: partitions?.intervalMs ?? DEFAULT_PARTITION_INTERVAL_MS,
+              ...timersOption,
               onError,
             }),
     };
@@ -475,12 +519,15 @@ export function startEngine(options: EngineOptions): Engine {
         heartbeats: createWorkerHeartbeats(options.pool, clockOption),
         workerId: identity.id,
         intervalMs: options.workerHeartbeatMs ?? DEFAULT_WORKER_HEARTBEAT_MS,
+        ...timersOption,
         onError,
       })
     : undefined;
-  workers.forEach((worker) => {
-    worker.start();
-  });
+  if (options.manual !== true) {
+    workers.forEach((worker) => {
+      worker.start();
+    });
+  }
 
   return {
     queueName,
@@ -492,6 +539,14 @@ export function startEngine(options: EngineOptions): Engine {
       return election === undefined ? true : election.isLeader;
     },
     decisionTotals: () => ({ ...totals }),
+    async tick(loop: EngineLoopName): Promise<boolean> {
+      const target = loop === "heartbeat" ? heartbeat : running?.[loop];
+      return (await target?.runOnce()) ?? false;
+    },
+    async poll(): Promise<number> {
+      const decisions = await decisionPool.pollOnce();
+      return decisions + (await stepPool.pollOnce());
+    },
     async stop(): Promise<StopResult> {
       await Promise.all([election?.stop(), listener?.stop()]);
       await stopLoops();

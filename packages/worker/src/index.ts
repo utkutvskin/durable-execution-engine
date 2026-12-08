@@ -53,6 +53,7 @@ export type {
   CompactionOptions,
   DecisionTotals,
   Engine,
+  EngineLoopName,
   EngineOptions,
   EnginePartitionOptions,
   EngineRetentionOptions,
