@@ -4,7 +4,8 @@ import type {
   RecoverWaitingRunsOptions,
   SweepReport,
 } from "@dee/core";
-import { systemTimers, type Timers } from "./timers.ts";
+import { requireLoopInterval, startPeriodicLoop } from "./periodic-loop.ts";
+import type { Timers } from "./timers.ts";
 
 /**
  * How many janitor sweeps pass between two heals of waiting runs when
@@ -50,58 +51,30 @@ export interface JanitorLoop {
  * reported to `onError` and does not end the loop.
  */
 export function startJanitorLoop(options: JanitorLoopOptions): JanitorLoop {
-  if (!Number.isInteger(options.intervalMs) || options.intervalMs <= 0) {
-    throw new RangeError(
-      `intervalMs must be a positive integer, got ${String(options.intervalMs)}`,
-    );
-  }
+  requireLoopInterval(options.intervalMs);
   const everySweeps = options.waitingRuns?.everySweeps;
   if (everySweeps !== undefined && (!Number.isInteger(everySweeps) || everySweeps <= 0)) {
     throw new RangeError(
       `waitingRuns.everySweeps must be a positive integer, got ${String(everySweeps)}`,
     );
   }
-  const timers = options.timers ?? systemTimers;
   let sweeps = 0;
-  let handle: unknown;
-  let current: Promise<void> = Promise.resolve();
-  let stopped = false;
-
-  async function runSweep(): Promise<void> {
-    handle = undefined;
-    try {
-      sweeps += 1;
-      const waitingRuns =
-        options.waitingRuns !== undefined && sweeps % options.waitingRuns.everySweeps === 0
-          ? { queueName: options.waitingRuns.queueName, graceMs: options.waitingRuns.graceMs }
-          : undefined;
-      const report = await options.janitor.sweep(options.stalledRuns, waitingRuns);
-      options.onSweep?.(report);
-    } catch (error) {
-      options.onError?.(error);
-    }
-    schedule();
-  }
-
-  function schedule(): void {
-    if (stopped) {
-      return;
-    }
-    handle = timers.setTimeout(() => {
-      current = runSweep();
-    }, options.intervalMs);
-  }
-
-  schedule();
-
-  return {
-    async stop(): Promise<void> {
-      stopped = true;
-      if (handle !== undefined) {
-        timers.clearTimeout(handle);
-        handle = undefined;
+  return startPeriodicLoop({
+    intervalMs: options.intervalMs,
+    immediate: false,
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
+    pass: async () => {
+      try {
+        sweeps += 1;
+        const waitingRuns =
+          options.waitingRuns !== undefined && sweeps % options.waitingRuns.everySweeps === 0
+            ? { queueName: options.waitingRuns.queueName, graceMs: options.waitingRuns.graceMs }
+            : undefined;
+        const report = await options.janitor.sweep(options.stalledRuns, waitingRuns);
+        options.onSweep?.(report);
+      } catch (error) {
+        options.onError?.(error);
       }
-      await current;
     },
-  };
+  });
 }

@@ -1,5 +1,6 @@
 import type { CompactionReport, HistoryCompactor } from "@dee/core";
-import { systemTimers, type Timers } from "./timers.ts";
+import { startPeriodicLoop } from "./periodic-loop.ts";
+import type { Timers } from "./timers.ts";
 
 /**
  * Configuration for `startCompactorLoop`. `batchSize` bounds the runs one
@@ -28,46 +29,17 @@ export interface CompactorLoop {
  * sweep is reported to `onError` and does not end the loop.
  */
 export function startCompactorLoop(options: CompactorLoopOptions): CompactorLoop {
-  if (!Number.isInteger(options.intervalMs) || options.intervalMs <= 0) {
-    throw new RangeError(
-      `intervalMs must be a positive integer, got ${String(options.intervalMs)}`,
-    );
-  }
-  const timers = options.timers ?? systemTimers;
-  let handle: unknown;
-  let current: Promise<void> = Promise.resolve();
-  let stopped = false;
-
-  async function runSweep(): Promise<void> {
-    handle = undefined;
-    try {
-      const report = await options.compactor.sweep(options.batchSize);
-      options.onSweep?.(report);
-    } catch (error) {
-      options.onError?.(error);
-    }
-    schedule();
-  }
-
-  function schedule(): void {
-    if (stopped) {
-      return;
-    }
-    handle = timers.setTimeout(() => {
-      current = runSweep();
-    }, options.intervalMs);
-  }
-
-  schedule();
-
-  return {
-    async stop(): Promise<void> {
-      stopped = true;
-      if (handle !== undefined) {
-        timers.clearTimeout(handle);
-        handle = undefined;
+  return startPeriodicLoop({
+    intervalMs: options.intervalMs,
+    immediate: false,
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
+    pass: async () => {
+      try {
+        const report = await options.compactor.sweep(options.batchSize);
+        options.onSweep?.(report);
+      } catch (error) {
+        options.onError?.(error);
       }
-      await current;
     },
-  };
+  });
 }

@@ -1,5 +1,6 @@
 import type { PartitionMaintainer, PartitionMaintenanceReport } from "@dee/core";
-import { systemTimers, type Timers } from "./timers.ts";
+import { startPeriodicLoop } from "./periodic-loop.ts";
+import type { Timers } from "./timers.ts";
 
 /**
  * How often the elected engine maintains the `run_events` partitions when
@@ -34,40 +35,17 @@ export interface PartitionLoop {
  * the loop.
  */
 export function startPartitionLoop(options: PartitionLoopOptions): PartitionLoop {
-  if (!Number.isInteger(options.intervalMs) || options.intervalMs <= 0) {
-    throw new RangeError(
-      `intervalMs must be a positive integer, got ${String(options.intervalMs)}`,
-    );
-  }
-  const timers = options.timers ?? systemTimers;
-  let handle: unknown;
-  let stopped = false;
-
-  async function runMaintenance(): Promise<void> {
-    handle = undefined;
-    try {
-      const report = await options.maintainer.runOnce();
-      options.onReport?.(report);
-    } catch (error) {
-      options.onError?.(error);
-    }
-    if (!stopped) {
-      handle = timers.setTimeout(() => {
-        current = runMaintenance();
-      }, options.intervalMs);
-    }
-  }
-
-  let current: Promise<void> = runMaintenance();
-
-  return {
-    async stop(): Promise<void> {
-      stopped = true;
-      if (handle !== undefined) {
-        timers.clearTimeout(handle);
-        handle = undefined;
+  return startPeriodicLoop({
+    intervalMs: options.intervalMs,
+    immediate: true,
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
+    pass: async () => {
+      try {
+        const report = await options.maintainer.runOnce();
+        options.onReport?.(report);
+      } catch (error) {
+        options.onError?.(error);
       }
-      await current;
     },
-  };
+  });
 }

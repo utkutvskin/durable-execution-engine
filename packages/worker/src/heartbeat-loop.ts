@@ -1,5 +1,6 @@
 import type { WorkerHeartbeats } from "@dee/core";
-import { systemTimers, type Timers } from "./timers.ts";
+import { requireLoopInterval, startPeriodicLoop } from "./periodic-loop.ts";
+import type { Timers } from "./timers.ts";
 
 /**
  * How often a worker beats when nothing else is configured.
@@ -42,46 +43,24 @@ export interface WorkerHeartbeatLoop {
  * time: the next one is scheduled only after the previous one settled.
  */
 export function startWorkerHeartbeatLoop(options: WorkerHeartbeatLoopOptions): WorkerHeartbeatLoop {
-  if (!Number.isInteger(options.intervalMs) || options.intervalMs <= 0) {
-    throw new RangeError(
-      `intervalMs must be a positive integer, got ${String(options.intervalMs)}`,
-    );
-  }
-  const timers = options.timers ?? systemTimers;
+  requireLoopInterval(options.intervalMs);
   const ttlMs = Math.ceil(options.intervalMs * WORKER_HEARTBEAT_TTL_FACTOR);
-  let handle: unknown;
-  let current: Promise<void> = Promise.resolve();
-  let stopped = false;
-
-  async function beat(): Promise<void> {
-    handle = undefined;
-    try {
-      await options.heartbeats.beat(options.workerId, ttlMs);
-    } catch (error) {
-      options.onError?.(error);
-    }
-    schedule();
-  }
-
-  function schedule(): void {
-    if (stopped) {
-      return;
-    }
-    handle = timers.setTimeout(() => {
-      current = beat();
-    }, options.intervalMs);
-  }
-
-  current = beat();
+  const loop = startPeriodicLoop({
+    intervalMs: options.intervalMs,
+    immediate: true,
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
+    pass: async () => {
+      try {
+        await options.heartbeats.beat(options.workerId, ttlMs);
+      } catch (error) {
+        options.onError?.(error);
+      }
+    },
+  });
 
   return {
     async stop(): Promise<void> {
-      stopped = true;
-      if (handle !== undefined) {
-        timers.clearTimeout(handle);
-        handle = undefined;
-      }
-      await current;
+      await loop.stop();
       await options.heartbeats.forget(options.workerId).catch((error: unknown) => {
         options.onError?.(error);
       });

@@ -51,7 +51,7 @@ describe("schedule loop", () => {
       intervalMs: 1000,
       timers: time.timers,
     });
-    await waitFor(() => passes === 1);
+    await waitFor(() => passes === 1 && time.pendingDelays().length === 1);
     time.advance(999);
     expect(passes).toBe(1);
     time.advance(1);

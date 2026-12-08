@@ -1,5 +1,6 @@
 import type { CatchUpReport, TimerScheduler } from "@dee/core";
-import { systemTimers, type Timers } from "./timers.ts";
+import { startPeriodicLoop } from "./periodic-loop.ts";
+import type { Timers } from "./timers.ts";
 
 /**
  * Configuration for `startTimerLoop`. `onTick` receives each report and
@@ -28,45 +29,17 @@ export interface TimerLoop {
  * end the loop.
  */
 export function startTimerLoop(options: TimerLoopOptions): TimerLoop {
-  if (!Number.isInteger(options.intervalMs) || options.intervalMs <= 0) {
-    throw new RangeError(
-      `intervalMs must be a positive integer, got ${String(options.intervalMs)}`,
-    );
-  }
-  const timers = options.timers ?? systemTimers;
-  let handle: unknown;
-  let stopped = false;
-
-  async function runPass(): Promise<void> {
-    handle = undefined;
-    try {
-      const report = await options.scheduler.catchUp();
-      options.onTick?.(report);
-    } catch (error) {
-      options.onError?.(error);
-    }
-    schedule();
-  }
-
-  function schedule(): void {
-    if (stopped) {
-      return;
-    }
-    handle = timers.setTimeout(() => {
-      current = runPass();
-    }, options.intervalMs);
-  }
-
-  let current: Promise<void> = runPass();
-
-  return {
-    async stop(): Promise<void> {
-      stopped = true;
-      if (handle !== undefined) {
-        timers.clearTimeout(handle);
-        handle = undefined;
+  return startPeriodicLoop({
+    intervalMs: options.intervalMs,
+    immediate: true,
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
+    pass: async () => {
+      try {
+        const report = await options.scheduler.catchUp();
+        options.onTick?.(report);
+      } catch (error) {
+        options.onError?.(error);
       }
-      await current;
     },
-  };
+  });
 }
