@@ -280,12 +280,13 @@ describe("engine runtime against postgres", () => {
       await ctx.sleep(3_600_000);
       return "awake";
     });
-    boot([flow], []);
+    const sleeper = boot([flow], []);
     const runId = await start("sleeper");
-    for (let round = 0; round < 50; round += 1) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 10));
-    }
+    await expect.poll(() => eventTypes(runId)).toContain("timer_started");
+    await expect.poll(() => sleeper.isLeader).toBe(true);
+    expect(await sleeper.tick("timer")).toBe(true);
     expect((await row(runId)).status).toBe("RUNNING");
+    expect(await eventTypes(runId)).not.toContain("timer_fired");
     clock.shift(3_600_001);
     expect(await settled(runId)).toMatchObject({ status: "COMPLETED", result: "awake" });
   });
