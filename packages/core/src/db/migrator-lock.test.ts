@@ -35,18 +35,35 @@ describe("migration advisory lock", () => {
 
   it("waits for a held lock and applies once it is released", async () => {
     const holder = await database.pool.connect();
-    await holder.query("select pg_advisory_lock(hashtext('dee:migrations'))");
-    let finished = false;
-    const pending = migrateUp(database.pool).then((ids) => {
-      finished = true;
-      return ids;
-    });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(finished).toBe(false);
-    await holder.query("select pg_advisory_unlock(hashtext('dee:migrations'))");
-    holder.release();
-    const applied = await pending;
-    expect(applied.length).toBeGreaterThan(0);
+    const single = createPool({}, { schema: database.schema, max: 1 });
+    try {
+      await holder.query("select pg_advisory_lock(hashtext('dee:migrations'))");
+      const holderPid = (await holder.query<{ pid: number }>("select pg_backend_pid() as pid"))
+        .rows[0]?.pid;
+      const migratorPid = (await single.query<{ pid: number }>("select pg_backend_pid() as pid"))
+        .rows[0]?.pid;
+      let finished = false;
+      const pending = migrateUp(single).then((ids) => {
+        finished = true;
+        return ids;
+      });
+      await expect
+        .poll(async () => {
+          const blocked = await holder.query(
+            "select 1 from pg_stat_activity where pid = $1 and $2 = any(pg_blocking_pids(pid))",
+            [migratorPid, holderPid],
+          );
+          return blocked.rowCount;
+        })
+        .toBe(1);
+      expect(finished).toBe(false);
+      await holder.query("select pg_advisory_unlock(hashtext('dee:migrations'))");
+      const applied = await pending;
+      expect(applied.length).toBeGreaterThan(0);
+    } finally {
+      holder.release();
+      await single.end();
+    }
   });
 
   it("leaves no advisory lock behind after migrateUp", async () => {
