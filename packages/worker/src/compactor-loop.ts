@@ -20,6 +20,9 @@ export interface CompactorLoopOptions {
  * A running compactor schedule.
  */
 export interface CompactorLoop {
+  /** Compacts one batch now, after the sweep in progress; `false` once the loop stopped. */
+  runOnce(): Promise<boolean>;
+
   /** Cancels the next sweep and waits for one in progress. */
   stop(): Promise<void>;
 }

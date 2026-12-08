@@ -24,6 +24,9 @@ export interface PartitionLoopOptions {
  * A running partition maintenance schedule.
  */
 export interface PartitionLoop {
+  /** Maintains the partitions now, after the run in progress; `false` once the loop stopped. */
+  runOnce(): Promise<boolean>;
+
   /** Cancels the next run and waits for one in progress. */
   stop(): Promise<void>;
 }

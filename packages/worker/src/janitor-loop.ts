@@ -41,6 +41,9 @@ export interface JanitorLoopOptions {
  * A running janitor schedule.
  */
 export interface JanitorLoop {
+  /** Sweeps now, after the sweep in progress, and counts toward `everySweeps`; `false` once the loop stopped. */
+  runOnce(): Promise<boolean>;
+
   /** Cancels the next sweep and waits for one in progress. */
   stop(): Promise<void>;
 }

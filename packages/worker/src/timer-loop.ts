@@ -18,6 +18,9 @@ export interface TimerLoopOptions {
  * A running timer schedule.
  */
 export interface TimerLoop {
+  /** Fires the timers due now, after the pass in progress; `false` once the loop stopped. */
+  runOnce(): Promise<boolean>;
+
   /** Cancels the next tick and waits for one in progress. */
   stop(): Promise<void>;
 }

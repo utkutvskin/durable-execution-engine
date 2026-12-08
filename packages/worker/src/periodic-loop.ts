@@ -16,7 +16,13 @@ export interface PeriodicLoopOptions {
  * A running periodic loop.
  */
 export interface PeriodicLoop {
-  /** Cancels the next pass and waits for one in progress. */
+  /**
+   * Runs one pass now, after the pass in progress if there is one, and
+   * resolves once it finished: `true` when it ran, `false` once the loop
+   * stopped. It does not move the next scheduled pass.
+   */
+  runOnce(): Promise<boolean>;
+  /** Cancels the next pass and waits for the one in progress and every `runOnce` before it. */
   stop(): Promise<void>;
 }
 
@@ -31,7 +37,8 @@ export function requireLoopInterval(intervalMs: number): void {
 
 /**
  * Runs `pass` every `intervalMs`, one pass at a time: the next one is
- * scheduled only after the previous one finished.
+ * scheduled only after the previous one finished. Passes asked for with
+ * `runOnce` queue behind the one in progress, so two passes never overlap.
  */
 export function startPeriodicLoop(options: PeriodicLoopOptions): PeriodicLoop {
   requireLoopInterval(options.intervalMs);
@@ -51,17 +58,29 @@ export function startPeriodicLoop(options: PeriodicLoopOptions): PeriodicLoop {
       return;
     }
     handle = timers.setTimeout(() => {
-      current = scheduledPass();
+      void enqueue(scheduledPass);
     }, options.intervalMs);
   }
 
+  function enqueue(pass: () => Promise<void>): Promise<void> {
+    current = current.then(pass);
+    return current;
+  }
+
   if (options.immediate) {
-    current = scheduledPass();
+    void enqueue(scheduledPass);
   } else {
     schedule();
   }
 
   return {
+    async runOnce(): Promise<boolean> {
+      if (stopped) {
+        return false;
+      }
+      await enqueue(options.pass);
+      return true;
+    },
     async stop(): Promise<void> {
       stopped = true;
       if (handle !== undefined) {

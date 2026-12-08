@@ -18,6 +18,9 @@ export interface RetentionLoopOptions {
  * A running retention schedule.
  */
 export interface RetentionLoop {
+  /** Sweeps now, after the sweep in progress; `false` once the loop stopped. */
+  runOnce(): Promise<boolean>;
+
   /** Cancels the next sweep and waits for one in progress. */
   stop(): Promise<void>;
 }

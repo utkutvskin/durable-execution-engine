@@ -20,6 +20,9 @@ export interface ScheduleLoopOptions {
  * A running schedule loop.
  */
 export interface ScheduleLoop {
+  /** Starts the runs of due schedules and pending starts now, after the pass in progress; `false` once the loop stopped. */
+  runOnce(): Promise<boolean>;
+
   /** Cancels the next tick and waits for one in progress. */
   stop(): Promise<void>;
 }

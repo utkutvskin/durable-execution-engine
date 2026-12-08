@@ -31,6 +31,9 @@ export interface WorkerHeartbeatLoopOptions {
  * A running heartbeat of one worker.
  */
 export interface WorkerHeartbeatLoop {
+  /** Beats now, after the beat in flight; `false` once the loop stopped. */
+  runOnce(): Promise<boolean>;
+
   /**
    * Cancels the next beat, waits for one in flight, and removes the
    * worker's heartbeat so it is not later taken for a crashed one.
@@ -59,6 +62,7 @@ export function startWorkerHeartbeatLoop(options: WorkerHeartbeatLoopOptions): W
   });
 
   return {
+    runOnce: () => loop.runOnce(),
     async stop(): Promise<void> {
       await loop.stop();
       await options.heartbeats.forget(options.workerId).catch((error: unknown) => {
