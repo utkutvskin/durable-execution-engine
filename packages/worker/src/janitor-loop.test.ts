@@ -96,6 +96,26 @@ describe("janitor loop", () => {
     expect(waiting).toEqual([undefined, undefined, heal, undefined, undefined, heal]);
   });
 
+  it("counts a sweep asked for with runOnce toward the waiting run period", async () => {
+    const time = createVirtualTime();
+    const waiting: unknown[] = [];
+    const loop = startJanitorLoop({
+      janitor: fakeJanitor((_stalled, waitingRuns) => {
+        waiting.push(waitingRuns);
+        return Promise.resolve(emptyReport);
+      }),
+      intervalMs: 1000,
+      waitingRuns: { graceMs: 60_000, queueName: "default", everySweeps: 2 },
+      timers: time.timers,
+    });
+
+    await loop.runOnce();
+    await loop.runOnce();
+    await loop.stop();
+
+    expect(waiting).toEqual([undefined, { graceMs: 60_000, queueName: "default" }]);
+  });
+
   it("rejects a waiting run sweep period that is not a positive integer", () => {
     expect(() =>
       startJanitorLoop({

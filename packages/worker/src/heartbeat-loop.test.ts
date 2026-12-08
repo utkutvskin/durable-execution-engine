@@ -30,6 +30,26 @@ function recordingHeartbeats(): RecordingHeartbeats {
 }
 
 describe("worker heartbeat loop", () => {
+  it("beats on runOnce without waiting for the interval", async () => {
+    const time = createVirtualTime();
+    const heartbeats = recordingHeartbeats();
+    const loop = startWorkerHeartbeatLoop({
+      heartbeats,
+      workerId: "worker-a",
+      intervalMs: 1000,
+      timers: time.timers,
+    });
+
+    await loop.runOnce();
+    await loop.stop();
+
+    expect(heartbeats.calls).toEqual([
+      "beat worker-a 2500",
+      "beat worker-a 2500",
+      "forget worker-a",
+    ]);
+  });
+
   it("beats at once and then once per interval, each beat valid for two and a half intervals", async () => {
     const time = createVirtualTime();
     const heartbeats = recordingHeartbeats();
