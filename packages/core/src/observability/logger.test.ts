@@ -51,7 +51,7 @@ describe("structured logger", () => {
     await withCorrelationId("corr-1", async () => {
       logger.info("before");
       await Promise.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      await new Promise((resolve) => setImmediate(resolve));
       logger.info("after");
     });
     logger.info("outside");
@@ -61,13 +61,16 @@ describe("structured logger", () => {
   it("keeps concurrent correlation ids apart", async () => {
     const { lines, logger } = capture();
     await Promise.all(
-      ["a", "b", "c"].map((id) =>
+      ["a", "b", "c"].map((id, index) =>
         withCorrelationId(id, async () => {
-          await new Promise((resolve) => setTimeout(resolve, Math.random() * 5));
+          for (let turn = 0; turn < 3 - index; turn += 1) {
+            await new Promise((resolve) => setImmediate(resolve));
+          }
           logger.info(id);
         }),
       ),
     );
+    expect(lines.map((line) => line.message)).toEqual(["c", "b", "a"]);
     for (const line of lines) {
       expect(line.correlationId).toBe(line.message);
     }
