@@ -225,7 +225,7 @@ describe("retention in the engine", () => {
   });
 
   it("keeps closed runs without a retention and retires their tasks only", async () => {
-    boot({ retention: { finishedTaskGraceMs: 0 } });
+    const engine = boot({ retention: { finishedTaskGraceMs: 0 } });
     const runId = await start("order", 1);
     await waitUntil(
       async () =>
@@ -239,7 +239,7 @@ describe("retention in the engine", () => {
       "the tasks to retire",
     );
     clock.shift(365 * 24 * HOUR_MS);
-    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    expect(await engine.tick("retention")).toBe(true);
 
     expect(await count("select count(*) from task_history where run_id = $1", [runId])).toBe(4);
     expect(await count("select count(*) from step_attempts where run_id = $1", [runId])).toBe(1);
@@ -252,7 +252,7 @@ describe("retention in the engine", () => {
   });
 
   it("leaves completed tasks in place with retention turned off", async () => {
-    boot({ retention: false });
+    const engine = boot({ retention: false });
     const runId = await start("order", 2);
     await waitUntil(
       async () =>
@@ -262,7 +262,9 @@ describe("retention in the engine", () => {
       "the order to complete",
     );
     clock.shift(HOUR_MS);
-    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    await waitUntil(() => Promise.resolve(engine.isLeader), "the engine to lead");
+    expect(await engine.tick("janitor")).toBe(true);
+    expect(await engine.tick("retention")).toBe(false);
 
     expect(
       await count("select count(*) from tasks where run_id = $1 and state = 'COMPLETED'", [runId]),
