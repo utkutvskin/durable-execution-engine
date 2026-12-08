@@ -222,3 +222,11 @@ Still open:
 ## A bound on the wait for a timed-out step attempt (day 65)
 
 Since day 65 the step processor waits for a timed-out attempt to settle before it schedules the retry, and the worker keeps renewing the lease meanwhile (ADR-0075). A step that ignores its abort signal and never settles therefore holds its task, its lease and its worker slot until the worker stops; the run does not move on. Not done: a bound on that wait after which the worker stops renewing the lease, so the retry starts once the lease expires and the hung attempt is reported as a zombie. To close this: give the step processor a way to hand the lease back to the worker (for example an `abandon()` on the task context that stops the heartbeat without settling the task), call it a configurable time after the deadline, and test it with a step that never settles.
+
+## Fixed sleeps that stay in tests (day 68)
+
+`test/tooling/fixed-sleeps.test.ts` fails on a fixed sleep in a test file: a `setTimeout` that resolves a `new Promise`, or a call imported from `node:timers/promises`, outside a polling loop. A polling loop is one that can end on a condition (its body breaks, returns or throws, or its condition is more than a counter against a bound); its sleep only paces the poll. Every fixed sleep that stays is listed below with its count, and the test also fails when a file has fewer than listed. No sleep before a negative assertion remains: the ones in `retention.integration.test.ts`, `rate-limits.integration.test.ts`, `engine.integration.test.ts` and `migrator-lock.test.ts` were replaced on day 68 by an engine tick or an awaited state.
+
+- `packages/api/src/hardening.test.ts` (1): the stub metrics render takes 20 ms so that ten concurrent scrapes overlap one render. It precedes a positive assertion (one render), so a slow machine makes the test fail, not pass without proof. To close this: a render gated on a promise the test releases once the server has accepted all ten requests, which needs a hook in the API server that counts waiting scrapes.
+
+The polling loops of day 31 (above) remain: they wait on a condition with a real-time pace. To close them: drive those tests with `manual: true`, `Engine.poll` and `Engine.tick` and delete the polls.
