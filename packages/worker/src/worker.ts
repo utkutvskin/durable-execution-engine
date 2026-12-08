@@ -157,6 +157,16 @@ export interface Worker {
    */
   wake(): void;
 
+  /**
+   * Polls the queue once, whether or not the worker was started: dequeues
+   * up to its free slots, runs what it got, and resolves with the number of
+   * tasks once each of them settled. A dequeue of the poll loop in progress
+   * finishes first, so the two never lease past `concurrency`. Resolves with
+   * 0 once the worker is stopping. Tests drive a worker with it instead of
+   * waiting for the poll loop.
+   */
+  pollOnce(): Promise<number>;
+
   /** The number of tasks currently running. */
   readonly activeCount: number;
 }
@@ -304,6 +314,7 @@ export function createWorker(options: WorkerOptions): Worker {
   let nudged = false;
   let pollDelay = config.pollIntervalMs;
   let stopping: Promise<StopResult> | undefined;
+  let dequeuing: Promise<unknown> = Promise.resolve();
 
   function isRunning(): boolean {
     return state === "running";
@@ -466,7 +477,7 @@ export function createWorker(options: WorkerOptions): Worker {
     release(running);
   }
 
-  function launch(task: LeasedTask): void {
+  function launch(task: LeasedTask): RunningTask {
     const running: RunningTask = {
       task,
       controller: new AbortController(),
@@ -480,6 +491,7 @@ export function createWorker(options: WorkerOptions): Worker {
     inFlight.set(task.id, running);
     scheduleHeartbeat(running);
     running.done = execute(running);
+    return running;
   }
 
   async function releaseUnstarted(tasks: readonly LeasedTask[]): Promise<void> {
@@ -529,6 +541,16 @@ export function createWorker(options: WorkerOptions): Worker {
     }
   }
 
+  function dequeueFree(): Promise<LeasedTask[]> {
+    const next = dequeuing.then(() => dequeueBatch(config.concurrency - inFlight.size));
+    dequeuing = next;
+    return next;
+  }
+
+  function isClosing(): boolean {
+    return state === "stopping" || state === "stopped";
+  }
+
   async function pollLoop(): Promise<void> {
     while (isRunning()) {
       const free = config.concurrency - inFlight.size;
@@ -536,14 +558,16 @@ export function createWorker(options: WorkerOptions): Worker {
         await waitForWake();
         continue;
       }
-      const tasks = await dequeueBatch(free);
+      const tasks = await dequeueFree();
       if (!isRunning()) {
         await releaseUnstarted(tasks);
         return;
       }
       if (tasks.length > 0) {
         pollDelay = config.pollIntervalMs;
-        tasks.forEach(launch);
+        tasks.forEach((task) => {
+          launch(task);
+        });
         continue;
       }
       const waited = pollDelay;
@@ -633,6 +657,20 @@ export function createWorker(options: WorkerOptions): Worker {
         return;
       }
       wake();
+    },
+
+    async pollOnce(): Promise<number> {
+      if (isClosing()) {
+        return 0;
+      }
+      const tasks = await dequeueFree();
+      if (isClosing()) {
+        await releaseUnstarted(tasks);
+        return 0;
+      }
+      const launched = tasks.map(launch);
+      await Promise.all(launched.map((running) => running.done));
+      return launched.length;
     },
 
     get activeCount(): number {
