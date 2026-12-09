@@ -7,3 +7,4 @@ coverage
 .wf/
 .packed/
 .deadlock-gate/
+.verify-under-load/
