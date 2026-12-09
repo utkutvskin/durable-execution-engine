@@ -1,5 +1,5 @@
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
-import type { ClockSource } from "@dee/core";
+import type { ClockSource, Pool } from "@dee/core";
 import { startDevEnvironment, type DevEnvironment } from "./dev-environment.ts";
 import type { WorkflowModule } from "./modules.ts";
 
@@ -15,17 +15,27 @@ export interface TestEnvironment {
 }
 
 /**
+ * How `startTestEnvironment` builds its environment. `wrapPool` replaces
+ * the pool the environment runs on, for example with a slower one, while
+ * `database.pool` stays the unwrapped pool of the schema.
+ */
+export interface TestEnvironmentOptions {
+  readonly clock?: ClockSource;
+  readonly wrapPool?: (pool: Pool) => Pool;
+}
+
+/**
  * Starts a `DevEnvironment` for `module` on a free port in a fresh schema.
  * Errors the engine survives are collected in `errors`.
  */
 export async function startTestEnvironment(
   module: WorkflowModule,
-  options: { readonly clock?: ClockSource } = {},
+  options: TestEnvironmentOptions = {},
 ): Promise<TestEnvironment> {
   const database = await createIsolatedDatabase();
   const errors: unknown[] = [];
   const environment = await startDevEnvironment({
-    pool: database.pool,
+    pool: options.wrapPool === undefined ? database.pool : options.wrapPool(database.pool),
     module,
     port: 0,
     migrate: false,
