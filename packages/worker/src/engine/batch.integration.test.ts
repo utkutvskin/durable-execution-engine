@@ -22,14 +22,22 @@ import { createShiftableClock, type ShiftableClock } from "../chaos/world.ts";
 import { startEngine, type Engine, type EngineOptions } from "./runtime.ts";
 
 const VISIBILITY_TIMEOUT_MS = 30_000;
+const BATCH_RUNS = 1000;
+/** The batch terminated 1,000 runs, kill included, in 14.1 s alone on a 4-CPU machine (day 69). */
+const MEASURED_RUNS_PER_SECOND = 70;
+/** Three copies of the suite on two CPUs leave each copy a sixth of that machine. */
+const SLOW_RUNNER_FACTOR = 6;
+const BATCH_BUDGET_MS = Math.ceil(
+  (BATCH_RUNS / MEASURED_RUNS_PER_SECOND) * 1000 * SLOW_RUNNER_FACTOR,
+);
+const SEED_AND_CHECK_BUDGET_MS = 30_000;
 
 async function waitUntil(
   signal: AbortSignal,
   condition: () => Promise<boolean>,
   what: string,
-  attempts = 3000,
 ): Promise<void> {
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+  for (let attempt = 0; attempt < 3000; attempt += 1) {
     signal.throwIfAborted();
     if (await condition()) {
       return;
@@ -37,6 +45,22 @@ async function waitUntil(
     await new Promise<void>((resolve) => setTimeout(resolve, 10));
   }
   throw new Error(`timed out waiting for ${what}`);
+}
+
+async function waitWithin(
+  signal: AbortSignal,
+  deadline: number,
+  condition: () => Promise<boolean>,
+  what: string,
+): Promise<void> {
+  while (Date.now() < deadline) {
+    signal.throwIfAborted();
+    if (await condition()) {
+      return;
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`${what} did not happen within the budget of ${String(BATCH_BUDGET_MS)} ms`);
 }
 
 describe("batch operations in the engine", () => {
@@ -171,51 +195,63 @@ describe("batch operations in the engine", () => {
     return Object.fromEntries(result.rows.map((row) => [row.status, Number(row.count)]));
   }
 
-  it("terminates 1,000 runs exactly once each, across a worker killed in the middle of the batch", async ({
-    signal,
-  }) => {
-    const runIds = await startMany("parked", 1000, "doomed");
-    const crashing = createSeverablePool(pool);
-    const first = boot(signal, { onError: () => undefined }, crashing.pool);
-    const batch = await startBatch({
-      operation: "terminate",
-      query: "kind = 'doomed'",
-      reason: "cleanup",
-      pageSize: 50,
-    });
-    expect(batch.total).toBe(1000);
+  it(
+    "terminates 1,000 runs exactly once each, across a worker killed in the middle of the batch",
+    async ({ signal }) => {
+      const runIds = await startMany("parked", BATCH_RUNS, "doomed");
+      const crashing = createSeverablePool(pool);
+      const first = boot(signal, { onError: () => undefined }, crashing.pool);
+      const batch = await startBatch({
+        operation: "terminate",
+        query: "kind = 'doomed'",
+        reason: "cleanup",
+        pageSize: 50,
+      });
+      expect(batch.total).toBe(BATCH_RUNS);
+      const deadline = Date.now() + BATCH_BUDGET_MS;
 
-    await waitUntil(
-      signal,
-      async () => ((await readBatchOperation(pool, batch.batchId))?.applied ?? 0) >= 200,
-      "the batch to get going",
-    );
-    crashing.sever();
-    await first.stop();
-    engines.splice(engines.indexOf(first), 1);
-    const atKill = await readBatchOperation(pool, batch.batchId);
-    expect(atKill?.applied).toBeGreaterThanOrEqual(200);
-    expect(atKill?.remaining).toBeGreaterThan(0);
+      await waitWithin(
+        signal,
+        deadline,
+        async () => ((await readBatchOperation(pool, batch.batchId))?.applied ?? 0) >= 200,
+        "the batch getting going",
+      );
+      crashing.sever();
+      await first.stop();
+      engines.splice(engines.indexOf(first), 1);
+      const atKill = await readBatchOperation(pool, batch.batchId);
+      expect(atKill?.applied).toBeGreaterThanOrEqual(200);
+      expect(atKill?.remaining).toBeGreaterThan(0);
 
-    const errors: unknown[] = [];
-    boot(signal, { onError: (error) => errors.push(error) });
-    clock.shift(VISIBILITY_TIMEOUT_MS + 1);
-    await waitUntil(signal, () => batchDone(batch.batchId), "the batch to finish", 6000);
+      const errors: unknown[] = [];
+      boot(signal, { onError: (error) => errors.push(error) });
+      clock.shift(VISIBILITY_TIMEOUT_MS + 1);
+      await waitWithin(signal, deadline, () => batchDone(batch.batchId), "the batch finishing");
 
-    const done = await readBatchOperation(pool, batch.batchId);
-    expect(done).toMatchObject({ applied: 1000, skipped: 0, remaining: 0, status: "COMPLETED" });
-    expect(await countByStatus(runIds)).toEqual({ TERMINATED: 1000 });
-    const terminations = await pool.query<{ runs: string; events: string }>(
-      `select count(distinct run_id) as runs, count(*) as events from run_events
+      const done = await readBatchOperation(pool, batch.batchId);
+      expect(done).toMatchObject({
+        applied: BATCH_RUNS,
+        skipped: 0,
+        remaining: 0,
+        status: "COMPLETED",
+      });
+      expect(await countByStatus(runIds)).toEqual({ TERMINATED: BATCH_RUNS });
+      const terminations = await pool.query<{ runs: string; events: string }>(
+        `select count(distinct run_id) as runs, count(*) as events from run_events
        where run_id = any($1::uuid[]) and event_type = 'run_terminated'`,
-      [runIds],
-    );
-    expect(terminations.rows[0]).toEqual({ runs: "1000", events: "1000" });
-    const checker = createInvariantChecker(pool, createPostgresEventStore(pool));
-    const report = await checker.check({ runIds: [...runIds, batch.runId], at: clock.now() });
-    expect(report.violations).toEqual([]);
-    expect(errors).toEqual([]);
-  });
+        [runIds],
+      );
+      expect(terminations.rows[0]).toEqual({
+        runs: String(BATCH_RUNS),
+        events: String(BATCH_RUNS),
+      });
+      const checker = createInvariantChecker(pool, createPostgresEventStore(pool));
+      const report = await checker.check({ runIds: [...runIds, batch.runId], at: clock.now() });
+      expect(report.violations).toEqual([]);
+      expect(errors).toEqual([]);
+    },
+    BATCH_BUDGET_MS + SEED_AND_CHECK_BUDGET_MS,
+  );
 
   it("signals only the runs its query matches, once each, and skips the closed ones", async ({
     signal,
