@@ -11,13 +11,17 @@ import {
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createWorkerIdentity } from "../identity.ts";
 import { createWorker } from "../worker.ts";
-import { waitFor } from "../test-support.ts";
+import { budgetFor, waitFor } from "../test-support.ts";
 import { CRASH_POINTS, createFlowHandler, type CrashPoint } from "./flow.ts";
 import { spawnChaosChild, type ChaosChild } from "./process-harness.ts";
 
 const QUEUE = "default/steps";
 const AFTER_EXPIRY: ClockSource = { now: () => new Date(Date.now() + 120_000) };
 const SPAWN_TIMEOUT_MS = 60_000;
+const KILLED_WORKERS = 20;
+/** Spawning, killing and recovering 20 workers took 11.7 s alone on a 4-CPU machine (day 69). */
+const MEASURED_MS_PER_KILLED_WORKER = 600;
+const KILLED_WORKERS_BUDGET_MS = budgetFor(KILLED_WORKERS * MEASURED_MS_PER_KILLED_WORKER);
 
 function defined<T>(value: T | undefined): T {
   if (value === undefined) {
@@ -177,7 +181,7 @@ describe("crash recovery with SIGKILL", () => {
   it(
     "brings 20 runs to a terminal state after 20 workers are killed at mixed points, losing none",
     async () => {
-      const repetitions = 20;
+      const repetitions = KILLED_WORKERS;
       const runs = await Promise.all(
         Array.from({ length: repetitions }, (_, index) => startRun(index + 1)),
       );
@@ -219,6 +223,6 @@ describe("crash recovery with SIGKILL", () => {
       expect(await janitor.findStalledRuns({ graceMs: 0, queueName: QUEUE })).toEqual([]);
       expect(pointsUsed.size).toBe(CRASH_POINTS.length);
     },
-    SPAWN_TIMEOUT_MS,
+    KILLED_WORKERS_BUDGET_MS,
   );
 });
