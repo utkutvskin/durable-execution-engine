@@ -154,6 +154,8 @@ pnpm run verify
 
 `node scripts/quickstart.mjs` follows the quick start above literally: it reads the commands of steps 1 to 5 from this README, clones the current checkout in place of the GitHub address, starts `wf dev`, stops it with `Ctrl-C` while the payment saga waits for its approval, starts it again and sends the signal. It needs a reachable Postgres (`DATABASE_URL`) and port 8080, and exits non-zero naming the step that failed. `--source <path>` clones another checkout, `--readme <path>` follows another README. CI runs it in a clean `node:22` container on every push to `main` (ADR-0076).
 
+`node scripts/verify-under-load.mjs` runs `pnpm run verify` three times in parallel on two CPUs, the way a slow runner would. Each copy is pinned with `taskset` and gets a database of its own. Without `--database-url <url>` it needs Docker and starts its own Postgres on the same two CPUs. `--copies <n>` and `--cpus <n>` change the shape. The logs and the report stay in `.verify-under-load/`. CI runs the same script nightly (ADR-0078).
+
 ## License
 
 Apache License 2.0. See `LICENSE` and `NOTICE`.
