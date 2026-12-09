@@ -1,15 +1,22 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { WorkflowModule } from "@dee/cli";
-import { createShiftableClock } from "../../../packages/worker/src/chaos/world.ts";
+import { createSlowDiskPool } from "../../../packages/worker/src/chaos/slow-pool.ts";
+import {
+  createShiftableClock,
+  type ShiftableClock,
+} from "../../../packages/worker/src/chaos/world.ts";
 import {
   startTestEnvironment,
   type TestEnvironment,
+  type TestEnvironmentOptions,
 } from "../../../packages/cli/src/test-support.ts";
 import { demo, steps as demoSteps } from "./index.ts";
 import { scheduleNightlyEtl } from "./demo.ts";
 import { createEtlSteps } from "./steps.ts";
 import { createWarehouse, type DaySummary, type Warehouse } from "./warehouse.ts";
 import { ETL_PIPELINE, partitionWorkflow, pipelineWorkflow } from "./workflows.ts";
+
+const SLOW_WRITE_MS = 80;
 
 describe("etl pipeline", () => {
   let current: TestEnvironment | undefined;
@@ -22,13 +29,28 @@ describe("etl pipeline", () => {
   async function boot(
     warehouse: Warehouse,
     clock = createShiftableClock(),
+    options: Omit<TestEnvironmentOptions, "clock"> = {},
   ): Promise<TestEnvironment> {
     const module: WorkflowModule = {
       workflows: [pipelineWorkflow, partitionWorkflow],
       steps: createEtlSteps(warehouse),
     };
-    current = await startTestEnvironment(module, { clock });
+    current = await startTestEnvironment(module, { ...options, clock });
     return current;
+  }
+
+  async function shiftEveryRoundUntilClosed(
+    test: TestEnvironment,
+    runId: string,
+    clock: ShiftableClock,
+  ): Promise<void> {
+    for (let round = 0; round < 300; round += 1) {
+      clock.shift(200);
+      if ((await test.environment.client.describe(runId)).status !== "RUNNING") {
+        break;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    }
   }
 
   it("loads every valid row of every partition and writes the day summary", async () => {
@@ -63,20 +85,32 @@ describe("etl pipeline", () => {
   it("retries a flaky partition without reading the others again", async () => {
     const warehouse = createWarehouse({ failFirstExtract: ["/p2"] });
     const clock = createShiftableClock();
-    const { environment } = await boot(warehouse, clock);
-    const runId = await environment.client.start(ETL_PIPELINE, { day: "2026-01-17" });
-    for (let round = 0; round < 300; round += 1) {
-      clock.shift(200);
-      if ((await environment.client.describe(runId)).status !== "RUNNING") {
-        break;
-      }
-      await new Promise<void>((resolve) => setTimeout(resolve, 10));
-    }
-    expect((await environment.client.describe(runId)).status).toBe("COMPLETED");
+    const test = await boot(warehouse, clock);
+    const runId = await test.environment.client.start(ETL_PIPELINE, { day: "2026-01-17" });
+    await shiftEveryRoundUntilClosed(test, runId, clock);
+    expect((await test.environment.client.describe(runId)).status).toBe("COMPLETED");
     expect(warehouse.extractCalls().get("2026-01-17/p2")).toBe(2);
     expect(warehouse.extractCalls().get("2026-01-17/p0")).toBe(1);
     expect(warehouse.loadedRows().size).toBe(92);
   });
+
+  it.fails(
+    "retries a flaky partition on a disk slow enough to outlast 300 rounds of 10 ms",
+    async () => {
+      const warehouse = createWarehouse({ failFirstExtract: ["/p2"] });
+      const clock = createShiftableClock();
+      const test = await boot(warehouse, clock, {
+        wrapPool: (pool) => createSlowDiskPool(pool, () => SLOW_WRITE_MS),
+      });
+      const runId = await test.environment.client.start(ETL_PIPELINE, { day: "2026-01-17" });
+      await shiftEveryRoundUntilClosed(test, runId, clock);
+      expect((await test.environment.client.describe(runId)).status).toBe("COMPLETED");
+      expect(warehouse.extractCalls().get("2026-01-17/p2")).toBe(2);
+      expect(warehouse.extractCalls().get("2026-01-17/p0")).toBe(1);
+      expect(warehouse.loadedRows().size).toBe(92);
+    },
+    60_000,
+  );
 
   it("leaves the destination unchanged when the same day runs twice", async () => {
     const warehouse = createWarehouse();
