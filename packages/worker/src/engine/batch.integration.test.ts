@@ -19,17 +19,14 @@ import { createRunService, type RunService } from "../../../api/src/index.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createSeverablePool } from "../chaos/severable-pool.ts";
 import { createShiftableClock, type ShiftableClock } from "../chaos/world.ts";
+import { budgetFor } from "../test-support.ts";
 import { startEngine, type Engine, type EngineOptions } from "./runtime.ts";
 
 const VISIBILITY_TIMEOUT_MS = 30_000;
 const BATCH_RUNS = 1000;
 /** The batch terminated 1,000 runs, kill included, in 14.1 s alone on a 4-CPU machine (day 69). */
 const MEASURED_RUNS_PER_SECOND = 70;
-/** Three copies of the suite on two CPUs leave each copy a sixth of that machine. */
-const SLOW_RUNNER_FACTOR = 6;
-const BATCH_BUDGET_MS = Math.ceil(
-  (BATCH_RUNS / MEASURED_RUNS_PER_SECOND) * 1000 * SLOW_RUNNER_FACTOR,
-);
+const BATCH_BUDGET_MS = budgetFor((BATCH_RUNS / MEASURED_RUNS_PER_SECOND) * 1000);
 const SEED_AND_CHECK_BUDGET_MS = 30_000;
 
 async function waitUntil(

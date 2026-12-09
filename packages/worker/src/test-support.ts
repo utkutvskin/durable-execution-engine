@@ -145,3 +145,19 @@ export function createDeferred(): { promise: Promise<void>; resolve(): void } {
   });
   return { promise, resolve };
 }
+
+/**
+ * How many times slower than alone a large test may run on a loaded
+ * runner. Three parallel copies of the engine and chaos suites on four
+ * CPUs ran the 1,000-run batch test 5.0 times and the 20-worker crash
+ * test more than 5.1 times slower than alone (day 69).
+ */
+export const SLOW_RUNNER_FACTOR = 8;
+
+/**
+ * The time a test may take on a loaded runner, given the time its work
+ * took alone.
+ */
+export function budgetFor(measuredAloneMs: number): number {
+  return Math.ceil(measuredAloneMs * SLOW_RUNNER_FACTOR);
+}
