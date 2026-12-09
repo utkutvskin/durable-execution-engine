@@ -162,13 +162,10 @@ describe("etl pipeline", () => {
       nextTwo.setUTCDate(nextTwo.getUTCDate() + 1);
     }
     clock.shift(nextTwo.getTime() - now.getTime());
-    for (let round = 0; round < 400; round += 1) {
+    await waitUntil(async () => {
       const page = await environment.client.listRuns({ workflowType: ETL_PIPELINE });
-      if (page.runs.some((run) => run.status === "COMPLETED")) {
-        break;
-      }
-      await new Promise<void>((resolve) => setTimeout(resolve, 10));
-    }
+      return page.runs.some((run) => run.status === "COMPLETED");
+    }, "the scheduled run to complete");
     const page = await environment.client.listRuns({ workflowType: ETL_PIPELINE });
     expect(page.runs.filter((run) => run.status === "COMPLETED").length).toBeGreaterThanOrEqual(1);
     expect(warehouse.summaries().size).toBe(1);
