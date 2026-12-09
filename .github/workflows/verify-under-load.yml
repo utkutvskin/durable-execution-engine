@@ -1,0 +1,40 @@
+name: verify-under-load
+
+on:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+
+jobs:
+  verify-under-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: install a browser for the explorer e2e test
+        run: |
+          npx playwright-core install --with-deps chromium
+          echo "PLAYWRIGHT_CHROMIUM_PATH=$(node -e "console.log(require('playwright-core').chromium.executablePath())")" >> "$GITHUB_ENV"
+
+      - name: run three copies of pnpm run verify in parallel on two CPUs
+        run: node scripts/verify-under-load.mjs --copies 3 --cpus 2
+
+      - name: show the failures of every copy's log
+        if: failure()
+        run: |
+          for log in .verify-under-load/copy-*.log; do
+            echo "--- $log"
+            grep -v '"level":"info"' "$log" | grep -E -A 30 'FAIL|Error|failed' | tail -n 200 || true
+          done
