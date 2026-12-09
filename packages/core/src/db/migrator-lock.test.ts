@@ -35,7 +35,7 @@ describe("migration advisory lock", () => {
 
   it("waits for a held lock and applies once it is released", async () => {
     const holder = await database.pool.connect();
-    const single = createPool({}, { schema: database.schema, max: 1 });
+    const single = createPool(process.env, { schema: database.schema, max: 1 });
     try {
       await holder.query("select pg_advisory_lock(hashtext('dee:migrations'))");
       const holderPid = (await holder.query<{ pid: number }>("select pg_backend_pid() as pid"))
@@ -67,7 +67,7 @@ describe("migration advisory lock", () => {
   });
 
   it("leaves no advisory lock behind after migrateUp", async () => {
-    const single = createPool({}, { schema: database.schema, max: 1 });
+    const single = createPool(process.env, { schema: database.schema, max: 1 });
     try {
       await migrateUp(single);
       const stray = await single.query<{ held: boolean }>(
@@ -80,7 +80,7 @@ describe("migration advisory lock", () => {
   });
 
   it("releases the lock when migrateDown fails on a missing migration file", async () => {
-    const single = createPool({}, { schema: database.schema, max: 1 });
+    const single = createPool(process.env, { schema: database.schema, max: 1 });
     const empty = await mkdtemp(path.join(tmpdir(), "dee-empty-migrations-"));
     try {
       await migrateUp(single);
