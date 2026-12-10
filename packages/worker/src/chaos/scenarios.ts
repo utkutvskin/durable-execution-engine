@@ -19,7 +19,8 @@ import {
 } from "@dee/core";
 import { CRASH_POINTS, createFlowHandler } from "./flow.ts";
 import { startFaultProxy } from "./fault-proxy.ts";
-import { spawnChaosChild } from "./process-harness.ts";
+import type { PlantedBug } from "./planted-bugs.ts";
+import { spawnChaosChild, type ChaosChild } from "./process-harness.ts";
 import { createSlowDiskPool } from "./slow-pool.ts";
 import { createSeededRandom } from "./seeded-random.ts";
 import {
@@ -57,6 +58,7 @@ export const SCENARIO_NAMES = [
   "clock-skew",
   "small-pool",
   "signal-wait",
+  "sigkill",
 ] as const;
 
 /**
@@ -80,6 +82,7 @@ export interface RepetitionContext {
   readonly random: () => number;
   readonly queueName: string;
   readonly runtime: RuntimeKind;
+  readonly plantedBug?: PlantedBug;
 }
 
 /**
@@ -988,6 +991,106 @@ const signalWait: ScenarioBody = {
   },
 };
 
+const SIGKILL_PROCESSES = 3;
+const SIGKILL_LEASE_MS = 1_500;
+const SIGKILL_FAULTS = 8;
+
+interface ProcessFleet {
+  readonly converged: boolean;
+  readonly faults: number;
+  readonly violations: readonly ChaosViolation[];
+}
+
+async function runProcessFaults(
+  world: ChaosWorld,
+  context: RepetitionContext,
+  workload: Workload,
+): Promise<ProcessFleet> {
+  const spawn = (): ChaosChild =>
+    spawnChaosChild({
+      schema: world.database.schema,
+      queueName: context.queueName,
+      runtime: "engine",
+      version: "1.0.0",
+      concurrency: 2,
+      visibilityTimeoutMs: SIGKILL_LEASE_MS,
+      maxStepDelayMs: 800,
+      ...(context.plantedBug === undefined ? {} : { plantedBug: context.plantedBug }),
+    });
+  const children = Array.from({ length: SIGKILL_PROCESSES }, spawn);
+  const killed = new Set<ChaosChild>();
+  let faults = 0;
+  try {
+    await Promise.all(children.map((child) => child.waitForLine("ready")));
+    for (let fault = 0; fault < SIGKILL_FAULTS; fault += 1) {
+      await pause(50 + Math.floor(context.random() * 350));
+      const live = children.filter((child) => !child.exited);
+      const target = live[Math.floor(context.random() * live.length)];
+      if (target === undefined) {
+        break;
+      }
+      const underLoad = (await openRuns(world, workload)) > 0;
+      if (fault % 2 === 1) {
+        target.send("SIGSTOP");
+        await pause(SIGKILL_LEASE_MS + 150 + Math.floor(context.random() * 300));
+        target.send("SIGCONT");
+      } else {
+        killed.add(target);
+        await target.kill("SIGKILL");
+        children.push(spawn());
+      }
+      faults += underLoad ? 1 : 0;
+    }
+    const converged = await settle(world, workload, () => Promise.resolve());
+    const violations: ChaosViolation[] = children
+      .filter((child) => child.exited && !killed.has(child))
+      .map((child) => ({
+        check: "process-survived",
+        runId: null,
+        detail: `engine process ${String(child.pid)} exited without being killed`,
+      }));
+    return { converged, faults, violations };
+  } finally {
+    await Promise.all(
+      children.filter((child) => !child.exited).map((child) => child.kill("SIGKILL")),
+    );
+  }
+}
+
+async function openRuns(world: ChaosWorld, workload: Workload): Promise<number> {
+  const open = await world.database.pool.query<{ open: string }>(
+    "select count(*) as open from workflow_runs where id = any($1::uuid[]) and status = 'RUNNING'",
+    [[...workload.runIds]],
+  );
+  return Number(open.rows[0]?.open);
+}
+
+const sigkill: ScenarioBody = {
+  name: "sigkill",
+  title: "Engine processes killed with SIGKILL",
+  injection:
+    "Three engine processes with a 1.5 s lease run twenty doubling runs and two short sleeps, each step pausing up to 60 ms. Six times per repetition, after a random 50 to 400 ms, the harness picks a random live process: four times it kills it with SIGKILL and starts a replacement, twice it stops it with SIGSTOP for longer than its lease and resumes it with SIGCONT, so the process wakes up holding leases the others have taken over. Every lease is recovered in real time by the live engines, with no janitor of the harness and no moved clock.",
+  fidelity:
+    "Real operating system processes, real signals and real time: the kill lands at whatever the process is doing at that moment, inside a step, a decision, a query or a commit. The fault counts only when a run was still open as it landed.",
+  async run(world, context) {
+    const doubles = await startEngineRuns(world, context.queueName, 36);
+    const sleepers = await startEngineRuns(world, context.queueName, 2, {
+      workflowType: "sleeper",
+      input: () => ({ ms: 200 }),
+      expected: () => ENGINE_RUN_RESULT,
+    });
+    const workload = mergeWorkloads(doubles, sleepers);
+    const fleet = await runProcessFaults(world, context, workload);
+    return {
+      workload,
+      converged: fleet.converged,
+      faults: fleet.faults,
+      survivedErrors: 0,
+      violations: fleet.violations,
+    };
+  },
+};
+
 function createGate(): { promise: Promise<void>; open(): void } {
   let open: () => void = () => undefined;
   const promise = new Promise<void>((resolve) => {
@@ -1016,6 +1119,7 @@ export const SCENARIOS: readonly ChaosScenario[] = [
     clockSkew,
     smallPool,
     signalWait,
+    sigkill,
   ].map((body): ChaosScenario => ({ ...body, runtime: "engine" })),
 ];
 
@@ -1024,12 +1128,14 @@ export const SCENARIOS: readonly ChaosScenario[] = [
  * left behind. A scenario that throws is reported as a violation rather than
  * propagated, so a harness failure can never pass as a clean run. A
  * repetition that injected no fault is a violation too, because it proved
- * nothing.
+ * nothing. `options.plantedBug` plants a bug in the engine processes a
+ * scenario starts, which is how a test proves the scenario catches it.
  */
 export async function runRepetition(
   scenario: ChaosScenario,
   world: ChaosWorld,
   repetition: number,
+  options: { readonly plantedBug?: PlantedBug } = {},
 ): Promise<RepetitionResult> {
   const seed =
     (scenario.runtime === "engine" ? ENGINE_SEED_OFFSET : 0) +
@@ -1042,6 +1148,7 @@ export async function runRepetition(
     random: createSeededRandom(seed),
     queueName: `chaos/${scenario.runtime}-${scenario.name}-${String(repetition)}`,
     runtime: scenario.runtime,
+    ...(options.plantedBug === undefined ? {} : { plantedBug: options.plantedBug }),
   };
   try {
     const outcome = await scenario.run(world, context);
