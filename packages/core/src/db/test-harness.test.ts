@@ -51,4 +51,31 @@ describe("createIsolatedDatabase", () => {
       await adminPool.end();
     }
   });
+
+  it("creates the schema in the database the given environment names", async () => {
+    const adminPool = new Pool({ connectionString: resolveDatabaseUrl(process.env), max: 1 });
+    const name = `harness_${String(process.pid)}_${String(Date.now())}`;
+    await adminPool.query(`create database "${name}"`);
+    const url = new URL(resolveDatabaseUrl(process.env));
+    url.pathname = `/${name}`;
+    try {
+      const database = await createIsolatedDatabase({ DATABASE_URL: url.toString() });
+      try {
+        const where = await database.pool.query<{ current_database: string }>(
+          "select current_database()",
+        );
+        expect(where.rows[0]?.current_database).toBe(name);
+        const elsewhere = await adminPool.query(
+          "select 1 from information_schema.schemata where schema_name = $1",
+          [database.schema],
+        );
+        expect(elsewhere.rows).toEqual([]);
+      } finally {
+        await database.close();
+      }
+    } finally {
+      await adminPool.query(`drop database "${name}"`);
+      await adminPool.end();
+    }
+  });
 });

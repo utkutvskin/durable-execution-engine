@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import type { Pool } from "pg";
-import { resolveDatabaseUrl } from "./env.ts";
+import { resolveDatabaseUrl, type DatabaseUrlEnv } from "./env.ts";
 import { migrateUp } from "./migrator.ts";
 
 const { Pool: PoolConstructor } = pg;
@@ -22,17 +22,30 @@ function generateSchemaName(): string {
   return `test_${randomUUID().replaceAll("-", "")}`;
 }
 
+async function runAdminStatement(connectionString: string, sql: string): Promise<void> {
+  const adminPool = new PoolConstructor({ connectionString, max: 1 });
+  try {
+    await adminPool.query(sql);
+  } finally {
+    await adminPool.end();
+  }
+}
+
 /**
  * Creates a fresh, empty Postgres schema and returns a pool scoped to it
  * via `search_path`. No migrations are applied; callers that need tables
- * run `migrateUp` themselves, or use `createIsolatedDatabase`.
+ * run `migrateUp` themselves, or use `createIsolatedDatabase`. The database
+ * is the one `env` names (`process.env` unless given). No connection is
+ * held between the creation of the schema and `close`, so the server may
+ * restart in between.
  */
-export async function createIsolatedSchema(): Promise<IsolatedSchema> {
-  const connectionString = resolveDatabaseUrl(process.env);
+export async function createIsolatedSchema(
+  env: DatabaseUrlEnv = process.env,
+): Promise<IsolatedSchema> {
+  const connectionString = resolveDatabaseUrl(env);
   const schema = generateSchemaName();
 
-  const adminPool = new PoolConstructor({ connectionString });
-  await adminPool.query(`create schema "${schema}"`);
+  await runAdminStatement(connectionString, `create schema "${schema}"`);
 
   const pool = new PoolConstructor({ connectionString, options: `-c search_path=${schema}` });
 
@@ -41,8 +54,7 @@ export async function createIsolatedSchema(): Promise<IsolatedSchema> {
     pool,
     async close(): Promise<void> {
       await pool.end();
-      await adminPool.query(`drop schema if exists "${schema}" cascade`);
-      await adminPool.end();
+      await runAdminStatement(connectionString, `drop schema if exists "${schema}" cascade`);
     },
   };
 }
@@ -50,10 +62,13 @@ export async function createIsolatedSchema(): Promise<IsolatedSchema> {
 /**
  * Creates a fresh, isolated Postgres schema with every migration applied.
  * Intended for one call per test file: two concurrently running test files
- * each get their own schema and cannot see each other's rows.
+ * each get their own schema and cannot see each other's rows. The database
+ * is the one `env` names (`process.env` unless given).
  */
-export async function createIsolatedDatabase(): Promise<IsolatedSchema> {
-  const isolatedSchema = await createIsolatedSchema();
+export async function createIsolatedDatabase(
+  env: DatabaseUrlEnv = process.env,
+): Promise<IsolatedSchema> {
+  const isolatedSchema = await createIsolatedSchema(env);
   await migrateUp(isolatedSchema.pool);
   return isolatedSchema;
 }
