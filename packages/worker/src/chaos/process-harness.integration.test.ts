@@ -54,4 +54,20 @@ describe("chaos process harness", () => {
     await child.kill("SIGKILL");
     await expect(waiting).rejects.toThrow("child exited before printing");
   });
+
+  it("stops and resumes a child with a signal that does not wait for it to exit", async () => {
+    const child = spawnChaosChild({
+      schema: world.database.schema,
+      queueName: "frozen-queue",
+      runtime: "engine",
+      visibilityTimeoutMs: 1_500,
+      concurrency: 2,
+    });
+    await child.waitForLine("ready");
+    child.send("SIGSTOP");
+    child.send("SIGCONT");
+    expect(child.exited).toBe(false);
+    await expect(child.kill("SIGKILL")).resolves.toEqual({ code: null, signal: "SIGKILL" });
+    expect(child.exited).toBe(true);
+  });
 });

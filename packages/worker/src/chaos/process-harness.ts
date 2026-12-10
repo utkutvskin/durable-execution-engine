@@ -1,12 +1,16 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { CrashPoint } from "./flow.ts";
+import type { PlantedBug } from "./planted-bugs.ts";
 
 /**
  * How to start a chaos child: the schema and queue it works on, the
  * checkpoint at which it parks itself (none runs to completion), the
  * version it stamps on its leases and, for the engine runtime, how long it
- * claims a run it decided (500 ms unless given).
+ * claims a run it decided (500 ms unless given). An engine child also takes
+ * its visibility timeout (30 s unless given), how many tasks of each kind it
+ * runs at once (1 unless given), the longest random pause its `double` step
+ * takes (none unless given) and a bug to plant in its pool.
  */
 export interface ChaosChildOptions {
   readonly schema: string;
@@ -15,6 +19,10 @@ export interface ChaosChildOptions {
   readonly version?: string;
   readonly runtime?: "recorder" | "engine";
   readonly stickyTimeoutMs?: number;
+  readonly visibilityTimeoutMs?: number;
+  readonly concurrency?: number;
+  readonly maxStepDelayMs?: number;
+  readonly plantedBug?: PlantedBug;
 }
 
 /**
@@ -29,6 +37,10 @@ export interface ChaosChild {
   waitForLine(prefix: string, timeoutMs?: number): Promise<string>;
   /** Sends `signal` and resolves with the exit code and signal once the process is gone. */
   kill(signal: NodeJS.Signals): Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
+  /** Sends `signal` without waiting for anything, which is how a caller stops a process with `SIGSTOP` and resumes it. */
+  send(signal: NodeJS.Signals): void;
+  /** Whether the process has exited. */
+  readonly exited: boolean;
 }
 
 const childPath = fileURLToPath(new URL("./child-worker.ts", import.meta.url));
@@ -50,6 +62,16 @@ export function spawnChaosChild(options: ChaosChildOptions): ChaosChild {
       ...(options.stickyTimeoutMs === undefined
         ? {}
         : { DEE_CHAOS_STICKY_TIMEOUT_MS: String(options.stickyTimeoutMs) }),
+      ...(options.visibilityTimeoutMs === undefined
+        ? {}
+        : { DEE_CHAOS_VISIBILITY_TIMEOUT_MS: String(options.visibilityTimeoutMs) }),
+      ...(options.concurrency === undefined
+        ? {}
+        : { DEE_CHAOS_CONCURRENCY: String(options.concurrency) }),
+      ...(options.maxStepDelayMs === undefined
+        ? {}
+        : { DEE_CHAOS_MAX_STEP_DELAY_MS: String(options.maxStepDelayMs) }),
+      ...(options.plantedBug === undefined ? {} : { DEE_CHAOS_PLANTED_BUG: options.plantedBug }),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -84,6 +106,9 @@ export function spawnChaosChild(options: ChaosChildOptions): ChaosChild {
 
   return {
     pid: child.pid ?? -1,
+    get exited(): boolean {
+      return child.exitCode !== null || child.signalCode !== null;
+    },
     waitForLine(prefix: string, timeoutMs?: number): Promise<string> {
       return new Promise<string>((resolve, reject) => {
         const timer =
@@ -114,6 +139,9 @@ export function spawnChaosChild(options: ChaosChildOptions): ChaosChild {
     kill(signal: NodeJS.Signals): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
       child.kill(signal);
       return exited;
+    },
+    send(signal: NodeJS.Signals): void {
+      child.kill(signal);
     },
   };
 }
