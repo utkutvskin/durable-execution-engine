@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { SCENARIO_NAMES } from "../../packages/worker/src/chaos/scenarios.ts";
 
 const source = readFileSync(
   new URL("../../.github/workflows/chaos-nightly.yml", import.meta.url),
@@ -35,5 +36,18 @@ describe(".github/workflows/chaos-nightly.yml", () => {
   it("uses the same current action majors as the main workflow", () => {
     expect(source).not.toMatch(/actions\/checkout@v[1-6]\b/);
     expect(source).not.toMatch(/actions\/setup-node@v[1-6]\b/);
+  });
+
+  it("runs every scenario, the sigkill and the postgres restart scenarios included", () => {
+    expect(source).not.toContain("DEE_CHAOS_SCENARIOS");
+    expect(SCENARIO_NAMES).toContain("sigkill");
+    expect(SCENARIO_NAMES).toContain("postgres-restart");
+  });
+
+  it("hands the restart scenario the binaries of an installed postgres server before the suite runs", () => {
+    const binaries = source.indexOf("DEE_PG_BINDIR=");
+    expect(binaries).toBeGreaterThan(-1);
+    expect(source).toContain('test -x "$bindir/initdb"');
+    expect(binaries).toBeLessThan(source.indexOf("pnpm exec vitest run"));
   });
 });

@@ -41,6 +41,13 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: find the postgres server binaries the restart scenario starts its own server with
+        run: |
+          bindir="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)"
+          test -x "$bindir/initdb"
+          test -x "$bindir/postgres"
+          echo "DEE_PG_BINDIR=$bindir" >> "$GITHUB_ENV"
+
       - name: run the chaos suite against the recorder and the engine runtime
         run: pnpm exec vitest run packages/worker/src/chaos/chaos-suite.integration.test.ts
 
