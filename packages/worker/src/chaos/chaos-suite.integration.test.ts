@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { renderChaosReport } from "./report.ts";
+import { closeRestartableWorld } from "./restartable-world.ts";
 import { SCENARIOS, runRepetition, type RepetitionResult } from "./scenarios.ts";
 import { createChaosWorld, type ChaosWorld } from "./world.ts";
 
@@ -21,6 +22,7 @@ describe("chaos suite", () => {
       await writeFile(reportPath, renderChaosReport(SCENARIOS, results));
     }
     await world.database.close();
+    await closeRestartableWorld();
   });
 
   it.each(SCENARIOS.map((scenario) => [scenario.name, scenario.runtime, scenario] as const))(

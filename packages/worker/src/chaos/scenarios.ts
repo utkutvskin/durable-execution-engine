@@ -21,6 +21,7 @@ import { CRASH_POINTS, createFlowHandler } from "./flow.ts";
 import { startFaultProxy } from "./fault-proxy.ts";
 import type { PlantedBug } from "./planted-bugs.ts";
 import { spawnChaosChild, type ChaosChild } from "./process-harness.ts";
+import { restartableWorld } from "./restartable-world.ts";
 import { createSlowDiskPool } from "./slow-pool.ts";
 import { createSeededRandom } from "./seeded-random.ts";
 import {
@@ -59,6 +60,7 @@ export const SCENARIO_NAMES = [
   "small-pool",
   "signal-wait",
   "sigkill",
+  "postgres-restart",
 ] as const;
 
 /**
@@ -89,9 +91,12 @@ export interface RepetitionContext {
  * What a scenario hands back after injecting its faults and letting the
  * system recover: the workload it created, whether the workload finished,
  * how many faults it injected, how many errors the engine survived and any
- * violations the scenario found on its own.
+ * violations the scenario found on its own. A scenario that ran in a world
+ * other than the one it was given names it in `world`, so the workload is
+ * checked there.
  */
 export interface ScenarioOutcome {
+  readonly world?: ChaosWorld;
   readonly workload: Workload;
   readonly converged: boolean;
   readonly faults: number;
@@ -1091,6 +1096,93 @@ const sigkill: ScenarioBody = {
   },
 };
 
+const RESTARTS = 2;
+
+const postgresRestart: ScenarioBody = {
+  name: "postgres-restart",
+  title: "Postgres restarted under load",
+  injection:
+    "The engines work on a Postgres server of their own that the suite starts once. Two engines run sixteen doubling runs and two short sleeps, each step pausing 20 to 80 ms. Twice per repetition, once a step has started (for the second restart, a step that started after the server came back), the harness stops the server with a fast shutdown (SIGINT, open transactions roll back) or an immediate one (SIGQUIT, the next start replays the write-ahead log, as after a crash), keeps it down for 200 to 1,000 ms and starts it again. The engines reconnect through their pools on their own; once the workload stops moving, the clock moves a minute and a janitor reclaims the leases the engines could not give back while the server was down.",
+  fidelity:
+    "A real Postgres server process really stops: every connection dies, open transactions are lost, and an immediate shutdown makes the next start run crash recovery. The server runs with fsync off, so this is a crashed server process, not a lost disk or a power cut.",
+  async run(_world, context) {
+    const { world, server, env, errors } = await restartableWorld();
+    const harnessErrors = errors.length;
+    const clock = createShiftableClock();
+    const poolErrors: Error[] = [];
+    const pool = createPool(env, {
+      schema: world.database.schema,
+      max: 4,
+      onError: (error) => poolErrors.push(error),
+    });
+    const doubles = await startEngineRuns(world, context.queueName, 16);
+    const sleepers = await startEngineRuns(world, context.queueName, 2, {
+      workflowType: "sleeper",
+      input: () => ({ ms: 50 }),
+      expected: () => ENGINE_RUN_RESULT,
+    });
+    const workload = mergeWorkloads(doubles, sleepers);
+    let started = 0;
+    const engines = startEngines({
+      pool,
+      queueName: context.queueName,
+      count: 2,
+      concurrency: 2,
+      visibilityTimeoutMs: 30_000,
+      clock,
+      hooks: {
+        onCheckpoint: async () => {
+          started += 1;
+          await pause(20 + Math.floor(context.random() * 60));
+        },
+      },
+    });
+    const violations: ChaosViolation[] = [];
+    let faults = 0;
+    for (let restart = 0; restart < RESTARTS; restart += 1) {
+      const target = started + 1;
+      if (!(await until(() => Promise.resolve(started >= target)))) {
+        if ((await openRuns(world, workload)) > 0) {
+          violations.push({
+            check: "engines-reconnected",
+            runId: null,
+            detail: `no step started within 20 s after restart ${String(restart)}`,
+          });
+        }
+        break;
+      }
+      await pause(Math.floor(context.random() * 50));
+      const underLoad = (await openRuns(world, workload)) > 0;
+      await server.stop(context.random() < 0.5 ? "fast" : "immediate");
+      await pause(200 + Math.floor(context.random() * 800));
+      await server.start();
+      faults += underLoad ? 1 : 0;
+    }
+    const janitor = createJanitor(world.database.pool, {
+      clock,
+      poisonThreshold: NEVER_QUARANTINE,
+    });
+    const converged = await settle(
+      world,
+      workload,
+      whenStuck(world, workload, 20, async () => {
+        clock.shift(60_000);
+        await janitor.reclaimOrphanedLeases();
+      }),
+    );
+    await engines.stop();
+    await pool.end();
+    return {
+      world,
+      workload,
+      converged,
+      faults,
+      survivedErrors: engines.errors.length + poolErrors.length + errors.length - harnessErrors,
+      violations,
+    };
+  },
+};
+
 function createGate(): { promise: Promise<void>; open(): void } {
   let open: () => void = () => undefined;
   const promise = new Promise<void>((resolve) => {
@@ -1120,6 +1212,7 @@ export const SCENARIOS: readonly ChaosScenario[] = [
     smallPool,
     signalWait,
     sigkill,
+    postgresRestart,
   ].map((body): ChaosScenario => ({ ...body, runtime: "engine" })),
 ];
 
@@ -1152,8 +1245,9 @@ export async function runRepetition(
   };
   try {
     const outcome = await scenario.run(world, context);
-    const verified = await verifyWorkload(world, outcome.workload, outcome.converged);
-    const redelivered = await world.database.pool.query<{ extra: string }>(
+    const checked = outcome.world ?? world;
+    const verified = await verifyWorkload(checked, outcome.workload, outcome.converged);
+    const redelivered = await checked.database.pool.query<{ extra: string }>(
       "select coalesce(sum(attempts - 1), 0) as extra from tasks where run_id = any($1::uuid[]) and attempts > 1",
       [[...outcome.workload.runIds]],
     );

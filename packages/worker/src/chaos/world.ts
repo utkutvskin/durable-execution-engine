@@ -5,6 +5,7 @@ import {
   createTaskQueue,
   resolveDatabaseUrl,
   type ClockSource,
+  type DatabaseUrlEnv,
   type EventStore,
   type InvariantChecker,
   type InvariantViolation,
@@ -38,10 +39,11 @@ export interface ChaosWorld {
 }
 
 /**
- * Creates a migrated, isolated schema with one namespace.
+ * Creates a migrated, isolated schema with one namespace, in the database
+ * `env` names (`process.env` unless given).
  */
-export async function createChaosWorld(): Promise<ChaosWorld> {
-  const database = await createIsolatedDatabase();
+export async function createChaosWorld(env: DatabaseUrlEnv = process.env): Promise<ChaosWorld> {
+  const database = await createIsolatedDatabase(env);
   const namespace = await database.pool.query<{ id: string }>(
     "insert into namespaces (name) values ('chaos') returning id",
   );

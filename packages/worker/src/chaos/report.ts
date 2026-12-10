@@ -27,6 +27,10 @@ const WORKLOAD_CHECKS: readonly (readonly [string, string])[] = [
   ["waiting-not-stalled", "The checker counts runs parked on a signal as waiting, not as stalled."],
   ["waiting-run-left-alone", "The janitor creates no task for a run that waits on a signal."],
   ["process-survived", "An engine process exits only when the harness kills it."],
+  [
+    "engines-reconnected",
+    "A step starts after a restarted Postgres server is back, while runs are open.",
+  ],
   ["fault-injected", "The repetition really injected a fault."],
   ["scenario-error", "The harness itself did not fail."],
 ];
