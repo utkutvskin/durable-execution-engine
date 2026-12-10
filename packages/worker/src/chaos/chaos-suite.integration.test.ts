@@ -2,10 +2,11 @@ import { writeFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { renderChaosReport } from "./report.ts";
 import { closeRestartableWorld } from "./restartable-world.ts";
-import { SCENARIOS, runRepetition, type RepetitionResult } from "./scenarios.ts";
+import { runRepetition, selectScenarios, type RepetitionResult } from "./scenarios.ts";
 import { createChaosWorld, type ChaosWorld } from "./world.ts";
 
 const REPETITIONS = Number(process.env["DEE_CHAOS_REPETITIONS"] ?? 10);
+const CHOSEN = selectScenarios(process.env["DEE_CHAOS_SCENARIOS"]);
 const SCENARIO_TIMEOUT_MS = Math.max(900_000, REPETITIONS * 120_000);
 
 describe("chaos suite", () => {
@@ -19,13 +20,13 @@ describe("chaos suite", () => {
   afterAll(async () => {
     const reportPath = process.env["DEE_CHAOS_REPORT"];
     if (reportPath !== undefined && reportPath !== "") {
-      await writeFile(reportPath, renderChaosReport(SCENARIOS, results));
+      await writeFile(reportPath, renderChaosReport(CHOSEN, results));
     }
     await world.database.close();
     await closeRestartableWorld();
   });
 
-  it.each(SCENARIOS.map((scenario) => [scenario.name, scenario.runtime, scenario] as const))(
+  it.each(CHOSEN.map((scenario) => [scenario.name, scenario.runtime, scenario] as const))(
     "%s on the %s runtime: every repetition breaks no invariant",
     async (_name, _runtime, scenario) => {
       const own: RepetitionResult[] = [];

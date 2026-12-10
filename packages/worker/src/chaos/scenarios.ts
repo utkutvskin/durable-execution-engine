@@ -1217,6 +1217,26 @@ export const SCENARIOS: readonly ChaosScenario[] = [
 ];
 
 /**
+ * The scenarios a comma separated list of names chooses, on every runtime
+ * each name runs on, in suite order. An empty or missing list chooses every
+ * scenario; a name the suite does not know throws.
+ */
+export function selectScenarios(names: string | undefined): readonly ChaosScenario[] {
+  const chosen = (names ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+  if (chosen.length === 0) {
+    return SCENARIOS;
+  }
+  const unknown = chosen.filter((name) => !SCENARIOS.some((scenario) => scenario.name === name));
+  if (unknown.length > 0) {
+    throw new Error(`unknown chaos scenarios: ${unknown.join(", ")}`);
+  }
+  return SCENARIOS.filter((scenario) => chosen.includes(scenario.name));
+}
+
+/**
  * Runs one repetition of `scenario` in `world`, then checks the workload it
  * left behind. A scenario that throws is reported as a violation rather than
  * propagated, so a harness failure can never pass as a clean run. A
