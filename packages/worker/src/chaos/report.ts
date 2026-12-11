@@ -16,6 +16,8 @@ const INVARIANT_TEXT: Record<InvariantName, string> = {
     "A run that has closed keeps no pending timer: closing it cancelled them in the same transaction.",
   "concurrency-limit-held":
     "No more runs or steps hold a slot of a concurrency key at once than its limit, and every leased task of a keyed run or step holds its slot.",
+  "child-result-delivered-once":
+    "A parent records at most one outcome per child and only for a child it started, and a child that closed while its parent runs left the parent its outcome.",
 };
 
 const WORKLOAD_CHECKS: readonly (readonly [string, string])[] = [

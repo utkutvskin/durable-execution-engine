@@ -61,6 +61,7 @@ describe("chaos report", () => {
       "timer-fired-once",
       "closed-run-timers-settled",
       "concurrency-limit-held",
+      "child-result-delivered-once",
     ]) {
       expect(text).toContain(`\`${name}\``);
     }

@@ -5,7 +5,11 @@ import type { WorkflowEvent } from "../event-store/events.ts";
 import { createTaskQueue } from "../queue/task-queue.ts";
 import { refreshProjection } from "../run/projection-store.ts";
 import { createResultRecorder } from "../idempotency/recorder.ts";
-import { createInvariantChecker, type InvariantChecker } from "./invariant-checker.ts";
+import {
+  createInvariantChecker,
+  type InvariantChecker,
+  type InvariantName,
+} from "./invariant-checker.ts";
 
 describe("invariant checker", () => {
   let database: IsolatedSchema;
@@ -320,5 +324,71 @@ describe("invariant checker", () => {
       taskId,
       detail: 'a leased task of workflow key "lonely" holds no slot',
     });
+  });
+
+  async function ruleViolations(runId: string, invariant: InvariantName): Promise<string[]> {
+    const report = await checker.check({ runIds: [runId] });
+    return report.violations
+      .filter((found) => found.invariant === invariant)
+      .map((found) => found.detail);
+  }
+
+  async function createChild(
+    parentId: string,
+    childId: string,
+    status: string,
+    events: readonly WorkflowEvent[] = [],
+  ): Promise<string> {
+    const childRunId = await createRun(events);
+    await database.pool.query(
+      `update workflow_runs set parent_run_id = $2, parent_child_id = $3,
+              parent_close_policy = 'abandon', status = $4
+       where id = $1`,
+      [childRunId, parentId, childId, status],
+    );
+    return childRunId;
+  }
+
+  const childStarted = (childId: string): WorkflowEvent => ({
+    type: "child_started",
+    childId,
+    workflowType: "double",
+    input: {},
+    parentClosePolicy: "abandon",
+  });
+
+  it("accepts a parent that received the outcome of each closed child once", async () => {
+    const parentId = await createRun([
+      childStarted("c1"),
+      { type: "child_completed", childId: "c1", result: 2 },
+      childStarted("c2"),
+    ]);
+    await createChild(parentId, "c1", "COMPLETED");
+    await createChild(parentId, "c2", "RUNNING");
+    expect(await ruleViolations(parentId, "child-result-delivered-once")).toEqual([]);
+  });
+
+  it("flags a child outcome that reached its parent twice", async () => {
+    const parentId = await createRun([
+      childStarted("c1"),
+      { type: "child_completed", childId: "c1", result: 2 },
+      { type: "child_completed", childId: "c1", result: 2 },
+    ]);
+    await createChild(parentId, "c1", "COMPLETED");
+    expect(await ruleViolations(parentId, "child-result-delivered-once")).toEqual([
+      'child "c1" reached its parent 2 times',
+    ]);
+  });
+
+  it("flags a child that closed while its parent runs and an outcome for a child never started", async () => {
+    const parentId = await createRun([
+      childStarted("c1"),
+      { type: "child_failed", childId: "c9", error: { name: "Error", message: "lost" } },
+    ]);
+    const childRunId = await createChild(parentId, "c1", "FAILED");
+    expect(await ruleViolations(parentId, "child-result-delivered-once")).toEqual([
+      'the parent recorded an outcome for child "c9" it never started',
+      `child "c1" (run ${childRunId}) closed as FAILED but its running parent never received its outcome`,
+    ]);
   });
 });

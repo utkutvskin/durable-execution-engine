@@ -16,6 +16,7 @@ export const INVARIANT_NAMES = [
   "timer-fired-once",
   "closed-run-timers-settled",
   "concurrency-limit-held",
+  "child-result-delivered-once",
 ] as const;
 
 /**
@@ -87,6 +88,9 @@ export interface InvariantCheckOptions {
  *   limit of the one that acquired last, a leased task of a run with a
  *   workflow key belongs to a run holding a slot, and a live step lease with
  *   a step key holds a step slot.
+ * - `child-result-delivered-once`: a parent records at most one outcome per
+ *   child, only for a child it started, and a child that closed while its
+ *   parent is still `RUNNING` left the parent its outcome.
  */
 export interface InvariantChecker {
   check(options?: InvariantCheckOptions): Promise<InvariantReport>;
@@ -525,6 +529,83 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
     return violations;
   }
 
+  async function childViolations(runIds: string[] | null): Promise<InvariantViolation[]> {
+    const violations: InvariantViolation[] = [];
+    const duplicated = await pool.query<{ run_id: string; child_id: string; copies: string }>(
+      `select run_id, payload->>'childId' as child_id, count(*) as copies
+       from run_events
+       where event_type in ('child_completed', 'child_failed')
+         and ($1::uuid[] is null or run_id = any($1::uuid[]))
+       group by run_id, payload->>'childId' having count(*) > 1
+       order by run_id, child_id`,
+      [runIds],
+    );
+    for (const row of duplicated.rows) {
+      violations.push(
+        violation(
+          "child-result-delivered-once",
+          `child "${row.child_id}" reached its parent ${row.copies} times`,
+          row.run_id,
+        ),
+      );
+    }
+    const unstarted = await pool.query<{ run_id: string; child_id: string }>(
+      `select e.run_id, e.payload->>'childId' as child_id from run_events e
+       where e.event_type in ('child_completed', 'child_failed')
+         and ($1::uuid[] is null or e.run_id = any($1::uuid[]))
+         and not exists (select 1 from run_snapshots p where p.run_id = e.run_id)
+         and not exists (
+           select 1 from run_events s
+           where s.run_id = e.run_id and s.event_type = 'child_started'
+             and s.payload->>'childId' = e.payload->>'childId'
+             and s.sequence_number < e.sequence_number)
+       order by e.run_id, child_id`,
+      [runIds],
+    );
+    for (const row of unstarted.rows) {
+      violations.push(
+        violation(
+          "child-result-delivered-once",
+          `the parent recorded an outcome for child "${row.child_id}" it never started`,
+          row.run_id,
+        ),
+      );
+    }
+    const undelivered = await pool.query<{
+      parent_id: string;
+      child_run_id: string;
+      child_id: string;
+      status: string;
+    }>(
+      `select parent.id as parent_id, child.id as child_run_id, child.status,
+              coalesce(child.parent_child_id, head.parent_child_id) as child_id
+       from workflow_runs child
+       join workflow_runs head on head.id = child.first_run_id
+       join workflow_runs parent on parent.id = child.parent_run_id
+       where child.status not in ('RUNNING', 'CONTINUED_AS_NEW')
+         and coalesce(child.parent_child_id, head.parent_child_id) is not null
+         and parent.status = 'RUNNING'
+         and ($1::uuid[] is null or parent.id = any($1::uuid[]) or child.id = any($1::uuid[]))
+         and not exists (select 1 from run_snapshots p where p.run_id = parent.id)
+         and not exists (
+           select 1 from run_events e
+           where e.run_id = parent.id and e.event_type in ('child_completed', 'child_failed')
+             and e.payload->>'childId' = coalesce(child.parent_child_id, head.parent_child_id))
+       order by parent.id, child.id`,
+      [runIds],
+    );
+    for (const row of undelivered.rows) {
+      violations.push(
+        violation(
+          "child-result-delivered-once",
+          `child "${row.child_id}" (run ${row.child_run_id}) closed as ${row.status} but its running parent never received its outcome`,
+          row.parent_id,
+        ),
+      );
+    }
+    return violations;
+  }
+
   return {
     async check(options: InvariantCheckOptions = {}): Promise<InvariantReport> {
       const runIds = scope(options);
@@ -535,6 +616,7 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
       const projections = await inconsistentProjections(runIds);
       const waiting = await waitingRuns(runIds);
       const concurrency = await concurrencyViolations(runIds, options.at ?? null);
+      const children = await childViolations(runIds);
       return {
         runsChecked: projections.runsChecked,
         tasksChecked: tasks.tasksChecked,
@@ -546,6 +628,7 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
           ...projections.violations,
           ...timers,
           ...concurrency,
+          ...children,
         ],
       };
     },
