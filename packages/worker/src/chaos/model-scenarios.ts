@@ -2,7 +2,13 @@ import { createRunService, type RunService } from "../../../api/src/index.ts";
 import { createJanitor, createPool, type Pool } from "@dee/core";
 import { startEngineRuns, startEngines } from "./engine-kit.ts";
 import { startFaultProxy, type FaultProxy } from "./fault-proxy.ts";
-import { FAMILY_SIZE, chainResult, createModelFlow, createModelRegistry } from "./model-flow.ts";
+import {
+  FAMILY_SIZE,
+  chainResult,
+  createModelFlow,
+  createModelRegistry,
+  invoiceKey,
+} from "./model-flow.ts";
 import type { RepetitionContext, ScenarioBody, ScenarioOutcome } from "./scenarios.ts";
 import {
   createShiftableClock,
@@ -19,6 +25,7 @@ import {
 const NEVER_QUARANTINE = 50;
 const STEP_FAULT_BUDGET = 8;
 const CALL_ATTEMPTS = 30;
+const EVENT_BUFFER_MS = 24 * 60 * 60_000;
 
 interface FaultyFleet {
   readonly pool: Pool;
@@ -339,6 +346,75 @@ export const updates: ScenarioBody = {
     const converged = await fleet.settle(() => Promise.resolve(runs.runIds));
     await fleet.stop();
     const duplicates = calls.filter((call) => call.copies > 1).length;
+    return outcome(fleet, runs, converged, violations, duplicates);
+  },
+};
+
+/**
+ * External events sent through the fault proxy, before or after their wait
+ * started, retried after a lost answer and sometimes sent twice. Every wait
+ * receives one event.
+ */
+export const externalEvents: ScenarioBody = {
+  name: "external-events",
+  title: "External events under connection faults",
+  injection:
+    "Six runs each do one step and then wait for the event `paid` with their own key. Each event is sent through the fault proxy at a random moment, before or after its wait starts (it is buffered for a day), retried after a broken call, and one in three is sent twice. Every wait must receive exactly one event and every run must complete with its payload.",
+  fidelity:
+    "The event service, its buffer and the engines are real. A retried send after a lost answer stores a second event, as it would for a client; the proxy faults only the connection.",
+  async run(world, context) {
+    const runs = await startEngineRuns(world, context.queueName, 6, {
+      workflowType: "invoice",
+      input: (index) => ({ value: index + 1, key: invoiceKey(index) }),
+      expected: (index) => 7 * (index + 1),
+    });
+    const fleet = await startFaultyFleet(world, context);
+    const service: RunService = createRunService(fleet.pool, { queueName: context.queueName });
+    const stored = async (key: string): Promise<boolean> => {
+      const found = await world.database.pool.query(
+        "select 1 from external_events where namespace_id = $1 and event_name = 'paid' and correlation_key = $2",
+        [world.namespaceId, key],
+      );
+      return (found.rowCount ?? 0) > 0;
+    };
+    const sends = runs.runIds.map((_, index) => ({
+      key: invoiceKey(index),
+      payload: 5 * (index + 1),
+      delayMs: Math.floor(context.random() * 60),
+      copies: context.random() < 1 / 3 ? 2 : 1,
+      faulted: context.random() < 0.4,
+    }));
+    const sent = await Promise.all(
+      sends.flatMap((send) =>
+        Array.from({ length: send.copies }, async (_, copy) => {
+          await pause(send.delayMs + copy * 5);
+          return retried(
+            (round) => {
+              if (send.faulted && round === 0) {
+                fleet.injectFault();
+              }
+              return service.sendEvent(world.namespaceId, {
+                eventName: "paid",
+                key: send.key,
+                payload: send.payload,
+                bufferMs: EVENT_BUFFER_MS,
+              });
+            },
+            () => stored(send.key),
+          );
+        }),
+      ),
+    );
+    const violations: ChaosViolation[] = sent
+      .filter((result) => !result.delivered)
+      .map(() => ({
+        check: "event-sent",
+        runId: null,
+        detail: `an event was not stored in ${String(CALL_ATTEMPTS)} attempts`,
+      }));
+    const converged = await fleet.settle(() => Promise.resolve(runs.runIds));
+    await fleet.stop();
+    const duplicates = sends.filter((send) => send.copies > 1).length;
     return outcome(fleet, runs, converged, violations, duplicates);
   },
 };

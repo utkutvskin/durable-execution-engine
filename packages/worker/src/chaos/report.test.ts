@@ -31,7 +31,7 @@ describe("chaos report", () => {
 
   it("states the totals and says no violation was found", () => {
     const text = renderChaosReport(SCENARIOS, clean);
-    expect(text).toContain("66 repetitions across 22 scenario runs, 0 invariant violations.");
+    expect(text).toContain("69 repetitions across 23 scenario runs, 0 invariant violations.");
     expect(text).toContain("## Violations\n\nNone.");
   });
 
@@ -47,7 +47,7 @@ describe("chaos report", () => {
       violations: [{ check: "task-not-lost", runId: "run-1", detail: "task | gone" }],
     };
     const text = renderChaosReport(SCENARIOS, [...clean, broken]);
-    expect(text).toContain("67 repetitions across 22 scenario runs, 1 invariant violations.");
+    expect(text).toContain("70 repetitions across 23 scenario runs, 1 invariant violations.");
     expect(text).toContain("| slow-disk | 4 | 1004 | task-not-lost | run-1 | task \\| gone |");
   });
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FAMILY_SIZE } from "./model-flow.ts";
-import { childWorkflows, continueAsNew, updates } from "./model-scenarios.ts";
+import { childWorkflows, continueAsNew, externalEvents, updates } from "./model-scenarios.ts";
 import type { RepetitionContext, ScenarioBody, ScenarioOutcome } from "./scenarios.ts";
 import { createSeededRandom } from "./seeded-random.ts";
 import { createChaosWorld, verifyWorkload, type ChaosWorld } from "./world.ts";
@@ -81,5 +81,19 @@ describe("the chaos workloads over the whole model", () => {
         [outcome.workload.runIds],
       ),
     ).toBe(12);
+  });
+
+  it("delivers one event to each wait although some events were sent twice", async () => {
+    const outcome = await runOnce(externalEvents, 4);
+    const received = await count(
+      `select count(*) from run_events
+       where run_id = any($1::uuid[]) and event_type = 'event_received'`,
+      [outcome.workload.runIds],
+    );
+    const stored = await count("select count(*) from external_events where namespace_id = $1", [
+      world.namespaceId,
+    ]);
+    expect(received).toBe(6);
+    expect(stored).toBeGreaterThan(6);
   });
 });

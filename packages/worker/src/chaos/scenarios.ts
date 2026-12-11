@@ -18,7 +18,7 @@ import {
   type LeasedTask,
 } from "@dee/core";
 import { CRASH_POINTS, createFlowHandler } from "./flow.ts";
-import { childWorkflows, continueAsNew, updates } from "./model-scenarios.ts";
+import { childWorkflows, continueAsNew, externalEvents, updates } from "./model-scenarios.ts";
 import { startFaultProxy } from "./fault-proxy.ts";
 import type { PlantedBug } from "./planted-bugs.ts";
 import { spawnChaosChild, type ChaosChild } from "./process-harness.ts";
@@ -65,6 +65,7 @@ export const SCENARIO_NAMES = [
   "child-workflows",
   "continue-as-new",
   "updates",
+  "external-events",
 ] as const;
 
 /**
@@ -1224,6 +1225,7 @@ export const SCENARIOS: readonly ChaosScenario[] = [
     childWorkflows,
     continueAsNew,
     updates,
+    externalEvents,
   ].map((body): ChaosScenario => ({ ...body, runtime: "engine" })),
 ];
 
