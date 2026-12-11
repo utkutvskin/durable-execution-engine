@@ -22,6 +22,8 @@ const INVARIANT_TEXT: Record<InvariantName, string> = {
     "An update is accepted at most once and completed at most once, and only after it was accepted.",
   "event-delivered-once":
     "A wait receives at most one external event, an event reaches a run at most once and only through a wait the run started, and a wait marked as delivered has its event in the history.",
+  "chain-continued-once":
+    "A run is continued by at most one run, a run that continued as new has its successor, and a chain has at most one running run.",
 };
 
 const WORKLOAD_CHECKS: readonly (readonly [string, string])[] = [

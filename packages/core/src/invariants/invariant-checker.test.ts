@@ -461,4 +461,43 @@ describe("invariant checker", () => {
       'wait "w1" is marked delivered but has no event_received event for its event',
     ]);
   });
+
+  async function createChainRun(
+    head: string | null,
+    previous: string | null,
+    status: string,
+  ): Promise<string> {
+    const runId = await createRun();
+    await database.pool.query(
+      `update workflow_runs set first_run_id = coalesce($2, id), continued_from_run_id = $3,
+              status = $4
+       where id = $1`,
+      [runId, head, previous, status],
+    );
+    return runId;
+  }
+
+  it("accepts a chain in which each run hands over to exactly one successor", async () => {
+    const head = await createChainRun(null, null, "CONTINUED_AS_NEW");
+    const second = await createChainRun(head, head, "CONTINUED_AS_NEW");
+    await createChainRun(head, second, "RUNNING");
+    expect(await ruleViolations(head, "chain-continued-once")).toEqual([]);
+  });
+
+  it("flags a run continued twice into two running runs", async () => {
+    const head = await createChainRun(null, null, "CONTINUED_AS_NEW");
+    await createChainRun(head, head, "RUNNING");
+    await createChainRun(head, head, "RUNNING");
+    expect(await ruleViolations(head, "chain-continued-once")).toEqual([
+      "chain has 2 RUNNING runs",
+      "run was continued by 2 runs",
+    ]);
+  });
+
+  it("flags a continued run that no run continues", async () => {
+    const head = await createChainRun(null, null, "CONTINUED_AS_NEW");
+    expect(await ruleViolations(head, "chain-continued-once")).toEqual([
+      "run is CONTINUED_AS_NEW but no run continues it",
+    ]);
+  });
 });

@@ -64,6 +64,7 @@ describe("chaos report", () => {
       "child-result-delivered-once",
       "update-completed-once",
       "event-delivered-once",
+      "chain-continued-once",
     ]) {
       expect(text).toContain(`\`${name}\``);
     }

@@ -19,6 +19,7 @@ export const INVARIANT_NAMES = [
   "child-result-delivered-once",
   "update-completed-once",
   "event-delivered-once",
+  "chain-continued-once",
 ] as const;
 
 /**
@@ -99,6 +100,9 @@ export interface InvariantCheckOptions {
  *   event reaches a run at most once, only a wait the run started receives
  *   one, and a wait marked as delivered has its `event_received` event for
  *   the event it names.
+ * - `chain-continued-once`: a run is continued by at most one run, a
+ *   `CONTINUED_AS_NEW` run has its successor, and a chain has at most one
+ *   `RUNNING` run.
  */
 export interface InvariantChecker {
   check(options?: InvariantCheckOptions): Promise<InvariantReport>;
@@ -730,6 +734,31 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
     return violations;
   }
 
+  async function chainViolations(runIds: string[] | null): Promise<InvariantViolation[]> {
+    const result = await pool.query<{ run_id: string; detail: string }>(
+      `with scoped as (
+         select id, first_run_id, status from workflow_runs
+         where $1::uuid[] is null
+            or first_run_id in (select first_run_id from workflow_runs where id = any($1::uuid[]))
+       )
+       select r.id as run_id, format('run was continued by %s runs', count(*)) as detail
+       from scoped r join workflow_runs next on next.continued_from_run_id = r.id
+       group by r.id having count(*) > 1
+       union all
+       select r.id, 'run is CONTINUED_AS_NEW but no run continues it'
+       from scoped r
+       where r.status = 'CONTINUED_AS_NEW'
+         and not exists (select 1 from workflow_runs next where next.continued_from_run_id = r.id)
+       union all
+       select r.first_run_id, format('chain has %s RUNNING runs', count(*))
+       from scoped r where r.status = 'RUNNING'
+       group by r.first_run_id having count(*) > 1
+       order by run_id, detail`,
+      [runIds],
+    );
+    return result.rows.map((row) => violation("chain-continued-once", row.detail, row.run_id));
+  }
+
   return {
     async check(options: InvariantCheckOptions = {}): Promise<InvariantReport> {
       const runIds = scope(options);
@@ -743,6 +772,7 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
       const children = await childViolations(runIds);
       const updates = await updateViolations(runIds);
       const events = await eventViolations(runIds);
+      const chains = await chainViolations(runIds);
       return {
         runsChecked: projections.runsChecked,
         tasksChecked: tasks.tasksChecked,
@@ -757,6 +787,7 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
           ...children,
           ...updates,
           ...events,
+          ...chains,
         ],
       };
     },
