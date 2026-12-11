@@ -42,6 +42,7 @@ const WORKLOAD_CHECKS: readonly (readonly [string, string])[] = [
     "A step starts after a restarted Postgres server is back, while runs are open.",
   ],
   ["children-started", "Every parent started all of its children."],
+  ["chain-length", "Every continue-as-new chain has one run per round."],
   ["fault-injected", "The repetition really injected a fault."],
   ["scenario-error", "The harness itself did not fail."],
 ];

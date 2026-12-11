@@ -1,7 +1,7 @@
 import { createJanitor, createPool, type Pool } from "@dee/core";
 import { startEngineRuns, startEngines } from "./engine-kit.ts";
 import { startFaultProxy, type FaultProxy } from "./fault-proxy.ts";
-import { FAMILY_SIZE, createModelFlow } from "./model-flow.ts";
+import { FAMILY_SIZE, chainResult, createModelFlow } from "./model-flow.ts";
 import type { RepetitionContext, ScenarioBody, ScenarioOutcome } from "./scenarios.ts";
 import {
   createShiftableClock,
@@ -172,6 +172,68 @@ export const childWorkflows: ScenarioBody = {
         ...parents.expectedResults,
         ...children.rows.map((row) => [row.id, row.value * 2] as const),
       ]),
+    };
+    return outcome(fleet, workload, converged, violations);
+  },
+};
+
+/**
+ * Continue-as-new chains of two to four runs under connection faults. Every
+ * run hands over to one successor and the last one completes the chain.
+ */
+export const continueAsNew: ScenarioBody = {
+  name: "continue-as-new",
+  title: "Continue-as-new chains under connection faults",
+  injection:
+    "Six chains of two to four runs each run one step per run and continue as new, through the fault proxy at the start of step attempts. Every run but the last must end CONTINUED_AS_NEW with one successor, and the last must complete with the sum of the chain.",
+  fidelity:
+    "Real engines hand over real runs; a chain's runs share their first run id as in production. The faults are the proxy's.",
+  async run(world, context) {
+    const ends = (index: number): number => 2 + (index % 3);
+    const heads = await startEngineRuns(world, context.queueName, 6, {
+      workflowType: "chain",
+      input: (index) => ({ round: 1, total: 0, end: ends(index) }),
+      expected: (index) => chainResult(ends(index)),
+    });
+    const fleet = await startFaultyFleet(world, context);
+    const chains = (): Promise<readonly string[]> =>
+      runIdsWhere(world, "first_run_id", heads.runIds);
+    const converged = await fleet.settle(chains);
+    await fleet.stop();
+    const rows = await world.database.pool.query<{
+      id: string;
+      first_run_id: string;
+      chain_index: number;
+    }>(
+      `select id, first_run_id, chain_index from workflow_runs
+       where first_run_id = any($1::uuid[]) order by first_run_id, chain_index, id`,
+      [[...heads.runIds]],
+    );
+    const violations: ChaosViolation[] = [];
+    const expectedResults = new Map<string, number>();
+    const expectedStatuses = new Map<string, string>();
+    heads.runIds.forEach((head, index) => {
+      const chain = rows.rows.filter((row) => row.first_run_id === head);
+      if (chain.length !== ends(index)) {
+        violations.push({
+          check: "chain-length",
+          runId: head,
+          detail: `the chain has ${String(chain.length)} runs, expected ${String(ends(index))}`,
+        });
+      }
+      chain.forEach((row, position) => {
+        if (position === chain.length - 1) {
+          expectedResults.set(row.id, chainResult(ends(index)));
+        } else {
+          expectedStatuses.set(row.id, "CONTINUED_AS_NEW");
+        }
+      });
+    });
+    const workload: Workload = {
+      runIds: rows.rows.map((row) => row.id),
+      taskIds: heads.taskIds,
+      expectedResults,
+      expectedStatuses,
     };
     return outcome(fleet, workload, converged, violations);
   },

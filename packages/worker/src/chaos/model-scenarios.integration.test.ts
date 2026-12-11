@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FAMILY_SIZE } from "./model-flow.ts";
-import { childWorkflows } from "./model-scenarios.ts";
+import { childWorkflows, continueAsNew } from "./model-scenarios.ts";
 import type { RepetitionContext, ScenarioBody, ScenarioOutcome } from "./scenarios.ts";
 import { createSeededRandom } from "./seeded-random.ts";
 import { createChaosWorld, verifyWorkload, type ChaosWorld } from "./world.ts";
@@ -52,5 +52,16 @@ describe("the chaos workloads over the whole model", () => {
     );
     expect(delivered).toBe(parents * FAMILY_SIZE);
     expect((await verifyWorkload(world, outcome.workload, true)).violations).toEqual([]);
+  });
+
+  it("expects every run of a chain but the last to continue as new", async () => {
+    const outcome = await runOnce(continueAsNew, 2);
+    const continued = [...(outcome.workload.expectedStatuses ?? new Map()).values()];
+    expect(continued.length).toBeGreaterThan(0);
+    expect(new Set(continued)).toEqual(new Set(["CONTINUED_AS_NEW"]));
+    expect(outcome.workload.runIds).toHaveLength(
+      continued.length + outcome.workload.expectedResults.size,
+    );
+    expect(outcome.workload.expectedResults.size).toBe(6);
   });
 });

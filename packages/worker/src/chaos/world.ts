@@ -78,12 +78,15 @@ export function createShiftableClock(): ShiftableClock {
 
 /**
  * The runs and tasks a scenario created, with the result each run must end
- * with.
+ * with. A run named in `expectedStatuses` must instead end with that status
+ * (`CONTINUED_AS_NEW` for a run that handed over to its successor,
+ * `TERMINATED` for a run a reset replaced), and its result is not checked.
  */
 export interface Workload {
   readonly runIds: readonly string[];
   readonly taskIds: readonly string[];
   readonly expectedResults: ReadonlyMap<string, number>;
+  readonly expectedStatuses?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -134,6 +137,11 @@ export function mergeWorkloads(...workloads: readonly Workload[]): Workload {
     runIds: workloads.flatMap((workload) => workload.runIds),
     taskIds: workloads.flatMap((workload) => workload.taskIds),
     expectedResults: new Map(workloads.flatMap((workload) => [...workload.expectedResults])),
+    expectedStatuses: new Map(
+      workloads.flatMap((workload) => [
+        ...(workload.expectedStatuses ?? new Map<string, string>()),
+      ]),
+    ),
   };
 }
 
@@ -285,7 +293,7 @@ function toChaosViolation(violation: InvariantViolation): ChaosViolation {
 
 /**
  * Checks a finished workload: every run completed with its expected result
- * and no engine invariant is broken. Returns the violations found.
+ * or ended with its expected status, and no engine invariant is broken. Returns the violations found.
  */
 export async function verifyWorkload(
   world: ChaosWorld,
@@ -310,7 +318,18 @@ export async function verifyWorkload(
   ]);
   for (const row of rows.rows) {
     const expected = workload.expectedResults.get(row.id);
+    const expectedStatus = workload.expectedStatuses?.get(row.id);
     if (row.status === "RUNNING") {
+      continue;
+    }
+    if (expectedStatus !== undefined) {
+      if (row.status !== expectedStatus) {
+        violations.push({
+          check: "workload-result",
+          runId: row.id,
+          detail: `run ended ${row.status} with error ${JSON.stringify(row.error)}, expected ${expectedStatus}`,
+        });
+      }
       continue;
     }
     if (row.status !== "COMPLETED" || row.result !== expected) {
