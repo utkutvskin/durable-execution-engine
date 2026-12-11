@@ -150,7 +150,7 @@ pnpm run verify
 
 `pnpm run verify` runs lint, typecheck and the test suite, in that order.
 
-The chaos suite's Postgres restart scenario starts and stops a server of its own, so `verify` also needs the PostgreSQL 16 server binaries (`initdb` and `postgres`) on the machine: from `pg_config --bindir`, from `/usr/lib/postgresql/<version>/bin`, or from the directory `DEE_PG_BINDIR` names. `DEE_CHAOS_SCENARIOS=sigkill,postgres-restart` runs only the named chaos scenarios and `DEE_CHAOS_REPETITIONS` sets their repetitions (ADR-0079).
+The chaos suite's Postgres restart scenario starts and stops a server of its own, so `verify` also needs the PostgreSQL 16 server binaries (`initdb` and `postgres`) on the machine: from `pg_config --bindir`, from `/usr/lib/postgresql/<version>/bin`, or from the directory `DEE_PG_BINDIR` names. `DEE_CHAOS_SCENARIOS=sigkill,postgres-restart` runs only the named chaos scenarios and `DEE_CHAOS_REPETITIONS` sets their repetitions (ADR-0079). The workloads `child-workflows`, `continue-as-new`, `updates`, `external-events` and `reset` put those features under connection faults and retried calls, and the invariant checker has a rule for each (ADR-0080).
 
 `node scripts/deadlock-gate.mjs` checks for deadlocks. It needs Docker: it starts its own Postgres with `log_lock_waits=on` and `deadlock_timeout=100ms`, runs three parallel copies of the engine and chaos suites against it, and prints every `deadlock detected` line of the server log with its detail. It exits non-zero when it finds one. `--copies <n>` changes the number of copies and `--suite <path>` (repeatable) the files it runs. The logs and the report stay in `.deadlock-gate/`. CI runs the same script nightly and on pushes that touch the lock paths (ADR-0073).
 
