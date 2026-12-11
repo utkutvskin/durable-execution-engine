@@ -1580,7 +1580,7 @@ export class InvalidTransitionError extends Error {
 }
 
 // @public
-export const INVARIANT_NAMES: readonly ["run-terminal-or-advancing", "task-not-lost", "step-result-written-once", "projection-consistent", "timer-fired-once", "closed-run-timers-settled", "concurrency-limit-held"];
+export const INVARIANT_NAMES: readonly ["run-terminal-or-advancing", "task-not-lost", "step-result-written-once", "projection-consistent", "timer-fired-once", "closed-run-timers-settled", "concurrency-limit-held", "child-result-delivered-once", "update-completed-once", "event-delivered-once", "chain-continued-once", "reset-cut-respected"];
 
 // @public
 export interface InvariantChecker {
@@ -4729,7 +4729,7 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/invariants/invariant-checker.d.ts:41:5 - (ae-undocumented) Missing documentation for "runIds".
 // dist/invariants/invariant-checker.d.ts:42:5 - (ae-undocumented) Missing documentation for "expectedTaskIds".
 // dist/invariants/invariant-checker.d.ts:43:5 - (ae-undocumented) Missing documentation for "at".
-// dist/invariants/invariant-checker.d.ts:74:5 - (ae-undocumented) Missing documentation for "check".
+// dist/invariants/invariant-checker.d.ts:89:5 - (ae-undocumented) Missing documentation for "check".
 // dist/observability/engine-metrics.d.ts:27:5 - (ae-undocumented) Missing documentation for "queues".
 // dist/observability/engine-metrics.d.ts:28:5 - (ae-undocumented) Missing documentation for "registry".
 // dist/observability/engine-metrics.d.ts:29:5 - (ae-undocumented) Missing documentation for "recovery".
