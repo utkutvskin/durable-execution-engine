@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FAMILY_SIZE } from "./model-flow.ts";
-import { childWorkflows, continueAsNew } from "./model-scenarios.ts";
+import { childWorkflows, continueAsNew, updates } from "./model-scenarios.ts";
 import type { RepetitionContext, ScenarioBody, ScenarioOutcome } from "./scenarios.ts";
 import { createSeededRandom } from "./seeded-random.ts";
 import { createChaosWorld, verifyWorkload, type ChaosWorld } from "./world.ts";
@@ -63,5 +63,23 @@ describe("the chaos workloads over the whole model", () => {
       continued.length + outcome.workload.expectedResults.size,
     );
     expect(outcome.workload.expectedResults.size).toBe(6);
+  });
+
+  it("accepts every update once although some were sent twice and retried", async () => {
+    const outcome = await runOnce(updates, 3);
+    const accepted = await world.database.pool.query<{ run_id: string; updates: string }>(
+      `select run_id, count(*) as updates from run_events
+       where run_id = any($1::uuid[]) and event_type = 'update_accepted'
+       group by run_id order by run_id`,
+      [outcome.workload.runIds],
+    );
+    expect(accepted.rows.map((row) => Number(row.updates))).toEqual([3, 3, 3, 3]);
+    expect(
+      await count(
+        `select count(*) from run_events
+         where run_id = any($1::uuid[]) and event_type = 'update_completed'`,
+        [outcome.workload.runIds],
+      ),
+    ).toBe(12);
   });
 });

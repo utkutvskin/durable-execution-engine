@@ -18,7 +18,7 @@ import {
   type LeasedTask,
 } from "@dee/core";
 import { CRASH_POINTS, createFlowHandler } from "./flow.ts";
-import { childWorkflows, continueAsNew } from "./model-scenarios.ts";
+import { childWorkflows, continueAsNew, updates } from "./model-scenarios.ts";
 import { startFaultProxy } from "./fault-proxy.ts";
 import type { PlantedBug } from "./planted-bugs.ts";
 import { spawnChaosChild, type ChaosChild } from "./process-harness.ts";
@@ -64,6 +64,7 @@ export const SCENARIO_NAMES = [
   "postgres-restart",
   "child-workflows",
   "continue-as-new",
+  "updates",
 ] as const;
 
 /**
@@ -1222,6 +1223,7 @@ export const SCENARIOS: readonly ChaosScenario[] = [
     postgresRestart,
     childWorkflows,
     continueAsNew,
+    updates,
   ].map((body): ChaosScenario => ({ ...body, runtime: "engine" })),
 ];
 

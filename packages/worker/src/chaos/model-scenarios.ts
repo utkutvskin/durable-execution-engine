@@ -1,7 +1,8 @@
+import { createRunService, type RunService } from "../../../api/src/index.ts";
 import { createJanitor, createPool, type Pool } from "@dee/core";
 import { startEngineRuns, startEngines } from "./engine-kit.ts";
 import { startFaultProxy, type FaultProxy } from "./fault-proxy.ts";
-import { FAMILY_SIZE, chainResult, createModelFlow } from "./model-flow.ts";
+import { FAMILY_SIZE, chainResult, createModelFlow, createModelRegistry } from "./model-flow.ts";
 import type { RepetitionContext, ScenarioBody, ScenarioOutcome } from "./scenarios.ts";
 import {
   createShiftableClock,
@@ -17,6 +18,7 @@ import {
 
 const NEVER_QUARANTINE = 50;
 const STEP_FAULT_BUDGET = 8;
+const CALL_ATTEMPTS = 30;
 
 interface FaultyFleet {
   readonly pool: Pool;
@@ -100,6 +102,30 @@ async function startFaultyFleet(
       await proxy.close();
     },
   };
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+async function retried(
+  attempt: (round: number) => Promise<unknown>,
+  landed: () => Promise<boolean>,
+): Promise<{ readonly delivered: boolean; readonly failures: number }> {
+  let failures = 0;
+  for (let round = 0; round < CALL_ATTEMPTS; round += 1) {
+    try {
+      await attempt(round);
+      return { delivered: true, failures };
+    } catch {
+      failures += 1;
+      if (await landed()) {
+        return { delivered: true, failures };
+      }
+      await pause(10);
+    }
+  }
+  return { delivered: false, failures };
 }
 
 async function runIdsWhere(
@@ -236,5 +262,83 @@ export const continueAsNew: ScenarioBody = {
       expectedStatuses,
     };
     return outcome(fleet, workload, converged, violations);
+  },
+};
+
+const UPDATES_PER_RUN = 3;
+
+/**
+ * Updates sent through the fault proxy and retried with their update id,
+ * some of them twice at once. Every update must complete once.
+ */
+export const updates: ScenarioBody = {
+  name: "updates",
+  title: "Updates retried under connection faults",
+  injection: `Four runs each wait for ${String(UPDATES_PER_RUN)} updates. Every update is sent through the fault proxy, which breaks the call before some of them, and is retried with the same update id until it lands; one in two is also sent a second time at once. Every update must be accepted once and completed once, and each run must complete with the sum of its updates.`,
+  fidelity:
+    "The run service and the engines are real; the retries are what a client does after a lost answer. The proxy faults only the connection, not Postgres.",
+  async run(world, context) {
+    const value = (index: number, update: number): number => (index + 1) * 10 + update;
+    const runs = await startEngineRuns(world, context.queueName, 4, {
+      workflowType: "tally",
+      input: () => ({ count: UPDATES_PER_RUN }),
+      expected: (index) =>
+        2 *
+        Array.from({ length: UPDATES_PER_RUN }, (_, update) => value(index, update + 1)).reduce(
+          (total, next) => total + next,
+          0,
+        ),
+    });
+    const fleet = await startFaultyFleet(world, context);
+    const service: RunService = createRunService(fleet.pool, {
+      queueName: context.queueName,
+      workflows: createModelRegistry(),
+    });
+    const accepted = async (runId: string, updateId: string): Promise<boolean> => {
+      const found = await world.database.pool.query(
+        "select 1 from run_events where run_id = $1 and event_type = 'update_accepted' and payload->>'updateId' = $2",
+        [runId, updateId],
+      );
+      return (found.rowCount ?? 0) > 0;
+    };
+    const calls = runs.runIds.flatMap((runId, index) =>
+      Array.from({ length: UPDATES_PER_RUN }, (_, update) => ({
+        runId,
+        updateId: `${runId}/add-${String(update + 1)}`,
+        argument: value(index, update + 1),
+        copies: context.random() < 0.5 ? 2 : 1,
+        faulted: context.random() < 0.4,
+        waitMs: context.random() < 0.5 ? 0 : 300,
+      })),
+    );
+    const sent = await Promise.all(
+      calls.flatMap((call) =>
+        Array.from({ length: call.copies }, () =>
+          retried(
+            (round) => {
+              if (call.faulted && round === 0) {
+                fleet.injectFault();
+              }
+              return service.updateRun(world.namespaceId, call.runId, "add", call.argument, {
+                updateId: call.updateId,
+                waitMs: call.waitMs,
+              });
+            },
+            () => accepted(call.runId, call.updateId),
+          ),
+        ),
+      ),
+    );
+    const violations: ChaosViolation[] = sent
+      .filter((result) => !result.delivered)
+      .map(() => ({
+        check: "update-sent",
+        runId: null,
+        detail: `an update did not land in ${String(CALL_ATTEMPTS)} attempts`,
+      }));
+    const converged = await fleet.settle(() => Promise.resolve(runs.runIds));
+    await fleet.stop();
+    const duplicates = calls.filter((call) => call.copies > 1).length;
+    return outcome(fleet, runs, converged, violations, duplicates);
   },
 };
