@@ -24,6 +24,8 @@ const INVARIANT_TEXT: Record<InvariantName, string> = {
     "A wait receives at most one external event, an event reaches a run at most once and only through a wait the run started, and a wait marked as delivered has its event in the history.",
   "chain-continued-once":
     "A run is continued by at most one run, a run that continued as new has its successor, and a chain has at most one running run.",
+  "reset-cut-respected":
+    "A reset or forked run starts with its source's events up to the cut, and a step that finished before the cut is neither scheduled again nor given a task.",
 };
 
 const WORKLOAD_CHECKS: readonly (readonly [string, string])[] = [

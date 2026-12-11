@@ -20,6 +20,7 @@ export const INVARIANT_NAMES = [
   "update-completed-once",
   "event-delivered-once",
   "chain-continued-once",
+  "reset-cut-respected",
 ] as const;
 
 /**
@@ -103,6 +104,9 @@ export interface InvariantCheckOptions {
  * - `chain-continued-once`: a run is continued by at most one run, a
  *   `CONTINUED_AS_NEW` run has its successor, and a chain has at most one
  *   `RUNNING` run.
+ * - `reset-cut-respected`: a run created by a reset or fork starts with the
+ *   events of its source up to the cut, and a step that finished before the
+ *   cut is neither scheduled again nor given a task.
  */
 export interface InvariantChecker {
   check(options?: InvariantCheckOptions): Promise<InvariantReport>;
@@ -759,6 +763,49 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
     return result.rows.map((row) => violation("chain-continued-once", row.detail, row.run_id));
   }
 
+  async function resetViolations(runIds: string[] | null): Promise<InvariantViolation[]> {
+    const result = await pool.query<{ run_id: string; detail: string }>(
+      `with resets as (
+         select id, reset_from_run_id, reset_event_sequence from workflow_runs
+         where reset_event_sequence is not null and ($1::uuid[] is null or id = any($1::uuid[]))
+       ),
+       finished as (
+         select distinct r.id as run_id, e.payload->>'stepId' as step_id, r.reset_event_sequence
+         from resets r join run_events e on e.run_id = r.id
+         where e.sequence_number <= r.reset_event_sequence
+           and e.event_type in ('step_completed', 'step_failed')
+       )
+       select r.id as run_id,
+              format('copied event %s differs from the same event of the run it was copied from',
+                     copy.sequence_number) as detail
+       from resets r
+       join run_events copy on copy.run_id = r.id
+         and copy.sequence_number <= r.reset_event_sequence
+       join run_events source on source.run_id = r.reset_from_run_id
+         and source.sequence_number = copy.sequence_number
+       where copy.sequence_number > 1
+         and (copy.event_type <> source.event_type or copy.payload <> source.payload)
+       union all
+       select distinct f.run_id,
+              format('step "%s" finished before the cut at %s and has a %s event after it',
+                     f.step_id, f.reset_event_sequence, e.event_type)
+       from finished f join run_events e on e.run_id = f.run_id
+       where e.sequence_number > f.reset_event_sequence
+         and e.event_type in ('step_scheduled', 'step_completed', 'step_failed',
+                              'step_attempt_failed')
+         and e.payload->>'stepId' = f.step_id
+       union all
+       select distinct f.run_id,
+              format('step "%s" finished before the cut at %s and was given a task',
+                     f.step_id, f.reset_event_sequence)
+       from finished f join all_tasks t on t.run_id = f.run_id
+       where t.task_type = 'STEP_TASK' and t.payload->>'stepId' = f.step_id
+       order by run_id, detail`,
+      [runIds],
+    );
+    return result.rows.map((row) => violation("reset-cut-respected", row.detail, row.run_id));
+  }
+
   return {
     async check(options: InvariantCheckOptions = {}): Promise<InvariantReport> {
       const runIds = scope(options);
@@ -773,6 +820,7 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
       const updates = await updateViolations(runIds);
       const events = await eventViolations(runIds);
       const chains = await chainViolations(runIds);
+      const resets = await resetViolations(runIds);
       return {
         runsChecked: projections.runsChecked,
         tasksChecked: tasks.tasksChecked,
@@ -788,6 +836,7 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
           ...updates,
           ...events,
           ...chains,
+          ...resets,
         ],
       };
     },

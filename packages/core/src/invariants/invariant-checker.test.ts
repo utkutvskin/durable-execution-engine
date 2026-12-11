@@ -500,4 +500,61 @@ describe("invariant checker", () => {
       "run is CONTINUED_AS_NEW but no run continues it",
     ]);
   });
+
+  const beforeCut: readonly WorkflowEvent[] = [
+    { type: "step_scheduled", stepId: "s1", stepType: "double", input: 1 },
+    { type: "step_completed", stepId: "s1", result: 2 },
+  ];
+
+  async function createResetRun(
+    sourceId: string,
+    cut: number,
+    events: readonly WorkflowEvent[],
+  ): Promise<string> {
+    const runId = await createRun(events);
+    await database.pool.query(
+      `update workflow_runs set reset_from_run_id = $2, reset_event_sequence = $3,
+              reset_kind = 'reset'
+       where id = $1`,
+      [runId, sourceId, cut],
+    );
+    return runId;
+  }
+
+  it("accepts a reset run that runs only the steps after its cut", async () => {
+    const sourceId = await createRun([
+      ...beforeCut,
+      { type: "step_scheduled", stepId: "s2", stepType: "double", input: 2 },
+    ]);
+    const resetId = await createResetRun(sourceId, 3, [
+      ...beforeCut,
+      { type: "step_scheduled", stepId: "s2", stepType: "double", input: 2 },
+    ]);
+    await enqueueStepTask(resetId, "s2");
+    expect(await ruleViolations(resetId, "reset-cut-respected")).toEqual([]);
+  });
+
+  it("flags a reset run that schedules and executes a step finished before its cut", async () => {
+    const sourceId = await createRun([...beforeCut]);
+    const resetId = await createResetRun(sourceId, 3, [
+      ...beforeCut,
+      { type: "step_scheduled", stepId: "s1", stepType: "double", input: 1 },
+    ]);
+    await enqueueStepTask(resetId, "s1");
+    expect(await ruleViolations(resetId, "reset-cut-respected")).toEqual([
+      'step "s1" finished before the cut at 3 and has a step_scheduled event after it',
+      'step "s1" finished before the cut at 3 and was given a task',
+    ]);
+  });
+
+  it("flags a reset run whose copied history differs from its source", async () => {
+    const sourceId = await createRun([...beforeCut]);
+    const resetId = await createResetRun(sourceId, 3, [
+      { type: "step_scheduled", stepId: "s1", stepType: "double", input: 1 },
+      { type: "step_completed", stepId: "s1", result: 3 },
+    ]);
+    expect(await ruleViolations(resetId, "reset-cut-respected")).toEqual([
+      "copied event 3 differs from the same event of the run it was copied from",
+    ]);
+  });
 });
