@@ -239,16 +239,29 @@ const SETTLE_DEADLINE_MS = 60_000;
  * not moved, `onStuck` is called, which is where a scenario moves its clock
  * or runs its janitor. Resolves `false` when the deadline passes first.
  */
-export async function settle(
+export function settle(
   world: ChaosWorld,
   workload: Workload,
+  onStuck: () => Promise<void>,
+): Promise<boolean> {
+  return settleOver(world, () => Promise.resolve(workload.runIds), onStuck);
+}
+
+/**
+ * Like `settle`, over the runs `runIds` resolves to, read again on every
+ * round, for a workload whose runs start other runs (children, a
+ * continue-as-new chain, a reset) while it settles.
+ */
+export async function settleOver(
+  world: ChaosWorld,
+  runIds: () => Promise<readonly string[]>,
   onStuck: () => Promise<void>,
 ): Promise<boolean> {
   const deadline = Date.now() + SETTLE_DEADLINE_MS;
   while (Date.now() < deadline) {
     const open = await world.database.pool.query<{ open: string }>(
       "select count(*) as open from workflow_runs where id = any($1::uuid[]) and status = 'RUNNING'",
-      [[...workload.runIds]],
+      [[...(await runIds())]],
     );
     if (Number(open.rows[0]?.open) === 0) {
       return true;
@@ -351,6 +364,19 @@ export function whenStuck(
   patience: number,
   action: () => Promise<void>,
 ): () => Promise<void> {
+  return whenStuckOver(world, () => Promise.resolve(workload.runIds), patience, action);
+}
+
+/**
+ * Like `whenStuck`, over the runs `runIds` resolves to, read again on every
+ * call.
+ */
+export function whenStuckOver(
+  world: ChaosWorld,
+  runIds: () => Promise<readonly string[]>,
+  patience: number,
+  action: () => Promise<void>,
+): () => Promise<void> {
   let lastProgress = -1;
   let idleCalls = 0;
   return async (): Promise<void> => {
@@ -358,7 +384,7 @@ export function whenStuck(
       `select (select count(*) from run_events where run_id = any($1::uuid[]))
             + (select count(*) from all_tasks where state = 'COMPLETED' and run_id = any($1::uuid[]))
               as progress`,
-      [[...workload.runIds]],
+      [[...(await runIds())]],
     );
     const progress = Number(result.rows[0]?.progress);
     if (progress !== lastProgress) {
