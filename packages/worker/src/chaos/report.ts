@@ -45,6 +45,7 @@ const WORKLOAD_CHECKS: readonly (readonly [string, string])[] = [
   ["chain-length", "Every continue-as-new chain has one run per round."],
   ["update-sent", "Every update landed within its retries."],
   ["event-sent", "Every external event was stored within its retries."],
+  ["reset-point-reached", "Every run to be reset reached the step it is reset to."],
   ["fault-injected", "The repetition really injected a fault."],
   ["scenario-error", "The harness itself did not fail."],
 ];

@@ -1,5 +1,5 @@
 import { createRunService, type RunService } from "../../../api/src/index.ts";
-import { createJanitor, createPool, type Pool } from "@dee/core";
+import { createJanitor, createPool, type Pool, type ResetReceipt } from "@dee/core";
 import { startEngineRuns, startEngines } from "./engine-kit.ts";
 import { startFaultProxy, type FaultProxy } from "./fault-proxy.ts";
 import {
@@ -113,6 +113,17 @@ async function startFaultyFleet(
 
 function pause(ms: number): Promise<void> {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+async function until(predicate: () => Promise<boolean>, deadlineMs = 20_000): Promise<boolean> {
+  const deadline = Date.now() + deadlineMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) {
+      return true;
+    }
+    await pause(5);
+  }
+  return false;
 }
 
 async function retried(
@@ -416,5 +427,93 @@ export const externalEvents: ScenarioBody = {
     await fleet.stop();
     const duplicates = sends.filter((send) => send.copies > 1).length;
     return outcome(fleet, runs, converged, violations, duplicates);
+  },
+};
+
+/**
+ * Runs reset at their second step while they run, under connection faults,
+ * some of them by two operators at once. No reset run repeats the step
+ * before its cut.
+ */
+export const reset: ScenarioBody = {
+  name: "reset",
+  title: "Reset while running under connection faults",
+  injection:
+    "Four runs of three steps run through the fault proxy. Once a run has scheduled its second step (or finished), it is reset to that step; one in three is reset by two callers at once. Each reset run must keep its first step from the cut and run only the second and third, every reset run must complete, and a run a reset replaced while open must end TERMINATED.",
+  fidelity:
+    "Real resets through the run service race real engines that are still working on the old run. The resets themselves reach Postgres directly; the proxy faults the engines' connections.",
+  async run(world, context) {
+    const originals = await startEngineRuns(world, context.queueName, 4, {
+      workflowType: "pipeline",
+      input: (index) => ({ value: index + 1 }),
+      expected: (index) => 8 * (index + 1),
+    });
+    const fleet = await startFaultyFleet(world, context);
+    const service: RunService = createRunService(world.database.pool, {
+      queueName: context.queueName,
+    });
+    const violations: ChaosViolation[] = [];
+    const copiesOf = originals.runIds.map(() => (context.random() < 1 / 3 ? 2 : 1));
+    const receipts = await Promise.all(
+      originals.runIds.map(async (runId, index): Promise<ResetReceipt[]> => {
+        const nudge = fleet.whenStuck(() => Promise.resolve([runId]));
+        const ready = await until(async () => {
+          const progress = await world.database.pool.query<{ scheduled: string; status: string }>(
+            `select (select count(*) from run_events
+                     where run_id = $1 and event_type = 'step_scheduled') as scheduled,
+                    (select status from workflow_runs where id = $1) as status`,
+            [runId],
+          );
+          const row = progress.rows[0];
+          if (Number(row?.scheduled) >= 2 || row?.status !== "RUNNING") {
+            return true;
+          }
+          await nudge();
+          return false;
+        });
+        if (!ready) {
+          violations.push({
+            check: "reset-point-reached",
+            runId,
+            detail: "the run never scheduled its second step",
+          });
+          return [];
+        }
+        await pause(Math.floor(context.random() * 20));
+        return Promise.all(
+          Array.from({ length: copiesOf[index] ?? 1 }, () =>
+            service.resetRun(world.namespaceId, runId, {
+              point: { kind: "step", step: 2 },
+              reason: "chaos reset",
+            }),
+          ),
+        );
+      }),
+    );
+    const everyRun = async (): Promise<readonly string[]> => [
+      ...originals.runIds,
+      ...(await runIdsWhere(world, "reset_from_run_id", originals.runIds)),
+    ];
+    const converged = await fleet.settle(everyRun);
+    await fleet.stop();
+    const resets = receipts.flat();
+    const expectedResults = new Map(originals.expectedResults);
+    const expectedStatuses = new Map<string, string>();
+    for (const receipt of resets) {
+      expectedResults.set(
+        receipt.runId,
+        originals.expectedResults.get(receipt.resetFromRunId) ?? 0,
+      );
+      if (receipt.terminatedOriginal) {
+        expectedStatuses.set(receipt.resetFromRunId, "TERMINATED");
+      }
+    }
+    const workload: Workload = {
+      runIds: [...originals.runIds, ...resets.map((receipt) => receipt.runId)],
+      taskIds: originals.taskIds,
+      expectedResults,
+      expectedStatuses,
+    };
+    return outcome(fleet, workload, converged, violations, resets.length);
   },
 };

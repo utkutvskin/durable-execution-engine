@@ -1,9 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FAMILY_SIZE } from "./model-flow.ts";
-import { childWorkflows, continueAsNew, externalEvents, updates } from "./model-scenarios.ts";
+import {
+  childWorkflows,
+  continueAsNew,
+  externalEvents,
+  reset,
+  updates,
+} from "./model-scenarios.ts";
 import type { RepetitionContext, ScenarioBody, ScenarioOutcome } from "./scenarios.ts";
 import { createSeededRandom } from "./seeded-random.ts";
 import { createChaosWorld, verifyWorkload, type ChaosWorld } from "./world.ts";
+
+const RESET_ORIGINALS = 4;
 
 describe("the chaos workloads over the whole model", () => {
   let world: ChaosWorld;
@@ -95,5 +103,48 @@ describe("the chaos workloads over the whole model", () => {
     ]);
     expect(received).toBe(6);
     expect(stored).toBeGreaterThan(6);
+  });
+
+  it("runs only the steps after the cut in every reset run, open originals terminated", async () => {
+    const statuses: string[] = [];
+    for (let seed = 50; seed < 55 && !statuses.includes("TERMINATED"); seed += 1) {
+      const outcome = await runOnce(reset, seed);
+      const resets = outcome.workload.runIds.slice(RESET_ORIGINALS);
+      expect(resets.length).toBeGreaterThanOrEqual(RESET_ORIGINALS);
+      for (const runId of resets) {
+        const steps = await world.database.pool.query<{ step_id: string }>(
+          `select distinct payload->>'stepId' as step_id from all_tasks
+           where run_id = $1 and task_type = 'STEP_TASK' order by step_id`,
+          [runId],
+        );
+        const scheduled = await count(
+          "select count(*) from run_events where run_id = $1 and event_type = 'step_scheduled'",
+          [runId],
+        );
+        expect(steps.rows).toHaveLength(2);
+        expect(scheduled).toBe(3);
+      }
+      statuses.push(...(outcome.workload.expectedStatuses ?? new Map<string, string>()).values());
+    }
+    expect(statuses).toContain("TERMINATED");
+  });
+
+  it("catches a reset run that executes a step again before its cut", async () => {
+    const outcome = await runOnce(reset, 6);
+    const resetRunId = outcome.workload.runIds[RESET_ORIGINALS] ?? "";
+    const firstStep = await world.database.pool.query<{ step_id: string }>(
+      `select payload->>'stepId' as step_id from run_events
+       where run_id = $1 and event_type = 'step_completed' order by sequence_number limit 1`,
+      [resetRunId],
+    );
+    await world.database.pool.query(
+      `insert into tasks (namespace_id, run_id, queue_name, task_type, state, payload)
+       values ($1, $2, 'planted', 'STEP_TASK', 'COMPLETED', jsonb_build_object('stepId', $3::text))`,
+      [world.namespaceId, resetRunId, firstStep.rows[0]?.step_id],
+    );
+    const checks = (await verifyWorkload(world, outcome.workload, true)).violations.map(
+      (violation) => `${violation.check} ${violation.runId ?? ""}`,
+    );
+    expect(checks).toContain(`reset-cut-respected ${resetRunId}`);
   });
 });
