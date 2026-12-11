@@ -1,0 +1,56 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FAMILY_SIZE } from "./model-flow.ts";
+import { childWorkflows } from "./model-scenarios.ts";
+import type { RepetitionContext, ScenarioBody, ScenarioOutcome } from "./scenarios.ts";
+import { createSeededRandom } from "./seeded-random.ts";
+import { createChaosWorld, verifyWorkload, type ChaosWorld } from "./world.ts";
+
+describe("the chaos workloads over the whole model", () => {
+  let world: ChaosWorld;
+  let queues = 0;
+
+  beforeAll(async () => {
+    world = await createChaosWorld();
+  });
+
+  afterAll(async () => {
+    await world.database.close();
+  });
+
+  function contextFor(scenario: ScenarioBody, seed: number): RepetitionContext {
+    queues += 1;
+    return {
+      repetition: 0,
+      seed,
+      random: createSeededRandom(seed),
+      queueName: `model/${scenario.name}-${String(queues)}`,
+      runtime: "engine",
+    };
+  }
+
+  async function runOnce(scenario: ScenarioBody, seed: number): Promise<ScenarioOutcome> {
+    const outcome = await scenario.run(world, contextFor(scenario, seed));
+    expect(outcome.converged).toBe(true);
+    expect(outcome.violations ?? []).toEqual([]);
+    expect(outcome.faults).toBeGreaterThan(0);
+    return outcome;
+  }
+
+  async function count(sql: string, values: readonly unknown[]): Promise<number> {
+    const result = await world.database.pool.query<{ count: string }>(sql, [...values]);
+    return Number(result.rows[0]?.count);
+  }
+
+  it("checks every child the parents started, each child's result reaching its parent once", async () => {
+    const outcome = await runOnce(childWorkflows, 1);
+    const parents = outcome.workload.taskIds.length;
+    expect(outcome.workload.runIds).toHaveLength(parents * (1 + FAMILY_SIZE));
+    const delivered = await count(
+      `select count(*) from run_events
+       where run_id = any($1::uuid[]) and event_type in ('child_completed', 'child_failed')`,
+      [outcome.workload.runIds],
+    );
+    expect(delivered).toBe(parents * FAMILY_SIZE);
+    expect((await verifyWorkload(world, outcome.workload, true)).violations).toEqual([]);
+  });
+});

@@ -18,6 +18,7 @@ import {
   type LeasedTask,
 } from "@dee/core";
 import { CRASH_POINTS, createFlowHandler } from "./flow.ts";
+import { childWorkflows } from "./model-scenarios.ts";
 import { startFaultProxy } from "./fault-proxy.ts";
 import type { PlantedBug } from "./planted-bugs.ts";
 import { spawnChaosChild, type ChaosChild } from "./process-harness.ts";
@@ -61,6 +62,7 @@ export const SCENARIO_NAMES = [
   "signal-wait",
   "sigkill",
   "postgres-restart",
+  "child-workflows",
 ] as const;
 
 /**
@@ -134,7 +136,10 @@ export interface RepetitionResult {
   readonly violations: readonly ChaosViolation[];
 }
 
-type ScenarioBody = Omit<ChaosScenario, "runtime">;
+/**
+ * A scenario before it is bound to a runtime.
+ */
+export type ScenarioBody = Omit<ChaosScenario, "runtime">;
 
 function startRuns(
   world: ChaosWorld,
@@ -1193,7 +1198,8 @@ function createGate(): { promise: Promise<void>; open(): void } {
 
 /**
  * Every scenario of the suite: the six original ones against the recorder
- * flow, then the same six and the five new ones against the engine runtime.
+ * flow, then the same six and the newer ones against the engine runtime,
+ * the workloads over the whole model last.
  */
 export const SCENARIOS: readonly ChaosScenario[] = [
   ...[workerKill, dbConnectionLoss, doubleDelivery, clockShift, slowDisk, networkLatency].map(
@@ -1213,6 +1219,7 @@ export const SCENARIOS: readonly ChaosScenario[] = [
     signalWait,
     sigkill,
     postgresRestart,
+    childWorkflows,
   ].map((body): ChaosScenario => ({ ...body, runtime: "engine" })),
 ];
 

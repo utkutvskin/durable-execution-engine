@@ -84,18 +84,23 @@ export interface EngineGroupOptions {
   readonly hooks?: EngineFlowHooks;
   readonly suffix?: string;
   readonly stalledRunGraceMs?: number;
+  readonly flow?: (hooks: EngineFlowHooks) => EngineFlow;
 }
 
 /**
- * Starts `count` engines on `queueName`, each with its own flow instance, and
- * returns them as a worker group. Errors the engines survive are collected.
+ * Starts `count` engines on `queueName`, each with its own flow instance
+ * (`options.flow`, or the engine chaos flow), and returns them as a worker
+ * group. Errors the engines survive are collected.
  */
 export function startEngines(options: EngineGroupOptions): WorkerGroup & {
   readonly engines: readonly Engine[];
 } {
   const errors: unknown[] = [];
   const engines = Array.from({ length: options.count }, (_, index) => {
-    const flow = createEngineFlow(options.hooks, options.suffix);
+    const flow =
+      options.flow === undefined
+        ? createEngineFlow(options.hooks, options.suffix)
+        : options.flow(options.hooks ?? {});
     const clock = options.clocks?.[index] ?? options.clock;
     return startEngine({
       pool: options.pool,
