@@ -391,4 +391,74 @@ describe("invariant checker", () => {
       `child "c1" (run ${childRunId}) closed as FAILED but its running parent never received its outcome`,
     ]);
   });
+
+  it("accepts an update accepted once and completed once", async () => {
+    const runId = await createRun([
+      { type: "update_accepted", updateId: "u1", updateName: "add", argument: 1 },
+      { type: "update_completed", updateId: "u1", result: 1 },
+      { type: "update_accepted", updateId: "u2", updateName: "add", argument: 2 },
+    ]);
+    expect(await ruleViolations(runId, "update-completed-once")).toEqual([]);
+  });
+
+  it("flags an update completed twice and one completed without being accepted", async () => {
+    const runId = await createRun([
+      { type: "update_accepted", updateId: "u1", updateName: "add", argument: 1 },
+      { type: "update_completed", updateId: "u1", result: 1 },
+      { type: "update_completed", updateId: "u1", result: 2 },
+      { type: "update_completed", updateId: "u7", result: 7 },
+    ]);
+    expect(await ruleViolations(runId, "update-completed-once")).toEqual([
+      'update "u1" has 2 update_completed events',
+      'update "u7" completed without being accepted first',
+    ]);
+  });
+
+  const waitStarted = (waitId: string): WorkflowEvent => ({
+    type: "event_wait_started",
+    waitId,
+    eventName: "paid",
+    key: "k",
+  });
+  const eventReceived = (waitId: string, eventId: string): WorkflowEvent => ({
+    type: "event_received",
+    waitId,
+    eventId,
+    eventName: "paid",
+    key: "k",
+    payload: 1,
+  });
+
+  it("accepts a wait that received its one event", async () => {
+    const runId = await createRun([waitStarted("w1"), eventReceived("w1", "e1")]);
+    expect(await ruleViolations(runId, "event-delivered-once")).toEqual([]);
+  });
+
+  it("flags a wait that received two events and an event that reached the run twice", async () => {
+    const runId = await createRun([
+      waitStarted("w1"),
+      eventReceived("w1", "e1"),
+      eventReceived("w1", "e2"),
+      waitStarted("w2"),
+      eventReceived("w2", "e1"),
+    ]);
+    expect(await ruleViolations(runId, "event-delivered-once")).toEqual([
+      'event "e1" reached the run 2 times',
+      'wait "w1" received 2 events',
+    ]);
+  });
+
+  it("flags a delivered wait without its event and an event no wait asked for", async () => {
+    const runId = await createRun([waitStarted("w1"), eventReceived("w5", "e5")]);
+    await database.pool.query(
+      `insert into event_waits (run_id, wait_id, namespace_id, event_name, correlation_key,
+                                delivered_at)
+       values ($1, 'w1', $2, 'paid', 'k', now())`,
+      [runId, namespaceId],
+    );
+    expect(await ruleViolations(runId, "event-delivered-once")).toEqual([
+      'wait "w5" received an event the run never waited for',
+      'wait "w1" is marked delivered but has no event_received event for its event',
+    ]);
+  });
 });

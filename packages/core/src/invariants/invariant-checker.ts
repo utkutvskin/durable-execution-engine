@@ -17,6 +17,8 @@ export const INVARIANT_NAMES = [
   "closed-run-timers-settled",
   "concurrency-limit-held",
   "child-result-delivered-once",
+  "update-completed-once",
+  "event-delivered-once",
 ] as const;
 
 /**
@@ -91,6 +93,12 @@ export interface InvariantCheckOptions {
  * - `child-result-delivered-once`: a parent records at most one outcome per
  *   child, only for a child it started, and a child that closed while its
  *   parent is still `RUNNING` left the parent its outcome.
+ * - `update-completed-once`: an update is accepted at most once and
+ *   completed at most once, and only after it was accepted.
+ * - `event-delivered-once`: a wait receives at most one external event, an
+ *   event reaches a run at most once, only a wait the run started receives
+ *   one, and a wait marked as delivered has its `event_received` event for
+ *   the event it names.
  */
 export interface InvariantChecker {
   check(options?: InvariantCheckOptions): Promise<InvariantReport>;
@@ -606,6 +614,122 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
     return violations;
   }
 
+  async function updateViolations(runIds: string[] | null): Promise<InvariantViolation[]> {
+    const violations: InvariantViolation[] = [];
+    const duplicated = await pool.query<{
+      run_id: string;
+      update_id: string;
+      event_type: string;
+      copies: string;
+    }>(
+      `select run_id, payload->>'updateId' as update_id, event_type, count(*) as copies
+       from run_events
+       where event_type in ('update_accepted', 'update_completed')
+         and ($1::uuid[] is null or run_id = any($1::uuid[]))
+       group by run_id, payload->>'updateId', event_type having count(*) > 1
+       order by run_id, update_id, event_type`,
+      [runIds],
+    );
+    for (const row of duplicated.rows) {
+      violations.push(
+        violation(
+          "update-completed-once",
+          `update "${row.update_id}" has ${row.copies} ${row.event_type} events`,
+          row.run_id,
+        ),
+      );
+    }
+    const unaccepted = await pool.query<{ run_id: string; update_id: string }>(
+      `select e.run_id, e.payload->>'updateId' as update_id from run_events e
+       where e.event_type = 'update_completed'
+         and ($1::uuid[] is null or e.run_id = any($1::uuid[]))
+         and not exists (select 1 from run_snapshots p where p.run_id = e.run_id)
+         and not exists (
+           select 1 from run_events a
+           where a.run_id = e.run_id and a.event_type = 'update_accepted'
+             and a.payload->>'updateId' = e.payload->>'updateId'
+             and a.sequence_number < e.sequence_number)
+       order by e.run_id, update_id`,
+      [runIds],
+    );
+    for (const row of unaccepted.rows) {
+      violations.push(
+        violation(
+          "update-completed-once",
+          `update "${row.update_id}" completed without being accepted first`,
+          row.run_id,
+        ),
+      );
+    }
+    return violations;
+  }
+
+  async function eventViolations(runIds: string[] | null): Promise<InvariantViolation[]> {
+    const violations: InvariantViolation[] = [];
+    const duplicated = await pool.query<{ run_id: string; detail: string }>(
+      `select run_id, format('wait "%s" received %s events', payload->>'waitId', count(*)) as detail
+       from run_events
+       where event_type = 'event_received' and ($1::uuid[] is null or run_id = any($1::uuid[]))
+       group by run_id, payload->>'waitId' having count(*) > 1
+       union all
+       select run_id, format('event "%s" reached the run %s times', payload->>'eventId', count(*))
+       from run_events
+       where event_type = 'event_received' and ($1::uuid[] is null or run_id = any($1::uuid[]))
+       group by run_id, payload->>'eventId' having count(*) > 1
+       order by run_id, detail`,
+      [runIds],
+    );
+    for (const row of duplicated.rows) {
+      violations.push(violation("event-delivered-once", row.detail, row.run_id));
+    }
+    const unwaited = await pool.query<{ run_id: string; wait_id: string }>(
+      `select e.run_id, e.payload->>'waitId' as wait_id from run_events e
+       where e.event_type = 'event_received'
+         and ($1::uuid[] is null or e.run_id = any($1::uuid[]))
+         and not exists (select 1 from run_snapshots p where p.run_id = e.run_id)
+         and not exists (
+           select 1 from run_events s
+           where s.run_id = e.run_id and s.event_type = 'event_wait_started'
+             and s.payload->>'waitId' = e.payload->>'waitId'
+             and s.sequence_number < e.sequence_number)
+       order by e.run_id, wait_id`,
+      [runIds],
+    );
+    for (const row of unwaited.rows) {
+      violations.push(
+        violation(
+          "event-delivered-once",
+          `wait "${row.wait_id}" received an event the run never waited for`,
+          row.run_id,
+        ),
+      );
+    }
+    const unrecorded = await pool.query<{ run_id: string; wait_id: string }>(
+      `select w.run_id, w.wait_id from event_waits w
+       where w.delivered_at is not null
+         and ($1::uuid[] is null or w.run_id = any($1::uuid[]))
+         and not exists (select 1 from run_snapshots p where p.run_id = w.run_id)
+         and not exists (
+           select 1 from run_events e
+           where e.run_id = w.run_id and e.event_type = 'event_received'
+             and e.payload->>'waitId' = w.wait_id
+             and (w.delivered_event_id is null
+                  or e.payload->>'eventId' = w.delivered_event_id::text))
+       order by w.run_id, w.wait_id`,
+      [runIds],
+    );
+    for (const row of unrecorded.rows) {
+      violations.push(
+        violation(
+          "event-delivered-once",
+          `wait "${row.wait_id}" is marked delivered but has no event_received event for its event`,
+          row.run_id,
+        ),
+      );
+    }
+    return violations;
+  }
+
   return {
     async check(options: InvariantCheckOptions = {}): Promise<InvariantReport> {
       const runIds = scope(options);
@@ -617,6 +741,8 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
       const waiting = await waitingRuns(runIds);
       const concurrency = await concurrencyViolations(runIds, options.at ?? null);
       const children = await childViolations(runIds);
+      const updates = await updateViolations(runIds);
+      const events = await eventViolations(runIds);
       return {
         runsChecked: projections.runsChecked,
         tasksChecked: tasks.tasksChecked,
@@ -629,6 +755,8 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
           ...timers,
           ...concurrency,
           ...children,
+          ...updates,
+          ...events,
         ],
       };
     },

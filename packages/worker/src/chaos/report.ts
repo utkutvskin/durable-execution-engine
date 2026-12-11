@@ -18,6 +18,10 @@ const INVARIANT_TEXT: Record<InvariantName, string> = {
     "No more runs or steps hold a slot of a concurrency key at once than its limit, and every leased task of a keyed run or step holds its slot.",
   "child-result-delivered-once":
     "A parent records at most one outcome per child and only for a child it started, and a child that closed while its parent runs left the parent its outcome.",
+  "update-completed-once":
+    "An update is accepted at most once and completed at most once, and only after it was accepted.",
+  "event-delivered-once":
+    "A wait receives at most one external event, an event reaches a run at most once and only through a wait the run started, and a wait marked as delivered has its event in the history.",
 };
 
 const WORKLOAD_CHECKS: readonly (readonly [string, string])[] = [
