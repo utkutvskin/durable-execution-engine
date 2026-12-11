@@ -255,10 +255,17 @@ export function settle(
   return settleOver(world, () => Promise.resolve(workload.runIds), onStuck);
 }
 
+function sameRuns(left: readonly string[], right: readonly string[]): boolean {
+  const known = new Set(left);
+  return left.length === right.length && right.every((runId) => known.has(runId));
+}
+
 /**
  * Like `settle`, over the runs `runIds` resolves to, read again on every
  * round, for a workload whose runs start other runs (children, a
- * continue-as-new chain, a reset) while it settles.
+ * continue-as-new chain, a reset) while it settles. It settles only when no
+ * run it read is `RUNNING` and reading again finds the same runs, so a run
+ * that hands over to a successor between the two reads is not missed.
  */
 export async function settleOver(
   world: ChaosWorld,
@@ -267,11 +274,12 @@ export async function settleOver(
 ): Promise<boolean> {
   const deadline = Date.now() + SETTLE_DEADLINE_MS;
   while (Date.now() < deadline) {
+    const read = [...(await runIds())];
     const open = await world.database.pool.query<{ open: string }>(
       "select count(*) as open from workflow_runs where id = any($1::uuid[]) and status = 'RUNNING'",
-      [[...(await runIds())]],
+      [read],
     );
-    if (Number(open.rows[0]?.open) === 0) {
+    if (Number(open.rows[0]?.open) === 0 && sameRuns(read, await runIds())) {
       return true;
     }
     await onStuck();
