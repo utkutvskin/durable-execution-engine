@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createSessionConnector, type SessionConnector } from "@dee/core";
+import { createSessionConnector, type SessionConnection, type SessionConnector } from "@dee/core";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { startLeaderElection, type LeaderElection } from "./leader-election.ts";
 import { createVirtualTime, waitFor, type VirtualTime } from "./test-support.ts";
@@ -10,6 +10,7 @@ interface Candidate {
   readonly election: LeaderElection;
   readonly time: VirtualTime;
   readonly pids: number[];
+  readonly sessions: SessionConnection[];
   readonly events: string[];
 }
 
@@ -33,11 +34,16 @@ describe("leader election through a session advisory lock", () => {
     await other.close();
   });
 
-  function recording(connect: SessionConnector, pids: number[]): SessionConnector {
+  function recording(
+    connect: SessionConnector,
+    pids: number[],
+    sessions: SessionConnection[],
+  ): SessionConnector {
     return async () => {
       const session = await connect();
       const rows = await session.query<{ pid: number }>("select pg_backend_pid() as pid");
       pids.push(rows[0]?.pid ?? 0);
+      sessions.push(session);
       return session;
     };
   }
@@ -45,9 +51,10 @@ describe("leader election through a session advisory lock", () => {
   function candidate(target: IsolatedSchema = database, key = "default"): Candidate {
     const time = createVirtualTime();
     const pids: number[] = [];
+    const sessions: SessionConnection[] = [];
     const events: string[] = [];
     const election = startLeaderElection({
-      connect: recording(createSessionConnector(target.pool), pids),
+      connect: recording(createSessionConnector(target.pool), pids, sessions),
       key,
       leasePeriodMs: LEASE_MS,
       timers: time.timers,
@@ -59,7 +66,7 @@ describe("leader election through a session advisory lock", () => {
         return Promise.resolve();
       },
     });
-    const entry = { election, time, pids, events };
+    const entry = { election, time, pids, sessions, events };
     started.push(entry);
     return entry;
   }
@@ -128,6 +135,22 @@ describe("leader election through a session advisory lock", () => {
     await leasePeriod([leader]);
     expect(leader.election.isLeader).toBe(true);
     expect(leader.pids).toHaveLength(2);
+  });
+
+  it.fails("steps a leader down within one lease period once its lock was taken away", async () => {
+    const candidates = [candidate(), candidate()];
+    await settled(candidates);
+    const [leader] = leaders(candidates);
+    const follower = candidates.find((entry) => entry !== leader);
+    await leader?.sessions.at(-1)?.query("select pg_advisory_unlock_all()");
+
+    await leasePeriod(candidates);
+
+    expect(leader?.election.isLeader).toBe(false);
+    expect(leader?.events).toEqual(["elected", "deposed"]);
+    await leasePeriod(candidates);
+    expect(leaders(candidates)).toHaveLength(1);
+    expect(follower?.events.length).toBeLessThanOrEqual(1);
   });
 
   it("hands leadership over on the next attempt after the leader stops", async () => {
