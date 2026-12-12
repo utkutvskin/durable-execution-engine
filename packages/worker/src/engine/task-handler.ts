@@ -70,7 +70,9 @@ export type AnyStepDefinition = StepDefinition<never>;
  * a slot, without running and without counting an attempt. `rateLimiter`
  * replaces the Postgres limiter both use. `hostClock` is the clock of this
  * host that decisions and steps read when no `clock` is given (default the
- * system clock).
+ * system clock). Without `clock`, a timer a decision starts is due at the
+ * database's time of its recording plus its duration, whatever `hostClock`
+ * reads.
  */
 export interface EngineTaskHandlerOptions {
   /**
@@ -195,6 +197,7 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
   const recorder = createResultRecorder(options.pool, undefined, {
     queueName: options.queueName,
     clock,
+    databaseTime: options.clock === undefined,
     ...(options.tracing === undefined ? {} : { tracing: options.tracing }),
   });
   const rateLimiter = options.rateLimiter ?? createSharedRateLimiter(options.pool, { clock });
