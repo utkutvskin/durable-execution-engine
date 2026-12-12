@@ -8,7 +8,7 @@ import { systemTimers, type Timers } from "./timers.ts";
  * - `key`: what is led, such as a queue name. Candidates with the same key
  *   and the same Postgres schema compete for one lock.
  * - `leasePeriodMs`: how often a follower tries to take the lock and a
- *   leader checks that its session is alive (default 1000). A leader that
+ *   leader checks that its session still holds it (default 1000). A leader that
  *   was killed is replaced within two lease periods.
  * - `onElected` runs when this candidate becomes the leader and
  *   `onDeposed` when it stops being one, either because its session was
@@ -41,6 +41,13 @@ export interface LeaderElection {
  */
 export const DEFAULT_LEADER_LEASE_MS = 1000;
 
+const HELD_LOCK_SQL = `select exists (
+  select 1 from pg_locks
+  where locktype = 'advisory' and granted and pid = pg_backend_pid() and objsubid = 2
+    and classid = (hashtext(current_schema())::bigint & 4294967295)::oid
+    and objid = (hashtext($1)::bigint & 4294967295)::oid
+) as held`;
+
 /**
  * Elects one leader among the candidates for `key` through a session
  * advisory lock (`pg_try_advisory_lock`, keyed by the current schema and
@@ -48,6 +55,12 @@ export const DEFAULT_LEADER_LEASE_MS = 1000;
  * session ends, so a leader whose process dies is replaced by the first
  * follower attempt after Postgres notices the closed connection; a leader
  * that loses its session steps down at once.
+ *
+ * A leader's liveness check reads its lock from `pg_locks` on its own
+ * session instead of only proving the session answers, so a leader whose
+ * lock was released behind its back (`pg_advisory_unlock_all()`, a pooler
+ * resetting the session) steps down within one lease period and becomes a
+ * follower that tries to take the lock again.
  *
  * Each candidate makes its first attempt immediately and then one attempt
  * or liveness check per `leasePeriodMs`.
@@ -58,6 +71,7 @@ export function startLeaderElection(options: LeaderElectionOptions): LeaderElect
     throw new RangeError(`leasePeriodMs must be a positive integer, got ${String(leasePeriodMs)}`);
   }
   const timers = options.timers ?? systemTimers;
+  const lockName = `dee.leader:${options.key}`;
   const onError = options.onError ?? ((): void => undefined);
   let session: SessionConnection | undefined;
   let leader = false;
@@ -109,11 +123,14 @@ export function startLeaderElection(options: LeaderElectionOptions): LeaderElect
     try {
       active = session ?? (await openSession());
       if (leader) {
-        await active.query("select 1");
+        const rows = await active.query<{ held: boolean }>(HELD_LOCK_SQL, [lockName]);
+        if (rows[0]?.held !== true) {
+          await stepDown();
+        }
       } else {
         const rows = await active.query<{ locked: boolean }>(
           "select pg_try_advisory_lock(hashtext(current_schema()), hashtext($1)) as locked",
-          [`dee.leader:${options.key}`],
+          [lockName],
         );
         if (rows[0]?.locked === true && !isStopped() && session === active) {
           leader = true;

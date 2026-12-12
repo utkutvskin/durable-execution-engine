@@ -137,7 +137,7 @@ describe("leader election through a session advisory lock", () => {
     expect(leader.pids).toHaveLength(2);
   });
 
-  it.fails("steps a leader down within one lease period once its lock was taken away", async () => {
+  it("steps a leader down within one lease period once its lock was taken away", async () => {
     const candidates = [candidate(), candidate()];
     await settled(candidates);
     const [leader] = leaders(candidates);
