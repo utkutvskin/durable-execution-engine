@@ -45,15 +45,35 @@ describe("engine metrics", () => {
     )?.value;
   }
 
-  it("exposes exactly the ten expected metrics in parseable prometheus format", async () => {
+  it("exposes exactly the eleven expected metrics in parseable prometheus format", async () => {
     const metrics = createEngineMetrics(database.pool, { clock });
     metrics.observeTaskLatency("default", "completed", 0.2);
     const parsed = parsePrometheusText(await metrics.render());
     expect([...parsed.types.keys()].sort()).toEqual([...ENGINE_METRIC_NAMES].sort());
-    expect(ENGINE_METRIC_NAMES).toHaveLength(10);
+    expect(ENGINE_METRIC_NAMES).toHaveLength(11);
     for (const name of ENGINE_METRIC_NAMES) {
       expect(parsed.help.get(name)).toBeTruthy();
     }
+  });
+
+  it("reports 1 for the queue this process leads and 0 once it no longer does", async () => {
+    let leader = true;
+    const metrics = createEngineMetrics(database.pool, {
+      clock,
+      leader: { queue: "default", isLeader: () => leader },
+    });
+    const value = async (): Promise<number | undefined> =>
+      parsePrometheusText(await metrics.render()).samples.find(
+        (entry) => entry.name === "dee_leader" && entry.labels["queue"] === "default",
+      )?.value;
+
+    expect(await value()).toBe(1);
+    leader = false;
+    expect(await value()).toBe(0);
+  });
+
+  it("has no leader series in a process that takes no part in an election", async () => {
+    expect(await sample("dee_leader")).toBeUndefined();
   });
 
   it("keeps a zero series for each configured queue that has no tasks", async () => {

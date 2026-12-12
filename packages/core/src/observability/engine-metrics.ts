@@ -4,7 +4,7 @@ import type { RecoveryMetrics } from "../recovery/metrics.ts";
 import { createMetricsRegistry, type MetricsRegistry } from "./metrics-registry.ts";
 
 /**
- * The names of the ten metrics `createEngineMetrics` registers.
+ * The names of the eleven metrics `createEngineMetrics` registers.
  */
 export const ENGINE_METRIC_NAMES = [
   "dee_queue_depth",
@@ -17,6 +17,7 @@ export const ENGINE_METRIC_NAMES = [
   "dee_leases_reclaimed_total",
   "dee_concurrency_slots_held",
   "dee_concurrency_queued_tasks",
+  "dee_leader",
 ] as const;
 
 /**
@@ -39,10 +40,14 @@ export type TaskOutcome = "completed" | "failed";
  * instead of a missing one. `concurrencyKeys` (default 100) caps how many
  * concurrency keys get a `dee_concurrency_slots_held` and
  * `dee_concurrency_queued_tasks` series, the keys with the most queued tasks
- * first, so a key per customer cannot flood the scrape.
+ * first, so a key per customer cannot flood the scrape. With `leader`,
+ * `dee_leader` reports 1 for its `queue` while `isLeader()` is true and 0
+ * otherwise; without it the metric has no series, because a process that
+ * takes no part in an election leads nothing.
  */
 export interface EngineMetricsOptions {
   readonly queues?: readonly string[];
+  readonly leader?: { readonly queue: string; readonly isLeader: () => boolean };
   readonly registry?: MetricsRegistry;
   readonly recovery?: RecoveryMetrics;
   readonly clock?: { now(): Date };
@@ -120,6 +125,10 @@ export function createEngineMetrics(pool: Pool, options: EngineMetricsOptions = 
     name: "dee_leases_reclaimed_total",
     help: "Expired leases the janitor took back, since this process started.",
   });
+  const leading = registry.gauge({
+    name: "dee_leader",
+    help: "1 while this process leads the background loops of a queue, 0 otherwise.",
+  });
 
   registry.beforeRender(async () => {
     const now = clock.now();
@@ -179,6 +188,10 @@ export function createEngineMetrics(pool: Pool, options: EngineMetricsOptions = 
     retries.set({}, Number(retried.rows[0]?.total ?? 0));
 
     reclaimed.set({}, options.recovery?.snapshot().leasesReclaimed ?? 0);
+
+    if (options.leader !== undefined) {
+      leading.set({ queue: options.leader.queue }, options.leader.isLeader() ? 1 : 0);
+    }
 
     const backlog = await readConcurrencyBacklog(pool, {
       limit: options.concurrencyKeys ?? 100,
