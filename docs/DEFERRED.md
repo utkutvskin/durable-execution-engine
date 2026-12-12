@@ -242,3 +242,14 @@ The `sigkill` scenario runs its engine processes on the engine runtime only. The
 ## Chaos over the model leaves some features out (day 71)
 
 The five model workloads (`child-workflows`, `continue-as-new`, `updates`, `external-events`, `reset`) inject only the TCP fault proxy's faults, at the start of step attempts and before operator calls; they do not kill processes or restart Postgres (the `sigkill` and `postgres-restart` scenarios do that for single-step runs only). Resets reach Postgres directly, so a reset whose answer is lost is not exercised. The features of days 41 to 59 without a chaos workload of their own: compaction and snapshots, batch operations, schedules and their policies, concurrency keys, rate limits, debounce and singleton, pause, retention and partition maintenance, payload encryption, and transactional enqueue in embedded mode. The rules that need a run's full history skip a run with a snapshot, so a compacted run is not checked by them. To close these: a workload per feature over the same fault fleet, and the model workloads under `sigkill`.
+
+## Time decisions still taken on a host clock (day 72)
+
+Day 72 moved timers, the timer loop's due check and the worker's extend fallback onto the database's time, and the queue and the janitor were already there (day 36). The day's search for other places where a host clock decides against a database row found these, left as they are because they are outside timers and leases:
+
+- A step task is visible from the deciding host's time, and its payload's `scheduledAt`, which the schedule-to-close timeout counts from, is that time too (`enqueueStepTaskOnClient`, called by the recorder and by `createEngineTaskHandler`). A host whose clock runs fast makes its step tasks wait that much before any worker can take them.
+- A run's run timeout and execution deadline are computed from the API process's clock when the run starts (`run-timeouts.ts`).
+- A sticky claim's expiry is the deciding host's time plus `stickyTimeoutMs` (the recorder's `record_workflow_task` call).
+- `dee_queue_depth` and `dee_timer_lag_seconds` compare rows with the scraping process's clock.
+
+To close this: pass `null` where these take a time, so the SQL falls back to `now()` as the queue does, and add a skewed host clock test for each, like `packages/worker/src/engine/database-time.integration.test.ts`.
