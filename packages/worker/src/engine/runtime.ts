@@ -92,9 +92,9 @@ import {
  * ahead and drops a partition once retention purged every run created in
  * it, after writing it to `archive` or to `archiveDirectory` (see
  * `createPartitionMaintainer`).
- * `engine.metrics` renders the ten engine metrics: task latency is filled
- * from the worker and the reclaimed lease count from the janitor of this
- * engine.
+ * `engine.metrics` renders the eleven engine metrics: task latency is filled
+ * from the worker, the reclaimed lease count from the janitor of this
+ * engine, and `dee_leader` is 1 while this engine leads its queue.
  *
  * Workflow tasks and step tasks run in two separate pools, so steps that take
  * long never hold up a decision: `workflowConcurrency` decisions and
@@ -348,6 +348,7 @@ export function startEngine(options: EngineOptions): Engine {
   const metrics = createEngineMetrics(options.pool, {
     recovery: janitor.metrics,
     queues: [queueName],
+    leader: { queue: queueName, isLeader: () => election?.isLeader ?? true },
     ...(options.clock === undefined ? {} : { clock: options.clock }),
   });
   const concurrency = options.concurrency ?? 4;

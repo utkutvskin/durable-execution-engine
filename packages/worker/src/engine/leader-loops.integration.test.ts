@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createCountingPool, type CountingPool } from "../../../core/src/db/statement-counter.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
+import { parsePrometheusText } from "../../../core/src/observability/prometheus-text.ts";
 import { waitFor } from "../test-support.ts";
 import { startEngine, type Engine } from "./runtime.ts";
 
@@ -80,6 +81,23 @@ describe("background loops on the elected engine", () => {
     followers.forEach(({ counting }) => {
       expect(loopStatements(counting)).toEqual([]);
     });
+  });
+
+  it("reports dee_leader as 1 on the leader and 0 on the other engines", async () => {
+    const group = [boot(), boot(), boot()];
+    await waitFor(() => group.some(({ engine }) => engine.isLeader));
+
+    const values = await Promise.all(
+      group.map(async ({ engine }) => {
+        const parsed = parsePrometheusText(await engine.metrics.render());
+        return parsed.samples.find(
+          (sample) => sample.name === "dee_leader" && sample.labels["queue"] === "elected",
+        )?.value;
+      }),
+    );
+
+    expect(values).toEqual(group.map(({ engine }) => (engine.isLeader ? 1 : 0)));
+    expect(values.filter((value) => value === 1)).toHaveLength(1);
   });
 
   it("moves the loops to another engine when the leader stops", async () => {
