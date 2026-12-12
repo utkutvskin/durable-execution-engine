@@ -101,6 +101,7 @@ describe("run tracing", () => {
     recorder = createResultRecorder(database.pool, undefined, {
       queueName: "default",
       tracing: provider.tracing,
+      clock,
     });
     const steps = new Map<string, StepDefinition>([
       [

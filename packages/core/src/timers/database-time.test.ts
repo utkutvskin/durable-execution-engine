@@ -1,9 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createIsolatedDatabase, type IsolatedSchema } from "../db/test-harness.ts";
+import { createPostgresEventStore } from "../event-store/event-store.ts";
+import { createResultRecorder } from "../idempotency/recorder.ts";
 import { createTimerScheduler } from "./timer-scheduler.ts";
 
 const QUEUE = "default/workflows";
 const SKEW_MS = 10 * 60_000;
+const HOST_FIRE_AT = "2001-01-01T00:00:00.000Z";
 
 describe("timers on database time", () => {
   let database: IsolatedSchema;
@@ -58,6 +61,32 @@ describe("timers on database time", () => {
     return row;
   }
 
+  async function startedFireAt(runId: string): Promise<string | undefined> {
+    const events = await createPostgresEventStore(database.pool).read(runId);
+    const started = events.find((stored) => stored.event.type === "timer_started")?.event;
+    return started?.type === "timer_started" ? started.fireAt : undefined;
+  }
+
+  async function recordTimer(
+    recorder: ReturnType<typeof createResultRecorder>,
+    runId: string,
+    durationMs: number | undefined,
+  ): Promise<void> {
+    await recorder.recordWorkflowTaskResult({
+      runId,
+      taskKey: "task-1",
+      expectedSeq: 0,
+      events: [
+        {
+          type: "timer_started",
+          timerId: "timer-1",
+          fireAt: HOST_FIRE_AT,
+          ...(durationMs === undefined ? {} : { durationMs }),
+        },
+      ],
+    });
+  }
+
   async function insertTimer(runId: string, dueInMs: number): Promise<void> {
     await database.pool.query(
       `insert into timers (run_id, timer_id, fire_at)
@@ -65,6 +94,34 @@ describe("timers on database time", () => {
       [runId, dueInMs],
     );
   }
+
+  it("sets a timer due at the database's time of the decision plus its duration", async () => {
+    const runId = await createRun();
+
+    await recordTimer(createResultRecorder(database.pool), runId, 30_000);
+
+    const row = await timerRow(runId);
+    expect(row.fire_at.getTime() - row.created_at.getTime()).toBe(30_000);
+    expect(await startedFireAt(runId)).toBe(row.fire_at.toISOString());
+  });
+
+  it("keeps the fire time a decision computed when the recorder is given a clock", async () => {
+    const runId = await createRun();
+    const clock = { now: () => new Date(HOST_FIRE_AT) };
+
+    await recordTimer(createResultRecorder(database.pool, undefined, { clock }), runId, 30_000);
+
+    expect((await timerRow(runId)).fire_at.toISOString()).toBe(HOST_FIRE_AT);
+    expect(await startedFireAt(runId)).toBe(HOST_FIRE_AT);
+  });
+
+  it("keeps the recorded fire time of a timer that carries no duration", async () => {
+    const runId = await createRun();
+
+    await recordTimer(createResultRecorder(database.pool), runId, undefined);
+
+    expect((await timerRow(runId)).fire_at.toISOString()).toBe(HOST_FIRE_AT);
+  });
 
   it("fires a timer the database finds due on a host whose clock runs 10 minutes slow", async () => {
     const runId = await createRun();

@@ -355,11 +355,31 @@ function unfoldedProjectionOf(codec: Codec, row: WorkflowTaskRow): RunProjection
  * a `workflow.task` span and every created child run a `workflow.child`
  * span, both under the run's stored `traceparent`. Redelivered, discarded or
  * rolled back tasks emit nothing.
+ *
+ * With `databaseTime` (the default when no `clock` is given), a started
+ * timer that carries its `durationMs` is due at the database's time of the
+ * recording transaction plus that duration: the `timer_started` event and
+ * the timer row both hold that instant, not the one the deciding host
+ * computed from its own clock.
  */
 export interface ResultRecorderOptions {
   readonly queueName?: string;
   readonly tracing?: Tracing;
   readonly clock?: ClockSource;
+  readonly databaseTime?: boolean;
+}
+
+async function withDatabaseFireAt(
+  client: PoolClient,
+  events: readonly WorkflowEvent[],
+): Promise<readonly WorkflowEvent[]> {
+  const result = await client.query<{ now: Date }>("select now() as now");
+  const now = result.rows[0]?.now ?? new Date();
+  return events.map((event) =>
+    event.type === "timer_started" && event.durationMs !== undefined
+      ? { ...event, fireAt: new Date(now.getTime() + event.durationMs).toISOString() }
+      : event,
+  );
 }
 
 /**
@@ -379,6 +399,7 @@ export function createResultRecorder(
 ): ResultRecorder {
   const tracing = recorderOptions.tracing ?? noopTracing;
   const clock = recorderOptions.clock ?? systemClock;
+  const databaseTime = recorderOptions.databaseTime ?? recorderOptions.clock === undefined;
   return {
     async recordStepResult(
       input: RecordStepResultInput,
@@ -450,12 +471,15 @@ export function createResultRecorder(
             SIDE_EFFECT_EVENT_TYPES.has(event.type) ||
             (event.type === "step_scheduled" && recorderOptions.queueName !== undefined),
         );
-      const values = [
+      const timed =
+        databaseTime &&
+        events.some((event) => event.type === "timer_started" && event.durationMs !== undefined);
+      const valuesOf = (recorded: readonly WorkflowEvent[]): unknown[] => [
         input.runId,
         input.taskKey,
         input.expectedSeq,
-        events.map((event) => event.type),
-        events.map((event) => codec.encode(event)),
+        recorded.map((event) => event.type),
+        recorded.map((event) => codec.encode(event)),
         CURRENT_EVENT_VERSION,
         closing,
         input.waitingOn !== undefined,
@@ -464,9 +488,15 @@ export function createResultRecorder(
         clock.now(),
         claimForMs,
       ];
-      const recordOn = async (client: Pool | PoolClient): Promise<WorkflowTaskRow> => {
+      const recordOn = async (
+        client: Pool | PoolClient,
+        recorded: readonly WorkflowEvent[],
+      ): Promise<WorkflowTaskRow> => {
         try {
-          const result = await client.query<WorkflowTaskRow>(RECORD_WORKFLOW_TASK_SQL, values);
+          const result = await client.query<WorkflowTaskRow>(
+            RECORD_WORKFLOW_TASK_SQL,
+            valuesOf(recorded),
+          );
           const row = result.rows[0];
           if (row === undefined) {
             throw new Error(`recording workflow task of run "${input.runId}" returned no row`);
@@ -500,7 +530,7 @@ export function createResultRecorder(
         return { recorded: true, firstSequenceNumber, lastSequenceNumber };
       };
       if (!needsTransaction) {
-        return finish(await recordOn(pool), []);
+        return finish(await recordOn(pool, events), []);
       }
       return withClient(pool, async (client) => {
         const pendingSpans: TraceSpan[] = [];
@@ -516,14 +546,15 @@ export function createResultRecorder(
             await lockEventAddressOnClient(client, namespaceId, eventName, key);
           }
         }
-        const row = await recordOn(client);
+        const recorded = timed ? await withDatabaseFireAt(client, events) : events;
+        const row = await recordOn(client, recorded);
         if (row.outcome !== "recorded") {
           await client.query("commit");
           return finish(row, []);
         }
         const traceparent = row.traceparent;
         const namespaceId = row.namespace_id ?? "";
-        for (const event of events) {
+        for (const event of recorded) {
           if (event.type === "child_started") {
             if (recorderOptions.queueName === undefined) {
               throw new Error("recording a child workflow needs a queueName");
