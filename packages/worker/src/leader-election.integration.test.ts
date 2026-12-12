@@ -153,6 +153,20 @@ describe("leader election through a session advisory lock", () => {
     expect(follower?.events.length).toBeLessThanOrEqual(1);
   });
 
+  it("takes its lost lock back on a later lease period when no one else holds it", async () => {
+    const alone = candidate();
+    await settled([alone]);
+    await alone.sessions.at(-1)?.query("select pg_advisory_unlock_all()");
+
+    await leasePeriod([alone]);
+    expect(alone.election.isLeader).toBe(false);
+    await leasePeriod([alone]);
+
+    expect(alone.election.isLeader).toBe(true);
+    expect(alone.events).toEqual(["elected", "deposed", "elected"]);
+    expect(alone.pids).toHaveLength(1);
+  });
+
   it("hands leadership over on the next attempt after the leader stops", async () => {
     const candidates = [candidate(), candidate()];
     await settled(candidates);
