@@ -1149,7 +1149,7 @@ export function enforceWorkflowTimeout(options: {
 }): Promise<WorkflowTimeoutOutcome>;
 
 // @public
-export const ENGINE_METRIC_NAMES: readonly ["dee_queue_depth", "dee_task_latency_seconds", "dee_step_retries_total", "dee_timer_lag_seconds", "dee_active_workers", "dee_runs", "dee_tasks_quarantined", "dee_leases_reclaimed_total", "dee_concurrency_slots_held", "dee_concurrency_queued_tasks"];
+export const ENGINE_METRIC_NAMES: readonly ["dee_queue_depth", "dee_task_latency_seconds", "dee_step_retries_total", "dee_timer_lag_seconds", "dee_active_workers", "dee_runs", "dee_tasks_quarantined", "dee_leases_reclaimed_total", "dee_concurrency_slots_held", "dee_concurrency_queued_tasks", "dee_leader"];
 
 // @public
 export interface EngineMetrics {
@@ -1168,6 +1168,11 @@ export interface EngineMetricsOptions {
     };
     // (undocumented)
     readonly concurrencyKeys?: number;
+    // (undocumented)
+    readonly leader?: {
+        readonly queue: string;
+        readonly isLeader: () => boolean;
+    };
     // (undocumented)
     readonly queues?: readonly string[];
     // (undocumented)
@@ -2751,6 +2756,8 @@ export interface ResultRecorder {
 export interface ResultRecorderOptions {
     // (undocumented)
     readonly clock?: ClockSource;
+    // (undocumented)
+    readonly databaseTime?: boolean;
     // (undocumented)
     readonly queueName?: string;
     // (undocumented)
@@ -4715,9 +4722,10 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/idempotency/recorder.d.ts:108:5 - (ae-undocumented) Missing documentation for "recorded".
 // dist/idempotency/recorder.d.ts:109:5 - (ae-undocumented) Missing documentation for "outcome".
 // dist/idempotency/recorder.d.ts:110:5 - (ae-undocumented) Missing documentation for "acked".
-// dist/idempotency/recorder.d.ts:168:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/idempotency/recorder.d.ts:169:5 - (ae-undocumented) Missing documentation for "tracing".
-// dist/idempotency/recorder.d.ts:170:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/idempotency/recorder.d.ts:174:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/idempotency/recorder.d.ts:175:5 - (ae-undocumented) Missing documentation for "tracing".
+// dist/idempotency/recorder.d.ts:176:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/idempotency/recorder.d.ts:177:5 - (ae-undocumented) Missing documentation for "databaseTime".
 // dist/invariants/invariant-checker.d.ts:16:5 - (ae-undocumented) Missing documentation for "invariant".
 // dist/invariants/invariant-checker.d.ts:17:5 - (ae-undocumented) Missing documentation for "runId".
 // dist/invariants/invariant-checker.d.ts:18:5 - (ae-undocumented) Missing documentation for "taskId".
@@ -4730,13 +4738,14 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/invariants/invariant-checker.d.ts:42:5 - (ae-undocumented) Missing documentation for "expectedTaskIds".
 // dist/invariants/invariant-checker.d.ts:43:5 - (ae-undocumented) Missing documentation for "at".
 // dist/invariants/invariant-checker.d.ts:89:5 - (ae-undocumented) Missing documentation for "check".
-// dist/observability/engine-metrics.d.ts:27:5 - (ae-undocumented) Missing documentation for "queues".
-// dist/observability/engine-metrics.d.ts:28:5 - (ae-undocumented) Missing documentation for "registry".
-// dist/observability/engine-metrics.d.ts:29:5 - (ae-undocumented) Missing documentation for "recovery".
-// dist/observability/engine-metrics.d.ts:30:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/observability/engine-metrics.d.ts:33:5 - (ae-undocumented) Missing documentation for "concurrencyKeys".
-// dist/observability/engine-metrics.d.ts:41:5 - (ae-undocumented) Missing documentation for "registry".
-// dist/observability/engine-metrics.d.ts:46:5 - (ae-undocumented) Missing documentation for "render".
+// dist/observability/engine-metrics.d.ts:30:5 - (ae-undocumented) Missing documentation for "queues".
+// dist/observability/engine-metrics.d.ts:31:5 - (ae-undocumented) Missing documentation for "leader".
+// dist/observability/engine-metrics.d.ts:35:5 - (ae-undocumented) Missing documentation for "registry".
+// dist/observability/engine-metrics.d.ts:36:5 - (ae-undocumented) Missing documentation for "recovery".
+// dist/observability/engine-metrics.d.ts:37:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/observability/engine-metrics.d.ts:40:5 - (ae-undocumented) Missing documentation for "concurrencyKeys".
+// dist/observability/engine-metrics.d.ts:48:5 - (ae-undocumented) Missing documentation for "registry".
+// dist/observability/engine-metrics.d.ts:53:5 - (ae-undocumented) Missing documentation for "render".
 // dist/observability/health.d.ts:6:5 - (ae-undocumented) Missing documentation for "ready".
 // dist/observability/health.d.ts:7:5 - (ae-undocumented) Missing documentation for "checks".
 // dist/observability/health.d.ts:14:5 - (ae-undocumented) Missing documentation for "live".
