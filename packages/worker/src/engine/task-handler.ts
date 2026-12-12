@@ -68,7 +68,9 @@ export type AnyStepDefinition = StepDefinition<never>;
  * of the queue; a step's own `rateLimit` is checked before it. A step task
  * that a rate limit refuses goes back to the queue until the window frees
  * a slot, without running and without counting an attempt. `rateLimiter`
- * replaces the Postgres limiter both use.
+ * replaces the Postgres limiter both use. `hostClock` is the clock of this
+ * host that decisions and steps read when no `clock` is given (default the
+ * system clock).
  */
 export interface EngineTaskHandlerOptions {
   /**
@@ -84,6 +86,7 @@ export interface EngineTaskHandlerOptions {
   readonly steps: readonly AnyStepDefinition[];
   readonly buildId?: string;
   readonly clock?: ClockSource;
+  readonly hostClock?: ClockSource;
   readonly random?: RandomSource;
   readonly stepTimers?: TimeoutTimers;
   readonly tracing?: Tracing;
@@ -185,7 +188,7 @@ function openStepIds(events: readonly WorkflowEvent[]): WorkflowEvent[] {
  * fails the task, because the decision is already recorded.
  */
 export function createEngineTaskHandler(options: EngineTaskHandlerOptions): TaskHandler {
-  const clock = options.clock ?? systemClock;
+  const clock = options.clock ?? options.hostClock ?? systemClock;
   const random = options.random ?? systemRandomSource;
   const payloadCodec = options.payloadCodec ?? identityPayloadCodec;
   const store: EventStore = createPostgresEventStore(options.pool);

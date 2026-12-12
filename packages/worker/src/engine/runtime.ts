@@ -127,6 +127,11 @@ import {
  * passes only on `Engine.tick`. The first passes the timer, schedule,
  * partition and heartbeat loops take at start still run; a tick queues
  * behind them.
+ *
+ * `clock` (tests only) replaces time everywhere, the database's included.
+ * `hostClock` (default the system clock) is this host's own view of time:
+ * it is what `ctx.now()` reads and what a decision measures from. It is
+ * ignored when `clock` is given.
  */
 export interface EngineOptions {
   readonly pool: Pool;
@@ -171,6 +176,7 @@ export interface EngineOptions {
   readonly sessionConnectionString?: string;
   readonly manual?: boolean;
   readonly clock?: ClockSource;
+  readonly hostClock?: ClockSource;
   readonly random?: RandomSource;
   readonly tracing?: Tracing;
   readonly onDecision?: (decision: DecisionReport) => void;
@@ -316,6 +322,7 @@ export function startEngine(options: EngineOptions): Engine {
     workflows: batch === undefined ? options.workflows : [...options.workflows, batch.workflow],
     steps: batch === undefined ? options.steps : [...options.steps, ...batch.steps],
     ...clockOption,
+    ...(options.hostClock === undefined ? {} : { hostClock: options.hostClock }),
     ...(options.payloadCodec === undefined ? {} : { payloadCodec: options.payloadCodec }),
     ...(options.random === undefined ? {} : { random: options.random }),
     ...(options.buildId === undefined ? {} : { buildId: options.buildId }),
