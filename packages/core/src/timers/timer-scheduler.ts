@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import { CURRENT_EVENT_VERSION } from "../event-store/event-version.ts";
 import { jsonCodec, type Codec } from "../event-store/codec.ts";
-import { systemClock, type ClockSource } from "../workflow/sources.ts";
+import type { ClockSource } from "../workflow/sources.ts";
 import { noopTracing, type Tracing } from "../observability/tracing.ts";
 import { createMonotonicClock } from "./monotonic-clock.ts";
 import { rollbackQuietly } from "../db/transaction.ts";
@@ -196,12 +196,16 @@ function timeoutFiredTimer(timer: DueTimerRow, now: Date): FiredTimer {
 }
 
 /**
- * Creates a `TimerScheduler` over `pool`. The clock is wrapped in a
- * monotonic clock, so a wall clock stepped backwards can delay a timer but
- * never reverse a decision that was already taken.
+ * Creates a `TimerScheduler` over `pool`. Without `clock`, a tick judges
+ * which timers are due by the database's time, read once per tick, so a
+ * host whose own clock is off fires timers neither early nor late. A
+ * `clock` replaces it, which is how tests move time without waiting. Either
+ * reading is wrapped in a monotonic clock, so a clock stepped backwards can
+ * delay a timer but never reverse a decision that was already taken.
  */
 export function createTimerScheduler(pool: Pool, options: TimerSchedulerOptions): TimerScheduler {
-  const clock = createMonotonicClock(options.clock ?? systemClock);
+  let databaseReading = new Date(0);
+  const clock = createMonotonicClock(options.clock ?? { now: () => databaseReading });
   const codec = options.codec ?? jsonCodec;
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   const tracing = options.tracing ?? noopTracing;
@@ -370,8 +374,16 @@ export function createTimerScheduler(pool: Pool, options: TimerSchedulerOptions)
     }
   }
 
+  async function readNow(): Promise<Date> {
+    if (options.clock === undefined) {
+      const result = await pool.query<{ now: Date }>("select clock_timestamp() as now");
+      databaseReading = result.rows[0]?.now ?? databaseReading;
+    }
+    return clock.now();
+  }
+
   async function tick(): Promise<TickReport> {
-    const now = clock.now();
+    const now = await readNow();
     const fired: FiredTimer[] = [];
     let cancelled = 0;
     while (fired.length + cancelled < batchSize) {
