@@ -106,6 +106,70 @@ describe("a failing heartbeat", () => {
   });
 });
 
+describe("a heartbeat that fails after a slow answer", () => {
+  it.fails("counts the lease from when the confirming heartbeat was sent", async () => {
+    let reason: unknown;
+    const { queue, time, worker } = setup(async (_task, { signal }) => {
+      await untilAborted(signal);
+      reason = signal.reason;
+    });
+    const slow = createDeferred();
+    const extend = queue.extend.bind(queue);
+    queue.extend = async (taskId, leaseToken, visibilityTimeoutMs) => {
+      const held = await extend(taskId, leaseToken, visibilityTimeoutMs);
+      if (queue.extended.length === 1) {
+        await slow.promise;
+      }
+      return held;
+    };
+    queue.add(1);
+    worker.start();
+    await waitFor(() => worker.activeCount === 1);
+
+    time.advance(3000);
+    await waitFor(() => queue.extended.length === 1);
+    time.advance(6000);
+    slow.resolve();
+    await waitFor(() => time.pendingDelays().includes(3000));
+    queue.extendError = new Error("connection reset");
+    time.advance(3000);
+    await waitFor(() => worker.activeCount === 0);
+
+    expect(reason).toBeInstanceOf(LeaseLostError);
+    await worker.stop();
+  });
+
+  it.fails("counts the first lease from when the poll that took it was sent", async () => {
+    let reason: unknown;
+    const { queue, time, worker } = setup(async (_task, { signal }) => {
+      await untilAborted(signal);
+      reason = signal.reason;
+    });
+    const slow = createDeferred();
+    const dequeue = queue.dequeue.bind(queue);
+    queue.dequeue = async (options) => {
+      const tasks = await dequeue(options);
+      if (tasks.length > 0) {
+        await slow.promise;
+      }
+      return tasks;
+    };
+    queue.extendError = new Error("connection reset");
+    queue.add(1);
+    worker.start();
+    await waitFor(() => queue.dequeueLimits.length === 1);
+    time.advance(6000);
+    slow.resolve();
+    await waitFor(() => worker.activeCount === 1);
+
+    time.advance(3000);
+    await waitFor(() => worker.activeCount === 0);
+
+    expect(reason).toBeInstanceOf(LeaseLostError);
+    await worker.stop();
+  });
+});
+
 describe("a shutdown that drops a step", () => {
   it("aborts the step and nacks only after the handler has settled", async () => {
     const order: string[] = [];
