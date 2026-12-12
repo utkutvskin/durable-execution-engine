@@ -64,7 +64,11 @@ export function nackDelayFor(attempts: number, backoff: NackBackoff): number {
  *   run out, and a result the handler reports before then still counts.
  * - A heartbeat that cannot reach the queue for a whole `visibilityTimeoutMs`
  *   aborts the task's signal with a `LeaseLostError`, because the lease has
- *   expired by then whether the queue says so or not.
+ *   expired by then whether the queue says so or not. That timeout counts
+ *   from when the poll or the heartbeat that last confirmed the lease was
+ *   sent, never from its answer: the queue set the lease's end by its own
+ *   time when it got the request, so a slow answer cannot make the worker
+ *   believe in a lease longer than the one the queue granted.
  * - A handler that outlives its lease is a zombie attempt and is reported to
  *   `onError` as a `ZombieAttemptError` carrying the task id: after a lost
  *   lease, when the handler has not settled `abortGraceMs` after the abort
@@ -169,6 +173,11 @@ export interface Worker {
 
   /** The number of tasks currently running. */
   readonly activeCount: number;
+}
+
+interface LeasedBatch {
+  readonly tasks: LeasedTask[];
+  readonly requestedAt: number;
 }
 
 interface RunningTask {
@@ -374,6 +383,7 @@ export function createWorker(options: WorkerOptions): Worker {
 
   async function beat(running: RunningTask): Promise<void> {
     running.heartbeat = undefined;
+    const sentAt = config.clock.now().getTime();
     let leaseHeld: boolean;
     try {
       leaseHeld = await leases.extend({
@@ -381,7 +391,7 @@ export function createWorker(options: WorkerOptions): Worker {
         leaseToken: running.task.leaseToken,
       });
       if (leaseHeld) {
-        running.leaseConfirmedAt = config.clock.now().getTime();
+        running.leaseConfirmedAt = sentAt;
       }
     } catch (error) {
       config.onError(error);
@@ -477,12 +487,12 @@ export function createWorker(options: WorkerOptions): Worker {
     release(running);
   }
 
-  function launch(task: LeasedTask): RunningTask {
+  function launch(task: LeasedTask, requestedAt: number): RunningTask {
     const running: RunningTask = {
       task,
       controller: new AbortController(),
       heartbeat: undefined,
-      leaseConfirmedAt: config.clock.now().getTime(),
+      leaseConfirmedAt: requestedAt,
       finished: false,
       dropped: false,
       settled: false,
@@ -517,13 +527,15 @@ export function createWorker(options: WorkerOptions): Worker {
     }
   }
 
-  async function dequeueBatch(free: number): Promise<LeasedTask[]> {
+  async function dequeueBatch(free: number): Promise<LeasedBatch> {
+    const none: LeasedBatch = { tasks: [], requestedAt: 0 };
     try {
       const budget = await resolveBudget(free);
       if (budget <= 0) {
-        return [];
+        return none;
       }
-      return await config.queue.dequeue({
+      const requestedAt = config.clock.now().getTime();
+      const tasks = await config.queue.dequeue({
         queueName: config.queueName,
         visibilityTimeoutMs: config.visibilityTimeoutMs,
         limit: budget,
@@ -535,13 +547,14 @@ export function createWorker(options: WorkerOptions): Worker {
           ? { stickyFor: config.identity.id }
           : {}),
       });
+      return { tasks, requestedAt };
     } catch (error) {
       config.onError(error);
-      return [];
+      return none;
     }
   }
 
-  function dequeueFree(): Promise<LeasedTask[]> {
+  function dequeueFree(): Promise<LeasedBatch> {
     const next = dequeuing.then(() => dequeueBatch(config.concurrency - inFlight.size));
     dequeuing = next;
     return next;
@@ -558,7 +571,7 @@ export function createWorker(options: WorkerOptions): Worker {
         await waitForWake();
         continue;
       }
-      const tasks = await dequeueFree();
+      const { tasks, requestedAt } = await dequeueFree();
       if (!isRunning()) {
         await releaseUnstarted(tasks);
         return;
@@ -566,7 +579,7 @@ export function createWorker(options: WorkerOptions): Worker {
       if (tasks.length > 0) {
         pollDelay = config.pollIntervalMs;
         tasks.forEach((task) => {
-          launch(task);
+          launch(task, requestedAt);
         });
         continue;
       }
@@ -663,12 +676,12 @@ export function createWorker(options: WorkerOptions): Worker {
       if (isClosing()) {
         return 0;
       }
-      const tasks = await dequeueFree();
+      const { tasks, requestedAt } = await dequeueFree();
       if (isClosing()) {
         await releaseUnstarted(tasks);
         return 0;
       }
-      const launched = tasks.map(launch);
+      const launched = tasks.map((task) => launch(task, requestedAt));
       await Promise.all(launched.map((running) => running.done));
       return launched.length;
     },

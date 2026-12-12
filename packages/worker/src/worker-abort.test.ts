@@ -107,7 +107,7 @@ describe("a failing heartbeat", () => {
 });
 
 describe("a heartbeat that fails after a slow answer", () => {
-  it.fails("counts the lease from when the confirming heartbeat was sent", async () => {
+  it("counts the lease from when the confirming heartbeat was sent", async () => {
     let reason: unknown;
     const { queue, time, worker } = setup(async (_task, { signal }) => {
       await untilAborted(signal);
@@ -139,7 +139,7 @@ describe("a heartbeat that fails after a slow answer", () => {
     await worker.stop();
   });
 
-  it.fails("counts the first lease from when the poll that took it was sent", async () => {
+  it("counts the first lease from when the poll that took it was sent", async () => {
     let reason: unknown;
     const { queue, time, worker } = setup(async (_task, { signal }) => {
       await untilAborted(signal);
