@@ -1,10 +1,18 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  ARCHIVE_FILE,
+  DEFERRED_FILE,
   checkDeferredTable,
   closingCommits,
+  countDeferred,
   parseArchiveEntries,
   parseTable,
 } from "../../scripts/deferred-table-lib.mjs";
+
+const root = path.resolve(import.meta.dirname, "..", "..");
 
 const ARCHIVE = [
   "# Deferred entries up to day 72",
@@ -119,5 +127,39 @@ describe("the deferred table check", () => {
         ),
       ),
     ).toEqual(["83cfba9"]);
+  });
+});
+
+describe("docs/DEFERRED.md", () => {
+  it("has a row for every one of the 52 entries the archive keeps", () => {
+    const counted = countDeferred(root);
+    expect(counted.problems).toEqual([]);
+    expect(counted.entries).toBe(52);
+    expect(counted.rows).toBeGreaterThanOrEqual(counted.entries);
+  });
+
+  it("keeps the archive's entries in the order and with the days they were written", () => {
+    const entries = parseArchiveEntries(readFileSync(path.join(root, ARCHIVE_FILE), "utf8"));
+    expect(entries.map((entry) => entry.number)).toEqual(
+      Array.from({ length: 52 }, (_, index) => index + 1),
+    );
+    expect(entries.every((entry) => entry.day !== undefined)).toBe(true);
+    expect(entries[0]?.title).toBe("Jaeger check of the span tree (day 24)");
+    expect(entries.at(-1)?.title).toBe("Time decisions still taken on a host clock (day 72)");
+  });
+
+  it("prints the counts from the script and exits 0", () => {
+    const output = execFileSync(
+      process.execPath,
+      [path.join(root, "scripts", "deferred-table.mjs")],
+      {
+        encoding: "utf8",
+      },
+    );
+    expect(output).toMatch(
+      new RegExp(
+        `^52 entries in ${ARCHIVE_FILE}, \\d+ rows in ${DEFERRED_FILE}: \\d+ open, \\d+ frozen, \\d+ closed\\n$`,
+      ),
+    );
   });
 });
