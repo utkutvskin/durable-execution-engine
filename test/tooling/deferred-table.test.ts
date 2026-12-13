@@ -14,6 +14,18 @@ import {
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 
+function git(...args: readonly string[]): string {
+  return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+}
+
+function hasCompleteHistory(): boolean {
+  try {
+    return git("rev-parse", "--is-shallow-repository") === "false";
+  } catch {
+    return false;
+  }
+}
+
 const ARCHIVE = [
   "# Deferred entries up to day 72",
   "",
@@ -161,5 +173,20 @@ describe("docs/DEFERRED.md", () => {
         `^52 entries in ${ARCHIVE_FILE}, \\d+ rows in ${DEFERRED_FILE}: \\d+ open, \\d+ frozen, \\d+ closed\\n$`,
       ),
     );
+  });
+
+  it.skipIf(!hasCompleteHistory())("names a commit of this repository for every closed row", () => {
+    const rows = parseTable(readFileSync(path.join(root, DEFERRED_FILE), "utf8"));
+    const commits = closingCommits(rows);
+    expect(commits.length).toBeGreaterThan(0);
+    const missing = commits.filter((commit) => {
+      try {
+        git("cat-file", "-e", `${commit}^{commit}`);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(missing).toEqual([]);
   });
 });
