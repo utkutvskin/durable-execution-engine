@@ -118,4 +118,29 @@ describe("a workflow task delivered again after its decision was recorded", () =
     expect(reports.map((report) => report.recordedEvents)).toEqual([0]);
     expect(await stepsOf(runId)).toEqual({ scheduled: ["step-1"], tasked: ["step-1"] });
   });
+
+  it("completes the run with each step scheduled, run and completed once", async () => {
+    const { runId, first } = await redeliverFirstTaskAfterFirstStep();
+    await queue.ack(first.id, first.leaseToken);
+
+    await handleAndAck(await takeOne("WORKFLOW_TASK"));
+    await handleAndAck(await takeOne("STEP_TASK"));
+    await handleAndAck(await takeOne("WORKFLOW_TASK"));
+
+    const run = await pool.query<{ status: string; result: unknown }>(
+      "select status, result from workflow_runs where id = $1",
+      [runId],
+    );
+    expect(run.rows[0]).toEqual({ status: "COMPLETED", result: 3 });
+    expect(await stepsOf(runId)).toEqual({
+      scheduled: ["step-1", "step-2"],
+      tasked: ["step-1", "step-2"],
+    });
+    const completed = await pool.query<{ step_id: string }>(
+      `select payload->>'stepId' as step_id from run_events
+       where run_id = $1 and event_type = 'step_completed' order by sequence_number`,
+      [runId],
+    );
+    expect(completed.rows.map((row) => row.step_id)).toEqual(["step-1", "step-2"]);
+  });
 });
