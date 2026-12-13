@@ -1262,3 +1262,19 @@ Rejected: SIGKILL or a Postgres restart for the new workloads, which day 70 alre
 Rejected: computing `fire_at` in the timers insert from the duration alone, which would leave the event's `fireAt` disagreeing with the row; an async `ClockSource` read from the database for every component, which would change every interface that takes a clock; measuring the clock offset between host and database and correcting by it, which is still a host clock between two measurements.
 
 **Consequence:** a host clock 10 minutes fast or slow no longer moves a sleep (`packages/worker/src/engine/database-time.integration.test.ts`), and a leader whose lock was released steps down within one lease period (`leader-election.integration.test.ts`). The timer loop costs one more round trip per tick. A history recorded on database time holds a `fireAt` that the decision itself never saw; nothing reads `fireAt` but the recorder. Step task visibility, run timeouts, sticky claim expiry and two metrics still use a host clock (`docs/DEFERRED.md`, day 72).
+
+## ADR-0082: deferred work as one table of edges, with the prose kept in an archive
+
+**Context:** by day 72 `docs/DEFERRED.md` held 52 sections of prose, one per day that left work open. Many sections named five to ten separate edges in one paragraph, some edges had been closed by later days without the section changing, and nothing said which edges belonged to a feature `docs/REVIEW-0.2.md` froze. Day 73 asks for one table someone can sort, with every former entry kept.
+
+**Decision:**
+
+- The 52 sections move unchanged into `docs/process/DEFERRED-ARCHIVE.md`, each heading numbered `E01` to `E52` in file order. That file is not updated again.
+- `docs/DEFERRED.md` holds one table with the columns id, area, kind, day, edge and status. A row's id is `E<entry>.<n>`, so each archived entry splits into as many rows as it named edges, and a row leads back to its full text. An edge found later takes the next free entry number and needs no archived section.
+- The status is `open`, `frozen` or `closed` with the commit that closed it. `frozen` marks an edge of a feature the review froze: such an edge is not closed by extending the feature. A bug in a frozen feature stays `open`, because a freeze stops growth, not fixes.
+- `scripts/deferred-table.mjs` counts the archived entries and the rows and fails when an entry has no row, when ids repeat or skip, when a row's day differs from its entry's, or when an area, kind or status is unknown. `test/tooling/deferred-table.test.ts` runs the same check, compares the freeze list with the review, and checks that each closing commit exists where the clone has full history.
+- The allow list of fixed sleeps stays a section of its own under its old heading, because `scripts/fixed-sleeps-lib.mjs` reads it.
+
+Rejected: one row per archived entry, which keeps the paragraphs that cannot be sorted; deleting closed rows, which loses the commit that closed an edge; a closing commit checked on CI too, which needs a full clone in every job.
+
+**Consequence:** 202 rows: 135 open, 46 frozen and 21 closed at the close of day 73, 15 of them closed this month. Closing an edge is a one-cell change with its commit. A row's one line is shorter than the prose it came from; the archive is where the reasons and the ways to close an edge are.
