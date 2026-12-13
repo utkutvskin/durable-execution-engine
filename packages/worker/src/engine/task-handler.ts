@@ -170,7 +170,10 @@ function openStepIds(events: readonly WorkflowEvent[]): WorkflowEvent[] {
  * makes sure every scheduled step that has no result has a `STEP_TASK`. The
  * recorder already creates the step task in the transaction of the
  * `step_scheduled` event; the check on a suspended decision heals only step
- * tasks lost by other means, such as a task row removed by an operator. A
+ * tasks lost by other means, such as a task row removed by an operator, and
+ * only for `step_scheduled` events that are in the history: a decision the
+ * recorder did not record (a redelivered task whose key already has a result)
+ * gives no step a task. A
  * `STEP_TASK` runs the step with its retry policy and timeout, records the
  * result (a step that used all its attempts records `step_failed`) and
  * enqueues a `WORKFLOW_TASK` so the run moves on. Tasks of closed
@@ -393,7 +396,10 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
       source,
     });
     if (decision.outcome === "suspended") {
-      await ensureStepTasks(run.namespace_id, task.runId, [...recordedHistory, ...events]);
+      await ensureStepTasks(run.namespace_id, task.runId, [
+        ...recordedHistory,
+        ...(recorded.recorded ? events : []),
+      ]);
     }
   }
 

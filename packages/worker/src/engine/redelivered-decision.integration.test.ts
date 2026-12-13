@@ -112,7 +112,7 @@ describe("a workflow task delivered again after its decision was recorded", () =
     };
   }
 
-  it.fails("gives no task to a step its unrecorded decision scheduled", async () => {
+  it("gives no task to a step its unrecorded decision scheduled", async () => {
     const { runId, reports } = await redeliverFirstTaskAfterFirstStep();
 
     expect(reports.map((report) => report.recordedEvents)).toEqual([0]);
