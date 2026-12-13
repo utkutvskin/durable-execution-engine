@@ -12,7 +12,7 @@ v0.2.0 is a single-database engine that a team can adopt: published packages and
 
 ## Deferred from v0.2
 
-These were named in a day's scope and not finished or not proven. Each has an entry in `docs/DEFERRED.md` that says what is missing.
+These were named in a day's scope and not finished or not proven. Each has one or more rows in the table of `docs/DEFERRED.md`, and the full text of its entry is in `docs/process/DEFERRED-ARCHIVE.md`.
 
 - **Publishing for real.** The release pipeline publishes nothing until the owner does the one-time npm and GHCR steps of `docs/RELEASING.md`, and the release tags are pushed by the owner because the agent sessions cannot push tags.
 - **Statements per run.** The engine's own three-step run still takes more statements than the benchmark's recorder path; folding the reads before a step and the markers after a decision is the next throughput lever (`docs/BENCHMARKS.md`).
