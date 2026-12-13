@@ -1,255 +1,228 @@
 # Deferred
 
-Work that a day's scope named and that could not be finished or proven in its session. Each entry says what is missing and why.
-
-## Jaeger check of the span tree (day 24)
-
-The "Done when" item for day 24 asks for a run with a child workflow to appear in Jaeger as one unbroken span tree. The compose file now starts Jaeger (`docker compose up -d jaeger`), but the session that built the day had no Docker daemon, so the tree was verified against an in-memory exporter instead: one trace id, one root, every parent present, in `packages/core/src/observability/run-tracing.test.ts`. The OTLP exporter and the Jaeger UI were not exercised. To close this: run a traced parent and child workflow with `createTracingProvider({ otlpEndpoint })` against the compose Jaeger and confirm the tree in the UI.
-
-## Chaos faults that need control of the server (day 27)
-
-The chaos suite injects most faults in front of Postgres (see ADR-0037). Since day 70 the `postgres-restart` scenario stops and starts a real server under load (ADR-0079); it runs with `fsync` off, so it is a crashed server process, not a power cut. Still not covered: a real fsync stall or a full disk, a power cut that loses unflushed writes, and packet loss between hosts. To close this: run the same scenarios against a server with `fsync` on whose data directory sits on a throttled or size-limited device.
-
-## Broken connections returned to the pool (day 27)
-
-Code that takes a client with `pool.connect()` releases it with `client.release()`. When the connection died while the client was held, the client goes back into the pool and the next statement on it fails once before pg drops it. The engine survives this because a failed task is redelivered, but a statement fails that did not need to. To close this: release with `client.release(error)` in the catch paths of the recorder, the timer scheduler, the schedule manager and the projection store, or evict a client in `createPool` when it reports an error.
-
-## Benchmarks on more than one machine (day 28)
-
-`docs/BENCHMARKS.md` is measured with the benchmark process and Postgres on one 4 core machine with default settings. Not measured: workers on separate hosts, a remote database, a tuned Postgres (`shared_buffers`, `synchronous_commit`), and runs that execute through the workflow decision loop (the benchmark drives the recorder directly, as the chaos suite does). The statements per run (about 47) are the main lever left; see the "What to try next" list in that file. To close this: run `pnpm run bench` against a Postgres in compose from a second machine and add the figures next to the local ones.
-
-## The packages are not on npm yet (day 41)
-
-Every package builds to `dist` and the packed tarballs install into an empty directory and run `npx wf dev` (the `packages` job of `ci.yml`), so the old limit of running only from a checkout is gone. They are not published to a registry yet. The release pipeline exists since day 42 (`docs/RELEASING.md`) but needs the owner's one-time npm and GHCR steps. To close this: do those steps, push a release tag and install from the registry instead of from tarballs.
-
-## Examples against a real provider and warehouse (day 29)
-
-The payment gateway and the warehouse of the examples are in memory, so the demos prove the workflows, the compensation, the retries and the idempotence of the steps, not an integration. Nothing deploys the examples as a separate worker process; `wf worker --module examples/payment-saga/src/index.ts` is the way to run one. To close this: add a gateway implementation over a real sandbox API and a warehouse over a second Postgres schema, and run the demos against them.
-
-## The image was not built and is not published (day 30)
-
-The Dockerfile and the compose `engine` profile were written in a session without a Docker daemon. The build steps were reproduced outside Docker (see ADR-0040), but `docker build` has not run, and the image is not pushed anywhere. The `docker` job in CI builds it and, since day 39, runs the split services (two migrations together, an `api` container, two `worker` containers, the payment saga, a metrics check and the compose services); the day 39 session had a `docker compose config` check but no daemon either, so the first CI result of that job is the first time those steps run. The tag triggered workflow that pushes the image exists since day 42 (`docs/RELEASING.md`); its push step has not run. To close this: do the GHCR steps in that file and push a release tag.
-
-## The release object (day 30)
-
-`CHANGELOG.md` holds the release note. The annotated tag `v0.1.0` is on `origin`, on commit `67c63c9` (`chore(repo): license under apache-2.0`, ADR-0041); the owner pushed it, because the session git proxy rejects tag pushes from agent sessions. A GitHub release object is not created yet, and the session tools cannot create one. To close this: in GitHub, draft a release from the `v0.1.0` tag and paste the `0.1.0` section of `CHANGELOG.md`.
-
-## Production entry points of the cli (day 30, mostly closed on day 39)
-
-`wf serve` runs the API alone and `wf serve` and `wf worker` take pool size, log level and format, a tracing endpoint, quotas (serve), the compactor schedule and a health port (worker). What is still missing is an admin command for namespaces, keys and quotas: `wf serve` can register one key from `WF_API_KEY` and set the quotas of its namespace, nothing lists, rotates or revokes keys. To close this: see "Next" in `docs/ROADMAP.md`.
-
-## Real-time pacing in polling test loops (day 31)
-
-The `setTimeout(resolve, 10)` and `setTimeout(resolve, 25)` calls that remain in `packages/worker/src/engine/engine.integration.test.ts`, `examples/etl-pipeline/src/etl-pipeline.integration.test.ts`, `examples/payment-saga/src/payment-saga.integration.test.ts` and `packages/cli/src/cli.integration.test.ts` are not waits for a clock: each one yields between two polls of a run that a real engine loop is advancing, while the test moves a shiftable fake clock. They bound how fast the test polls, not how long it waits, and the loops end on the run status. To close this: give the engine a manual tick (`runOnce`) so the tests drive the loops instead of polling, then delete the yields. The other `setTimeout` matches in tests are fakes or assertions about the sandbox and are not waits. `examples/hello` no longer waits on real time: it polls the run history for `timer_started`.
-
-## Limits of the sandbox and of the recorded context values (day 32)
-
-- The sandbox refuses the globals by looking them up at call time. Code that saved a reference before a decision (`const now = Date.now` at module load, `import { randomUUID } from "node:crypto"`, a library that captured `setTimeout`) reaches the real function unnoticed. `ctx.now()`, `ctx.random()` and `ctx.uuid()` are the only supported sources.
-- The check for workflow code that is still active after quiescence follows the async resources (timers, file and network requests) created inside the decision's call chain. It does not see a non-`ctx` promise that is already settled and will only resume later through another decision's context, nor work done by a native callback that does not propagate async context.
-- Every `ctx.now()` call adds a `time_recorded` event, so code that reads the time in a loop lengthens its history. A cheaper form (one marker per decision) is possible but would tie the answer of a call to the decision it was first reached in.
-- `ctx.random()` and `ctx.uuid()` depend on the order of value calls in the workflow (ADR-0042); a code change that reorders them changes later values and is not detected, because nothing about them is recorded.
-
-## Command matching limits (day 33)
-
-Cancellation is still read from the whole history: once a `cancel_requested` event exists, a wait for a command the history does not hold rejects at the call, not at the position of the cancel event. A cancel that arrived between two commands is therefore replayed as if it came first. The property test generates steps, sleeps, signals and signal-reacting branches, not `ctx.select`, `ctx.all`, children, patches or cancellation, which the live session does not resume; the cold replay of those is covered by the existing decision tests only.
-
-## Step tasks of a lost step are healed only by a workflow task (day 34)
-
-The recorder creates the `STEP_TASK` of a `step_scheduled` event in the same transaction as the event, so a crash no longer delays a step. If a step task row is lost by other means (an operator deleting it, a manual prune), only the next workflow task of the run recreates it, through the check on a suspended decision, and a run waiting only on that step gets such a task from the janitor after the stalled run grace. The recorder also creates no task when it is built without a `queueName`; the chaos harness and the benchmark build it that way and enqueue themselves. To close this: give the janitor a check for open steps without a task.
-
-## Read-only database paths still return clients after any error (day 34)
-
-`withClient` and `withTransaction` destroy a client only when its rollback also fails. The read-only paths that do not open a transaction (the invariant checker, the projection read) destroy the client on any error, which is safe but discards healthy connections after an ordinary SQL error. To close this: classify the error by its code and destroy the client only for connection errors.
-
-## Parked tasks and waiting runs have no operator surface (day 35)
-
-A task parked for a code or deployment error (`NonDeterminismError`, `VersionMismatchError`, an unknown workflow type) and a run marked `waiting_on` can be read only through `Janitor.listQuarantined` and the `workflow_runs` column. The API, the CLI and the UI do not list or release them, and no metric counts parked tasks by reason. A lost enqueue on a path that ends a wait (a signal, a child result) is no longer healed by the janitor for a marked run. To close this: an API route and CLI command for quarantined tasks, and a slow safety sweep of waiting runs.
-
-## Queue routing, database time and abort limits (day 36)
-
-- Moving a run between queues has no API; `workflow_runs.queue_name` is updated by hand and open tasks keep the old queue. `wf` and the API serve one queue per process, so a two-pool setup needs two API processes or a queue argument on the start route.
-- The "two engines on different queues" proof is at component level (timer, signal, cancel, close, janitor and schedule manager against one database), not two `startEngine` instances over a long run.
-- Timers and schedules still read the host or injected clock for their due check; only the task queue and the janitor use database time. A fast host can fire a timer or a trigger early by its skew.
-- Catch-up instants skipped by `latest_only` or by the window are not recorded in `schedule_triggers`, so nothing shows how many were dropped. Finding the latest instant steps through every missed minute, which is slow for a schedule that was off for years.
-- A step that ignores its abort signal keeps running after its lease is lost; the engine stops waiting for it, but only the step's own code can stop its side effects.
-- `ERRORED` schedules have no API, CLI or UI surface yet.
-
-## Timeouts, requeue and compacted queries (day 37)
-
-- Timeouts are set per run at creation (API start, child options). A workflow definition cannot declare a default, and schedules cannot set them, so a scheduled run is unbounded.
-- A requeued dead letter is acknowledged without running the step, so the dead letter queue is now an inspection list, not a retry path. A resume flow (run the step again and let a waiting workflow continue) would need a new event kind and a design for workflows that already moved on.
-- `queryRun` on a compacted run rejects with `RunHistoryCompactedError`; answering it would need the query handler state kept in the snapshot or the history kept for replay.
-- `compensation_failed` is not shown in the web UI timeline as a special row, and the live session treats the new event kinds as unsupported, which makes a run that cancels replay from the top once.
-- The step `details` are the own enumerable JSON-serializable properties; values that do not serialize (functions, bigint, cycles) are dropped silently.
-
-## API, UI and CLI hardening (day 38)
-
-- API keys still have no expiry, no `last_used_at`, no scopes and no admin endpoint, and `issue` still creates a namespace silently (`docs/REVIEW.md` section 4, item 8). Only the items of the day's scope were done.
-- The throttle counts failures per socket address, so clients behind one proxy or NAT share a budget, and a valid key from a throttled address is refused until the window ends. Reading `x-forwarded-for` needs a trusted proxy setting that does not exist. The counters live in process memory, so the budget is per API process.
-- `metricsCacheMs` defaults to 0 and `maxStreamsPerNamespace`, `maxStreamLifetimeMs` and the throttle are options of `createApiHandler`; no bundled process sets metrics caching or a metrics token yet (the entry points are day 39).
-- A run stream reads each slice whole: a history of hundreds of thousands of events arrives in one `slice` event. The page limit applies to `/history` only.
-- `dee_task_latency_seconds` and `dee_leases_reclaimed_total` are still not filled by a bundled process, and `/metrics` still runs its aggregates on every uncached scrape.
-- `maskSensitiveFields` stays unwired; the documentation now says so. Masking in the UI and the API would change what operators can debug.
-- The UI cancel and requeue confirmations use the browser `confirm` dialog, which a page cannot style and a test must answer.
-- `wf worker` can still spawn `docker compose` in production, and `migrateUp` still takes no lock (review items 1 and 2; day 39).
-
-## Metrics of a worker are scraped one by one (day 39)
-
-`dee_task_latency_seconds` and `dee_leases_reclaimed_total` live in the memory of the process that observed them, so the API process shows neither and a fleet needs every worker scraped and summed. A shared place for them (a table the workers flush into, or a push gateway) would make one scrape complete. The API's failed authentication throttle and rate limit are also per process (ADR-0048, ADR-0033).
-
-## Sticky claims cost a write per decision (day 39)
-
-A worker refreshes its claim on a run after every decision that leaves the run open (`run_stickiness` upsert) and deletes it when the run closes. That is one statement per workflow task. The claim is not checked against the cache: a worker whose cache evicted the run still holds the claim until it expires (60 seconds by default) and the other workers wait for it. Releasing the claim on eviction, and measuring the write against the replay it saves, are open.
-
-## The v0.1.1 tag (day 40)
-
-The session could not push the annotated tag `v0.1.1`, so it is not on `origin`. `CHANGELOG.md` holds the release note. To publish it, from a clone of the repository with the commit of `chore(release): v0.1.1` checked out on `main`:
-
-```sh
-git checkout main && git pull --ff-only
-git tag -a v0.1.1 -m "v0.1.1" "$(git log --format=%H --grep='^chore(release): v0.1.1' -n 1)"
-git push origin v0.1.1
-```
-
-The commit hash is also written in `STATE.md`, day 40.
-
-## Chaos limits (day 40)
-
-The engine scenarios inject faults through checkpoints of the step handler, moved clocks, proxies and a frozen process; they do not kill a process at an arbitrary instruction. The workloads use one step, one sleep or one signal wait; since day 71 child workflows, continue-as-new, updates, external events and reset have workloads of their own (ADR-0080), compaction does not. A run that carries the waiting marker is never reported as stalled, so the checker cannot tell a signal that never arrives from one that is late. The nightly workflow is in `.github/workflows/chaos-nightly.yml`; its first scheduled run happens on `main` after the push, and a manual run can be started with `workflow_dispatch`.
-
-## The publishing steps of the release pipeline have not run for real (day 42)
-
-The workflow `release.yml` rehearses everything except `npm publish` and the GHCR push in a dry run. The two publishing steps need the owner's npm scope, the trusted publishers and the GHCR visibility (`docs/RELEASING.md`); until then they are unproven, as are the exact options of `npm publish --provenance` under trusted publishing and the arm64 build under QEMU. To close this: do the one-time steps and push a pre-release tag, then a release tag.
-
-## Catching up a long-paused schedule walks every missed minute (day 42)
-
-A schedule with `* * * * *` whose `next_fire_at` lies months in the past is caught up by stepping through the cron times one by one, so the first tick after a long pause costs time proportional to the pause (about 22 seconds for 270 days on a laptop). It surfaced as a test that pinned its start date and slowly crossed the 30 second test timeout; the test now starts one hour ago. To close this: jump straight to the last due time for the `latest_only` policy instead of iterating.
-
-## Embedded mode leaves a few surfaces out (day 43)
-
-`startWorkflow`, `signalWorkflow` and `cancelWorkflow` take a `pg` `PoolClient`; a `pg.Client` or a connection of another driver (Drizzle, Knex, Prisma) needs a small adapter that is not written. The CLI has no `--schema` flag or `WF_SCHEMA` variable: `wf worker`, `wf serve` and `wf migrate` follow the `search_path` of `DATABASE_URL`. The SQL function `start_workflow` cannot set run or execution timeouts and always writes plain JSON, so it cannot be used with a compressing codec. There is no SQL counterpart for signal and cancel. To close this: an adapter type over `query`, a `--schema` flag on the three commands, and timeout parameters on the function.
-
-## Types the entry points use but do not export (day 44)
-
-The API reports in `api-reports/` carry `ae-forgotten-export` warnings: public signatures of `@dee/core` refer to `RunTimeoutLimits`, `TaskLease`, `StepTaskContext`, `stepTaskPayloadSchema` and five command types, and `@dee/cli`'s `CliHooks` to `ProcessHooks`, `HistoryHooks` and `DatabaseHooks`, none of which are exported. A user can use the values but cannot name their types. To close this: export them (or narrow the signatures), run `pnpm run api:update` and commit the reports.
-
-## OpenAPI responses are not compared with a committed document (day 44)
-
-`docs/STABILITY.md` promises the `/v1` request and response shapes. The OpenAPI document is generated from the route schemas and checked to be valid, but nothing compares it with a committed copy, so a changed response field passes CI. To close this: commit the generated `/openapi.json` next to the API reports and fail CI when it changes without an update, the way `pnpm run api:check` does for exports.
-
-## A history export reads every page through the API (day 44)
-
-`wf history export` uses the API, so it needs a running `wf serve` and a key, and a compacted run cannot be exported at all. To close this: add a `--database-url` mode that reads `run_events` directly, and decide whether an export of a compacted run should carry its snapshot.
-
-## Updates leave a few edges open (day 45)
-
-The validator runs once, on the API side, against the state the run is in; it is not run again inside the workflow, so a handler cannot assume anything the validator did not check at that point. An update whose handler still waits (for a step, say) when the run completes, fails or continues as new never records `update_completed`, and its caller gets `accepted`; continue-as-new does not carry it over. The wait for the outcome polls the history every 50 ms instead of using `LISTEN`/`NOTIFY`. The live session of the sticky decider does not resume update handlers, so such a workflow is replayed in full on every decision. To close these: decide whether a handler still running at close should fail its update with a typed error, move the wait onto a notification channel, and teach the live session to deliver `update_accepted`.
-
-## Events, triggers and conditions leave a few edges open (day 46)
-
-Buffered events in `external_events` are never deleted; they only stop matching once `expires_at` passes, and `event_waits` rows stay after their run closes. Event triggers can be created and listed but not removed or paused, and there is no CLI command for events, triggers or signal-with-start. `signalWithStart` has no embedded (`PoolClient`) form in `@dee/core`'s transactional API, and it answers `RunNotOpenError` for a key whose chain closed instead of starting a new run. `ctx.condition` cannot be a branch of `ctx.select`, and the live session of the sticky decider falls back to a full replay for `waitForEvent` and `condition`. Events of the same name and key are not ordered by a sender sequence, only by `received_at`. To close these: a janitor sweep for expired events and closed waits, `DELETE /v1/event-triggers/{id}` (the router only knows GET and POST today), `wf event send` and `wf run signal-with-start`, an embedded `signalWithStart`, and live-session support.
-
-## Search attributes and visibility leave a few edges open (day 47)
-
-An ordering on a search attribute (`amount > 10`) is evaluated row by row while the namespace or status index is walked, so a selective range with no other filter reads many runs (51,000 for one match in 1,000 over 100,000 runs, 33 ms) and a range that matches nothing reads all of them. A time held in a string attribute compares as text, which is only right for UTC ISO-8601 values. The memo is set at start and carried by continue-as-new, but a workflow cannot change it. `wf run start` takes no `--search-attributes` or `--memo`, the SQL function `start_workflow` takes neither, and a run started before migration 0024 has none. The grammar has no `in`, `is null`, `like` or ordering clause, and the live session of the sticky decider falls back to a full replay for a workflow that upserts. To close these: declared attribute types per namespace with an expression index per numeric or time attribute, `ctx.upsertMemo`, the cli flags and a `start_workflow` overload, `in (...)` and `exists(name)`, and live-session support.
-
-## Heartbeats, step timeouts and typed definitions leave a few edges open (day 48)
-
-A heartbeat does not renew the task's lease, so a step that heartbeats past its visibility timeout is still redelivered to another worker; heartbeats are coalesced but not throttled by time, so a tight loop of heartbeats writes as fast as the database answers; and a heartbeat write that fails is dropped without a log line. The heartbeat timeout is enforced by the worker running the attempt, so a dead worker is still noticed only by lease expiry. A task enqueued before day 48 has no `scheduledAt` and no schedule-to-close deadline. The history and the UI do not show heartbeats. Typed definitions cover the workflow side only: `signalRun`, `queryRun`, `updateRun`, the embedded `signalWorkflow` and `startWorkflow` and the HTTP client still take names and `unknown` payloads, and `ctx.waitForEvent` has no event definition. To close these: renew the lease from a heartbeat, throttle heartbeat writes by an interval, log dropped writes, show the last heartbeat on the run page, and add typed overloads to the client functions and a `defineEvent`.
-
-## Priorities and fairness leave a few edges open (day 49)
-
-A run's priority is fixed at start: there is no way to raise it while it runs, a child run always inherits its parent's (`ctx.startChild` has no `priority` option), `wf run start` has no `--priority` flag, and the `start_workflow` SQL function takes none. The run list and the run page do not show the priority. Priority is strict, so a steady stream of urgent work starves the rest; there is no aging. Fairness is per namespace within a queue and does not weigh namespaces, and an empty poll probes every namespace, so a database with thousands of namespaces pays for each. To close these: a `PATCH /v1/runs/{id}` priority change that also updates the open tasks, a child option, the cli flag and a `start_workflow` overload, priority in the run description, weighted turns per namespace, and a lane list limited to namespaces that have open tasks.
-
-## Concurrency keys leave a few edges open (day 50)
-
-A key is evaluated by the worker, so a keyed run's first task is leased once without a slot only to record the key, and a run started before its workflow had a rule gets its key at its next task. A key function that throws fails the task like any handler error. The run slot follows open tasks, not leases: a run whose step waits out a retry backoff keeps its slot, and a run whose step task waits for a step slot can hold a run slot meanwhile. A dead-lettered step acks its task before the follow-up workflow task is written, so for that moment another run of the key can take the slot. Within a pool every waiter is held to its own limit, so two definitions sharing a key text with different limits get different answers. A dequeue scans past blocked keyed tasks on every poll, and a batch that holds several tasks of a full key leases fewer than `limit`. `concurrency_slot_history` is never pruned. `readRunConcurrency` judges due tasks by the database's time. The UI hint is read with the run description, so it does not change until the run page refreshes, and the run list does not show it. To close these: evaluate keys where the run starts when the starter has the definition, enqueue the dead-letter follow-up in the dead letter's transaction, a per-key wait index, history retention with the run, and the hint in the run list.
-
-## Rate limits and start policies leave a few edges open (day 51)
-
-A step task refused by a rate limit is leased once to learn that, and a step with both a key limit and the queue limit spends the key's admission even when the queue limit then refuses it, so the pair admits less than either limit allows. A rate limited task holds its run's concurrency slot while it waits. The limiter trusts the callers' clocks: processes whose clocks disagree see slightly different windows. Debounce and singleton are API options only: the embedded `startWorkflow`, the `start_workflow` SQL function, child workflows, schedules, event triggers, `wf run start` and the UI do not take them, and continue-as-new does not carry the singleton key, so the next run of a chain is not counted as the key's open run. A pending start fires only while an engine's schedule loop runs, at most one interval late, and there is no endpoint to list or cancel pending starts. An expired idempotency key is freed by the next start with that key, not by a sweep. To close these: check rate limits in the dequeue statement, evaluate the queue limit first, a per-run start policy for the other start paths, the singleton key on `run_continued_as_new`, and `GET`/`DELETE /v1/pending-starts`.
-
-## Pauses and schedule policies leave a few edges open (day 52)
-
-A pause stops the dequeue only: a task a worker leased before the pause runs to its end, and a paused run keeps a concurrency slot while it has an open task. A queue pause holds one namespace's queue; there is no pause of a queue across every namespace for an operator, and the API pauses queues only for the caller's namespace. Pauses are not events, so a run's history does not show when it was held, and there is no metric of paused tasks. The UI's pause buttons cover the run, the API's queue and the namespace, not a named queue. Schedules created through the API go to the API's queue and need an engine of that queue to fire; a schedule cannot be edited or deleted, the UI cannot create one, and the run list does not show which schedule started a run. `cancel_other` requests cancellation and waits: a workflow that ignores its cancellation keeps the buffered trigger waiting. A backfill handles its triggers one transaction each, so a backfill that fails halfway leaves the first triggers handled (a repeat finishes it), and it is capped at 1000 triggers per request. The dequeue statement's estimated cost on a fresh database is about 96,000, just under Postgres' default `jit_above_cost` of 100,000; the next predicate added to it can push every poll into JIT compilation (about 100 ms each), so the pause filters are only added when something is paused and a test watches the cost. To close these: a session or role setting of `jit = off` for the engine's pool, or a smaller dequeue plan, an operator-level queue pause, a `run_paused` marker in the history or a metric, schedule update and delete routes, a create form in the UI, and a cancel timeout after which `cancel_other` terminates.
-
-## Fewer statements per run leaves a few edges open (day 53)
-
-The 15-statement budget holds for the benchmark's three-step run, the path day 28 measured. A three-step run on the engine costs 86 statements counted the same way (down from 150), because the engine does more per task: before a step it reads whether the step already has a result, the next attempt number, the last heartbeat and the run's `traceparent` (four reads), after a decision it writes the run's waiting marker and its sticky claim and reads the dead letters of a suspended run, it heals missing step tasks in a transaction of its own, and the worker acks a step task the step processor already acked. A decision with children, timers, event waits, search attributes or continue-as-new still runs its side effects from TypeScript inside its transaction. A merged workflow task keeps the payload of the first, so its `reason` names only the first cause. Every workflow task insert locks its run's row, which serializes inserts per run and can deadlock with a transaction that locks two runs in the opposite order (Postgres aborts one). The lease batcher groups by event loop turn, so tasks that finish a few milliseconds apart still ack one by one. To close these: one `prepare_step` function for the reads before a step, folding the waiting marker and the sticky claim into `record_workflow_task`, skipping the step task heal when the recorder already enqueued every step, a worker ack that knows the handler acked, the side effects of the remaining event types in SQL, and a short flush window for the lease batcher.
-
-## Wake-ups and leader election leave a few edges open (day 54)
-
-`wf serve` and `wf worker` have no flag for wake-ups yet: they create their pools without `notifyWakeups` and start the engine without `wakeups`, so only an embedding service gets them, or a database with `dee.notify_wakeups` set by `alter database` plus an engine started from code. Only an insert into `tasks` notifies; a task that becomes visible through a nack with a delay, a reclaim, a requeued dead letter, a released concurrency or rate limited task, or a pending task whose `visible_at` lies in the future waits for a poll. All listeners of a database share one channel and filter by schema and queue in the process, so a database with many schemas wakes every listener for every enqueue. The leader's liveness check is `select 1` on its session, which proves the session, not that the lock is still held, and a leader that is alive but stalled keeps the lock; there is no metric or log line for leadership changes, and the ops server's `/ready` does not say which engine leads. A batch of timers aborts as a whole when one of its runs gets a concurrent append. To close these: `--wakeups` on the worker and serve commands, a notification from the update paths that make a task visible, one channel per schema, a lock check through `pg_locks`, a `dee_leader` gauge, and per-run savepoints in the timer batch.
-
-## Retention leaves a few edges open (day 55)
-
-A namespace's retention can only be set from code (`setNamespaceRetention`); there is no API route, `wf` command or UI for it, and the run page does not say that a run was purged. The sweep reports what it deleted to its caller but exports no metric and writes no log line. `step_results`, `run_snapshots`, `run_stickiness`, `step_heartbeats` and the run rows themselves are not purged, so they still grow with the number of runs, and `run_events` shrinks only through the compactor until day 56 partitions it. A backfill over a purged range starts runs again, because the `STARTED` triggers that made it idempotent are gone. Finished tasks move only while an elected engine runs its loops: an embedding that starts no engine, or `retention: false`, keeps them in `tasks`. Open runs are never compacted (ADR-0065). The dequeue now assumes about ten namespaces when it plans (`dequeue_lane_namespaces`), which keeps a busy queue's polls clear of JIT, but a database with hundreds of namespaces and bloated task indexes can still cross `jit_above_cost`; `jit = off` for the engine's sessions is still not set. To close these: `PUT /v1/namespaces/{name}/retention` with a `wf namespace retention` command, a `dee_retention_rows_deleted_total` counter, purging step results and snapshots with a run row tombstone, a backfill that refuses ranges older than the retention, a retention sweep in `wf serve`, and `jit = off` on the engine's pool.
-
-## Partitioning, archival and read replicas leave a few edges open (day 56)
-
-Partitions are always one UTC day of run creation and the engine creates seven ahead; neither the width nor the archive layout can be changed, and there is no API, `wf` command or UI to list partitions, see which were archived, or drop one by hand (`createPartitionMaintainer().listPartitions()` and the `run_event_partitions` table are the only views). The archive goes to a local directory only; an object store would be a `RunEventArchive` of its own. `wf history import` writes exports for replay and does not load an archive back into the database. A partition is dropped only when every run created that day is purged, so one run that is never purged keeps its day forever, and the legacy partition from before migration 0037 stays until all of its runs are purged. Read-your-writes on a replica holds within one API process for ten seconds; a client that reaches another process behind a load balancer reads at the replica's lag, and the UI and CLI do not pass a consistency token. The replica is not checked by `/ready`, and its lag is not exported as a metric. `wf worker` reads `/metrics` gauges from the primary. Ad hoc reads of `run_events` outside the hot path (the janitor's stalled-run scan, the invariant checker, the compactor's delete) plan over every partition. To close these: a `wf partitions` command and an admin route (day 57's admin surface), an S3-style archive, an import that restores a run into the database, a consistency token carried by the API clients, and a replica lag gauge.
-
-## The admin surface leaves a few edges open (day 57)
-
-An `admin` key acts on every namespace; there is no admin scoped to one namespace, and no scope between `operate` and `admin` (for example one that may set quotas but not issue keys). The audit entry is written after the action in its own statement, so a crash or a failed insert between the two loses the entry (logged at `error`); the log has no retention, is not exported as metrics, and only `wf audit list` and `GET /v1/admin/audit-log` read it. Starts, signals, updates and events are not audited. The UI has a quarantine page but no pages for namespaces, keys, quotas or the audit log, and it does not hide the buttons a `read` key may not use. A key cannot be rotated in place or have its scope or expiry changed; issue a new one and revoke the old one. A namespace cannot be renamed or deleted. Day 55's namespace retention and day 56's partitions still have no admin route. To close these: namespace-scoped admin keys, the audit insert inside the action's transaction, an audit retention setting, admin pages in the UI that read the key's scope from `GET /v1/namespace`, `wf keys rotate`, and admin routes for retention and partitions.
-
-## Payload encryption leaves a few edges open (day 58)
-
-The SQL function `start_workflow` and the embedded `startWorkflow`, `signalWorkflow` on a caller's client store the payload they are given; a caller that wants it encrypted must encode it with the codec first, and there is no option on those functions for it. `wf replay` and `replayHistories` do not decode an exported history, so an encrypted history replays with ciphertext as input and fails. `wf dev` does not read `WF_ENCRYPTION_KEYS`. Error messages and details (`RecordedError`), the memo and search attributes stay in clear text. There is no re-encryption of old payloads under a new key, so a key can be dropped only once every payload it wrote is purged, and nothing reports which key ids are still in use. The codec endpoint runs in the API process; a separate codec server that keeps the keys away from the API needs client-side encoding in every client. To close these: a `payloadCodec` option on the embedded functions and on `replayHistories`, the variables in `wf dev`, a key usage report over the stored envelopes, and a re-encryption job.
-
-## Reset, fork and batches leave a few edges open (day 59)
-
-A cut cannot leave a timer, a child workflow, an event wait without a timeout or an update unfinished; the new run would need its own timer row, child link or wait registration, which the reset does not create. A reset of a child run makes a top-level run, and the parent is not told. The run page and `describeRun` do not show the reset link (only the `workflow_runs` columns hold it), and a run that was reset is not marked in the run list. A batch reset cuts every run at the same step number or before its failed step; there is no per-run event cut. A requeue batch requeues dead letters whose run already failed (day 37 made a dead letter final for its workflow), so it changes nothing for those runs but the entries. A batch cannot be paused or cancelled by its own route: cancelling or terminating its workflow run stops it, and the targets it did not reach stay `PENDING`. Batches have no retention, and their targets are not covered by the retention sweep. The UI's reset form cuts at an event only, and the batches page cannot show a batch's targets. To close these: timers and child links created by the reset, a `resetFrom` field in `describeRun` and the run page, `POST /v1/batches/{batchId}/cancel`, batch rows in the retention sweep, and a targets table in the UI.
-
-## Two lock order inversions remain (day 62)
-
-ADR-0072 maps every path that takes more than one of the event address, ancestor run, run, task, timer and slot locks. Two paths still invert the order. `sendEventOnClient` (`packages/core/src/events/external-events.ts`) locks every run waiting on an address in id order, so when a child and its parent wait on the same address and the child's id is lower, it holds the child and waits for the parent while a decision of the child holds the parent and waits for the child. `TaskQueue.dequeue` locks a workflow task and then inserts a run slot whose foreign key takes `for key share` on the run, the reverse of a path that holds the run and then locks the same pending task; this needs a run with a concurrency key and no slot yet, and no test shows it yet. To close these: lock each waiting run with its parent first in `sendEventOnClient` (or deliver to a run that is held on a later pass), lock the run before the slot insert in `dequeue` for runs with a key, and a test for each that holds the opposite lock.
-
-## The merge trigger scans a fresh tasks table once per row (day 63)
-
-`tasks_merge_pending_workflow_task` (migration 0031) looks up the pending workflow task of the new row's run. Postgres caches the plan of that lookup per session, and a plan made while `tasks` is empty or never analyzed is a sequential scan. One statement that inserts many workflow tasks into such a table then scans the table once per row: 10,000 rows took 13 to 15 s locally on day 63 (13.8 s of it in the trigger, measured with `track_functions`), against 2.8 s with `plan_cache_mode = force_custom_plan`. `flow-control.integration.test.ts` now seeds with that setting, and so does `packages/core/src/queue/task-priority.test.ts` since day 67: its first 10,000-task seed took 11 s locally and grew on CI from 13 s (day 63) to 27 s as week 1 added parallel integration files, until it timed out at 30 s in CI run 47789901314 on `90a5593`; with the setting it takes about 2 s locally. The engine is affected only until autovacuum analyzes `tasks`, which invalidates the plan, but a batch start into a new database in one statement would pay it. To close this: set `plan_cache_mode = force_custom_plan` on the trigger function, or analyze `tasks` at the end of the migrations, measured against the statement count and latency of the decision path.
-
-## The v0.2.0 tag and its release run (day 60)
-
-Closed on 2026-12-01 except for npm. The owner pushed `v0.1.1` on `b26e5d9` (no release run: `release.yml` did not exist at that commit), `v0.2.0-rc.1` on `b9f7057` (dry run green in every job, draft deleted) and `v0.2.0` on `b9f7057`. In the `v0.2.0` run `verify` and `image` passed, so `ghcr.io/utkutvskin/durable-execution-engine` carries `0.2.0`, `0.2`, `0` and `latest`. The `npm` job failed with `E404` on `@dee/core` and published nothing: the `@dee` scope on npm belongs to another account. `github-release` was skipped, and the owner created the `v0.2.0` release by hand.
-
-Still open:
-
-- Rename the packages to a scope the owner controls, then release `0.2.1` through the pipeline (`docs/RELEASING.md`, npm scope).
-- Publish each renamed package once by hand and add `release.yml` as its trusted publisher.
-- Make the GHCR package public and link it to the repository.
-
-## A bound on the wait for a timed-out step attempt (day 65)
-
-Since day 65 the step processor waits for a timed-out attempt to settle before it schedules the retry, and the worker keeps renewing the lease meanwhile (ADR-0075). A step that ignores its abort signal and never settles therefore holds its task, its lease and its worker slot until the worker stops; the run does not move on. Not done: a bound on that wait after which the worker stops renewing the lease, so the retry starts once the lease expires and the hung attempt is reported as a zombie. To close this: give the step processor a way to hand the lease back to the worker (for example an `abandon()` on the task context that stops the heartbeat without settling the task), call it a configurable time after the deadline, and test it with a step that never settles.
+Work that a day's scope named and that its session did not finish or prove, as one table that can be sorted by any column. Up to day 72 each entry was a section of prose; those sections are kept whole, numbered `E01` to `E52`, in `docs/process/DEFERRED-ARCHIVE.md`, and the rows of an entry start with its number.
+
+- **id:** `E<entry>.<n>`. An edge found after day 72 takes the next free entry number and needs no archived section.
+- **area:** `runtime`, `queue`, `timers`, `storage`, `api`, `cli`, `ui`, `embedded`, `security`, `observability`, `chaos`, `tests`, `examples` or `release`.
+- **kind:** `bug` (wrong behavior), `edge` (a missing case, surface or proof), `perf` or `docs`.
+- **day:** the day that named the edge.
+- **status:** `open`, `frozen` for an edge of a frozen feature (see below), which is not closed by extending that feature, or `closed` with the commit that closed it. A bug in a frozen feature stays `open`.
+
+`node scripts/deferred-table.mjs` counts the archived entries and the rows and fails when an entry has no row, and `test/tooling/deferred-table.test.ts` runs the same check in `pnpm run verify`.
+
+## Edges
+
+| id     | area          | kind | day | edge                                                                                                                                                            | status |
+| ------ | ------------- | ---- | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| E01.1  | observability | edge | 24  | a traced parent and child run was never checked as one span tree in Jaeger through the OTLP exporter                                                            | open   |
+| E02.1  | chaos         | edge | 27  | no fault for an fsync stall or a full disk                                                                                                                      | open   |
+| E02.2  | chaos         | edge | 27  | no power cut that loses unflushed writes: the restart scenario runs with `fsync` off                                                                            | open   |
+| E02.3  | chaos         | edge | 27  | no packet loss between hosts                                                                                                                                    | open   |
+| E02.4  | chaos         | edge | 27  | no restart of the Postgres server under load                                                                                                                    | open   |
+| E03.1  | storage       | bug  | 27  | a client whose connection died goes back to the pool and fails one more statement before pg drops it                                                            | open   |
+| E04.1  | tests         | perf | 28  | benchmarks ran on one machine only: no workers on other hosts, no remote database, no tuned Postgres                                                            | open   |
+| E04.2  | tests         | perf | 28  | the benchmark drives the recorder directly, not runs through the decision loop                                                                                  | open   |
+| E05.1  | release       | edge | 41  | the packages are not published to npm                                                                                                                           | open   |
+| E06.1  | examples      | edge | 29  | the payment gateway and the warehouse of the examples are in memory, not a real sandbox API and a second schema                                                 | open   |
+| E06.2  | examples      | edge | 29  | nothing deploys an example as a worker process of its own                                                                                                       | open   |
+| E07.1  | release       | edge | 30  | the image was never built by `docker build` nor pushed to a registry                                                                                            | open   |
+| E08.1  | release       | docs | 30  | no GitHub release object for `v0.1.0`                                                                                                                           | open   |
+| E09.1  | cli           | edge | 30  | no command lists, rotates or revokes API keys or sets quotas                                                                                                    | open   |
+| E10.1  | tests         | edge | 31  | four test files still poll a run with 10 or 25 ms real-time yields instead of driving the engine with `manual: true`, `Engine.poll` and `Engine.tick`           | open   |
+| E11.1  | runtime       | edge | 32  | a reference to a global saved before a decision (`Date.now`, `randomUUID`, a captured `setTimeout`) reaches the real function past the sandbox                  | open   |
+| E11.2  | runtime       | edge | 32  | the quiescence check misses a settled non-`ctx` promise resumed by a later decision and native callbacks without async context                                  | open   |
+| E11.3  | runtime       | perf | 32  | every `ctx.now()` call adds a `time_recorded` event                                                                                                             | open   |
+| E11.4  | runtime       | edge | 32  | `ctx.random()` and `ctx.uuid()` follow the order of value calls, and a code change that reorders them is not detected                                           | open   |
+| E12.1  | runtime       | bug  | 33  | a cancel is read from the whole history, so a cancel that arrived between two commands replays as if it came first                                              | open   |
+| E12.2  | tests         | edge | 33  | the replay property test generates no `ctx.select`, `ctx.all`, children, patches or cancellation                                                                | open   |
+| E13.1  | queue         | edge | 34  | a step task row lost by other means is recreated only by the run's next workflow task; the janitor has no check for open steps without a task                   | open   |
+| E13.2  | runtime       | edge | 34  | a recorder built without a `queueName` creates no step task                                                                                                     | open   |
+| E14.1  | storage       | perf | 34  | read-only paths without a transaction destroy their client on any error, not only on connection errors                                                          | open   |
+| E15.1  | api           | edge | 35  | no API, CLI or UI lists or releases parked tasks                                                                                                                | open   |
+| E15.2  | observability | edge | 35  | no metric counts parked tasks by reason                                                                                                                         | open   |
+| E15.3  | queue         | bug  | 35  | a lost enqueue on a path that ends a wait is never healed for a run that carries the waiting marker                                                             | open   |
+| E16.1  | api           | edge | 36  | moving a run between queues has no API, and its open tasks keep the old queue                                                                                   | open   |
+| E16.2  | api           | edge | 36  | `wf` and the API serve one queue per process, so two pools need two API processes or a queue argument on the start route                                        | open   |
+| E16.3  | tests         | edge | 36  | two engines on different queues are proven at component level, not as two `startEngine` instances over a long run                                               | open   |
+| E16.4  | timers        | bug  | 36  | timers are judged due by the host or injected clock, so a fast host fires them early                                                                            | open   |
+| E16.5  | timers        | bug  | 36  | schedules are judged due by the host or injected clock, so a fast host fires a trigger early                                                                    | open   |
+| E16.6  | timers        | edge | 36  | catch-up instants skipped by `latest_only` or by the window are not recorded in `schedule_triggers`                                                             | open   |
+| E16.7  | runtime       | edge | 36  | a step that ignores its abort signal keeps running after its lease is lost                                                                                      | open   |
+| E16.8  | api           | edge | 36  | `ERRORED` schedules have no API, CLI or UI surface                                                                                                              | open   |
+| E17.1  | runtime       | edge | 37  | a workflow definition cannot declare default timeouts, and schedules cannot set them                                                                            | open   |
+| E17.2  | queue         | edge | 37  | a requeued dead letter is acknowledged without running the step; there is no resume flow                                                                        | open   |
+| E17.3  | runtime       | edge | 37  | `queryRun` on a compacted run rejects with `RunHistoryCompactedError`                                                                                           | open   |
+| E17.4  | ui            | edge | 37  | `compensation_failed` has no row of its own in the UI timeline                                                                                                  | open   |
+| E17.5  | runtime       | perf | 37  | the live session treats the cancellation event kinds as unsupported, so a cancelling run replays from the top once                                              | open   |
+| E17.6  | runtime       | bug  | 37  | step `details` that do not serialize (functions, bigint, cycles) are dropped silently                                                                           | open   |
+| E18.1  | security      | edge | 38  | API keys have no expiry, no `last_used_at`, no scopes and no admin endpoint                                                                                     | open   |
+| E18.2  | security      | edge | 38  | issuing a key creates its namespace silently                                                                                                                    | open   |
+| E18.3  | api           | edge | 38  | the failed authentication throttle counts per socket address and has no trusted proxy setting                                                                   | open   |
+| E18.4  | api           | edge | 38  | no bundled process sets metrics caching or a metrics token                                                                                                      | open   |
+| E18.5  | api           | perf | 38  | a run stream sends each history slice whole, with no page limit                                                                                                 | open   |
+| E18.6  | observability | perf | 38  | `/metrics` runs its aggregates on every uncached scrape                                                                                                         | open   |
+| E18.7  | security      | edge | 38  | `maskSensitiveFields` is not wired into the API or the UI                                                                                                       | open   |
+| E18.8  | ui            | edge | 38  | the cancel and requeue confirmations use the browser `confirm` dialog                                                                                           | open   |
+| E18.9  | cli           | bug  | 38  | `wf worker` can spawn `docker compose` in production                                                                                                            | open   |
+| E18.10 | storage       | bug  | 38  | `migrateUp` takes no lock                                                                                                                                       | open   |
+| E19.1  | observability | edge | 39  | task latency, reclaimed leases, the throttle and the rate limit live in each process's memory, so a fleet needs every process scraped and summed                | open   |
+| E20.1  | queue         | perf | 39  | the sticky claim is refreshed by a statement of its own after every decision                                                                                    | open   |
+| E20.2  | queue         | edge | 39  | a worker whose cache evicted a run keeps its claim until the claim expires                                                                                      | open   |
+| E20.3  | queue         | bug  | 39  | the claims of a dead worker hold back every other worker until they expire                                                                                      | open   |
+| E20.4  | tests         | perf | 39  | the claim write is not measured against the replay it saves                                                                                                     | open   |
+| E21.1  | release       | docs | 40  | the `v0.1.1` tag is not on `origin`                                                                                                                             | open   |
+| E22.1  | chaos         | edge | 40  | no process is killed at an arbitrary instruction                                                                                                                | open   |
+| E22.2  | chaos         | edge | 40  | child workflows are not under chaos                                                                                                                             | open   |
+| E22.3  | chaos         | edge | 40  | continue-as-new is not under chaos                                                                                                                              | open   |
+| E22.4  | chaos         | edge | 40  | compaction is not under chaos                                                                                                                                   | open   |
+| E22.5  | chaos         | edge | 40  | a run with the waiting marker is never reported as stalled, so a signal that never arrives looks like a late one                                                | open   |
+| E23.1  | release       | edge | 42  | `npm publish --provenance` under trusted publishing has never run                                                                                               | open   |
+| E23.2  | release       | edge | 42  | the GHCR push and the arm64 build under QEMU have never run                                                                                                     | open   |
+| E24.1  | timers        | perf | 42  | a long-paused schedule is caught up by stepping through every missed cron time                                                                                  | open   |
+| E25.1  | embedded      | edge | 43  | the embedded functions take a `pg` `PoolClient` only, with no adapter for `pg.Client` or another driver                                                         | open   |
+| E25.2  | cli           | edge | 43  | no `--schema` flag or `WF_SCHEMA` variable on `wf worker`, `wf serve` and `wf migrate`                                                                          | open   |
+| E25.3  | embedded      | edge | 43  | the SQL function `start_workflow` cannot set timeouts and always writes plain JSON                                                                              | open   |
+| E25.4  | embedded      | edge | 43  | no SQL counterpart for signal and cancel                                                                                                                        | open   |
+| E26.1  | api           | docs | 44  | public signatures name types that are not exported (`ae-forgotten-export`)                                                                                      | open   |
+| E27.1  | api           | edge | 44  | the OpenAPI document is not compared with a committed copy in CI                                                                                                | open   |
+| E28.1  | cli           | edge | 44  | `wf history export` needs a running API and a key                                                                                                               | open   |
+| E28.2  | cli           | edge | 44  | a compacted run cannot be exported                                                                                                                              | open   |
+| E29.1  | runtime       | edge | 45  | the update validator runs once on the API side, not again inside the workflow                                                                                   | open   |
+| E29.2  | runtime       | bug  | 45  | an update whose handler still waits when the run closes or continues as new never records `update_completed`                                                    | open   |
+| E29.3  | api           | perf | 45  | the wait for an update's outcome polls the history every 50 ms instead of `LISTEN`/`NOTIFY`                                                                     | open   |
+| E29.4  | runtime       | perf | 45  | the live session does not resume update handlers, so such a workflow replays in full on every decision                                                          | open   |
+| E30.1  | storage       | edge | 46  | buffered events and the waits of closed runs are never deleted                                                                                                  | open   |
+| E30.2  | api           | edge | 46  | event triggers cannot be removed or paused                                                                                                                      | open   |
+| E30.3  | cli           | edge | 46  | no CLI command for events, triggers or signal-with-start                                                                                                        | open   |
+| E30.4  | embedded      | edge | 46  | `signalWithStart` has no embedded form                                                                                                                          | open   |
+| E30.5  | api           | bug  | 46  | `signalWithStart` answers `RunNotOpenError` for a key whose chain closed instead of starting a new run                                                          | open   |
+| E30.6  | runtime       | edge | 46  | `ctx.condition` cannot be a branch of `ctx.select`                                                                                                              | open   |
+| E30.7  | runtime       | perf | 46  | the live session falls back to a full replay for `waitForEvent` and `condition`                                                                                 | open   |
+| E30.8  | runtime       | edge | 46  | events of the same name and key are ordered by `received_at`, not by a sender sequence                                                                          | open   |
+| E31.1  | storage       | perf | 47  | an ordering on a search attribute is evaluated row by row while an index is walked                                                                              | frozen |
+| E31.2  | api           | bug  | 47  | a time held in a string attribute compares as text                                                                                                              | open   |
+| E31.3  | runtime       | edge | 47  | a workflow cannot change its memo                                                                                                                               | open   |
+| E31.4  | cli           | edge | 47  | `wf run start` and `start_workflow` take no search attributes or memo                                                                                           | open   |
+| E31.5  | api           | edge | 47  | the visibility grammar has no `in`, `is null`, `like` or ordering clause                                                                                        | frozen |
+| E31.6  | runtime       | perf | 47  | the live session falls back to a full replay for a workflow that upserts                                                                                        | open   |
+| E32.1  | queue         | bug  | 48  | a heartbeat does not renew the task's lease                                                                                                                     | open   |
+| E32.2  | storage       | perf | 48  | heartbeats are coalesced but not throttled by time                                                                                                              | open   |
+| E32.3  | observability | edge | 48  | a heartbeat write that fails is dropped without a log line                                                                                                      | open   |
+| E32.4  | queue         | edge | 48  | the heartbeat timeout is enforced by the worker running the attempt, so a dead worker is noticed only by lease expiry                                           | open   |
+| E32.5  | queue         | edge | 48  | a task enqueued before day 48 has no `scheduledAt` and no schedule-to-close deadline                                                                            | open   |
+| E32.6  | ui            | edge | 48  | the history and the UI do not show heartbeats                                                                                                                   | open   |
+| E32.7  | api           | edge | 48  | the client functions take names and `unknown` payloads, and there is no `defineEvent`                                                                           | open   |
+| E33.1  | queue         | edge | 49  | a run's priority cannot change while it runs                                                                                                                    | frozen |
+| E33.2  | runtime       | edge | 49  | a child always inherits its parent's priority                                                                                                                   | frozen |
+| E33.3  | cli           | edge | 49  | no `--priority` flag, and `start_workflow` takes none                                                                                                           | frozen |
+| E33.4  | ui            | edge | 49  | the run list and the run page do not show the priority                                                                                                          | frozen |
+| E33.5  | queue         | edge | 49  | priority is strict, with no aging, so urgent work can starve the rest                                                                                           | frozen |
+| E33.6  | queue         | perf | 49  | fairness does not weigh namespaces, and an empty poll probes every namespace                                                                                    | frozen |
+| E34.1  | queue         | perf | 50  | a keyed run's first task is leased once without a slot only to record its key                                                                                   | frozen |
+| E34.2  | queue         | edge | 50  | a key function that throws fails the task like any handler error                                                                                                | frozen |
+| E34.3  | queue         | edge | 50  | a run slot follows open tasks, not leases                                                                                                                       | frozen |
+| E34.4  | queue         | bug  | 50  | a dead-lettered step acks its task before the follow-up workflow task is written, so another run of the key can take the slot meanwhile                         | open   |
+| E34.5  | queue         | edge | 50  | two definitions sharing a key text with different limits get different answers                                                                                  | frozen |
+| E34.6  | queue         | perf | 50  | a dequeue scans past blocked keyed tasks, and a batch holding several tasks of a full key leases fewer than `limit`                                             | frozen |
+| E34.7  | storage       | edge | 50  | `concurrency_slot_history` is never pruned                                                                                                                      | frozen |
+| E34.8  | ui            | edge | 50  | the concurrency hint does not refresh and is not in the run list                                                                                                | frozen |
+| E35.1  | queue         | perf | 51  | a step task refused by a rate limit is leased once to learn that                                                                                                | frozen |
+| E35.2  | queue         | bug  | 51  | a step with a key limit and the queue limit spends the key's admission even when the queue limit refuses it                                                     | open   |
+| E35.3  | queue         | edge | 51  | a rate limited task holds its run's concurrency slot while it waits                                                                                             | frozen |
+| E35.4  | queue         | edge | 51  | the limiter trusts the callers' clocks                                                                                                                          | frozen |
+| E35.5  | api           | edge | 51  | debounce and singleton are API options only, not on the other start paths                                                                                       | frozen |
+| E35.6  | runtime       | bug  | 51  | continue-as-new does not carry the singleton key                                                                                                                | open   |
+| E35.7  | timers        | edge | 51  | a pending start fires only while a schedule loop runs, and no endpoint lists or cancels pending starts                                                          | frozen |
+| E35.8  | storage       | edge | 51  | an expired idempotency key is freed by the next start with that key, not by a sweep                                                                             | open   |
+| E36.1  | queue         | edge | 52  | a pause stops the dequeue only, and a paused run keeps its concurrency slot                                                                                     | frozen |
+| E36.2  | api           | edge | 52  | no operator pause of a queue across every namespace                                                                                                             | frozen |
+| E36.3  | observability | edge | 52  | pauses are not in the history and have no metric                                                                                                                | frozen |
+| E36.4  | ui            | edge | 52  | the UI cannot pause a named queue                                                                                                                               | frozen |
+| E36.5  | timers        | edge | 52  | a schedule cannot be edited or deleted, the UI cannot create one, and the run list does not show which schedule started a run                                   | open   |
+| E36.6  | timers        | edge | 52  | `cancel_other` waits forever on a workflow that ignores its cancellation                                                                                        | open   |
+| E36.7  | timers        | edge | 52  | a backfill handles its triggers one transaction each and is capped at 1000 triggers                                                                             | open   |
+| E36.8  | queue         | perf | 52  | the dequeue plan sits just under `jit_above_cost`, and `jit = off` is not set for the engine's pool                                                             | open   |
+| E37.1  | tests         | docs | 53  | a three-step run on the engine costs 86 statements against the 15 of the benchmark path                                                                         | open   |
+| E37.2  | queue         | perf | 53  | a step reads four things before it runs instead of one `prepare_step` call                                                                                      | open   |
+| E37.3  | queue         | perf | 53  | the waiting marker and the sticky claim are written by statements of their own after a decision                                                                 | open   |
+| E37.4  | queue         | perf | 53  | the step task heal runs in its own transaction even when the recorder enqueued every step                                                                       | open   |
+| E37.5  | queue         | perf | 53  | the worker acks a step task the step processor already acked                                                                                                    | open   |
+| E37.6  | runtime       | perf | 53  | the side effects of children, timers, event waits, search attributes and continue-as-new run from TypeScript inside the decision's transaction                  | open   |
+| E37.7  | queue         | edge | 53  | a merged workflow task keeps the payload, and so the `reason`, of the first                                                                                     | open   |
+| E37.8  | storage       | bug  | 53  | every workflow task insert locks its run's row and can deadlock with a transaction that locks two runs in the opposite order                                    | open   |
+| E37.9  | queue         | perf | 53  | the lease batcher groups by event loop turn, so tasks a few milliseconds apart ack one by one                                                                   | open   |
+| E38.1  | cli           | edge | 54  | `wf serve` and `wf worker` have no flag for wake-ups                                                                                                            | open   |
+| E38.2  | queue         | edge | 54  | only an insert into `tasks` notifies; a nack with a delay, a reclaim or a released task waits for a poll                                                        | open   |
+| E38.3  | queue         | perf | 54  | all listeners of a database share one channel and filter by schema and queue in the process                                                                     | open   |
+| E38.4  | queue         | bug  | 54  | the leader's liveness check is `select 1`, which proves the session, not that the lock is still held                                                            | open   |
+| E38.5  | queue         | edge | 54  | a leader that is alive but stalled keeps the lock                                                                                                               | open   |
+| E38.6  | observability | edge | 54  | no metric for leadership                                                                                                                                        | open   |
+| E38.7  | observability | edge | 54  | the ops server's `/ready` does not say which engine leads                                                                                                       | open   |
+| E38.8  | timers        | bug  | 54  | a batch of timers aborts as a whole when one of its runs gets a concurrent append                                                                               | open   |
+| E39.1  | api           | edge | 55  | a namespace's retention can only be set from code                                                                                                               | open   |
+| E39.2  | observability | edge | 55  | the retention sweep exports no metric and writes no log line                                                                                                    | open   |
+| E39.3  | storage       | edge | 55  | step results, snapshots, stickiness, heartbeats and run rows are never purged                                                                                   | open   |
+| E39.4  | timers        | bug  | 55  | a backfill over a purged range starts its runs again                                                                                                            | open   |
+| E39.5  | storage       | edge | 55  | finished tasks move out of `tasks` only while an elected engine runs its loops                                                                                  | open   |
+| E40.1  | storage       | edge | 56  | partitions are one UTC day, seven ahead, with no API, `wf` command or UI to list, inspect or drop them                                                          | frozen |
+| E40.2  | storage       | edge | 56  | the archive goes to a local directory only                                                                                                                      | frozen |
+| E40.3  | cli           | edge | 56  | `wf history import` does not load an archive back into the database                                                                                             | frozen |
+| E40.4  | storage       | edge | 56  | one run that is never purged keeps its day's partition forever                                                                                                  | frozen |
+| E40.5  | api           | edge | 56  | read-your-writes on a replica holds within one API process only, and the UI and CLI pass no consistency token                                                   | frozen |
+| E40.6  | observability | edge | 56  | the replica is not checked by `/ready`, and its lag is not exported                                                                                             | frozen |
+| E40.7  | storage       | perf | 56  | ad hoc reads of `run_events` outside the hot path plan over every partition                                                                                     | frozen |
+| E41.1  | security      | edge | 57  | no admin key scoped to one namespace, and no scope between `operate` and `admin`                                                                                | open   |
+| E41.2  | security      | bug  | 57  | the audit entry is written after the action in its own statement, so a crash between the two loses it                                                           | open   |
+| E41.3  | security      | edge | 57  | the audit log has no retention and no metrics                                                                                                                   | frozen |
+| E41.4  | security      | edge | 57  | starts, signals, updates and events are not audited                                                                                                             | frozen |
+| E41.5  | ui            | edge | 57  | the UI has no pages for namespaces, keys, quotas or the audit log, and shows buttons a `read` key may not use                                                   | open   |
+| E41.6  | security      | edge | 57  | a key cannot be rotated in place or have its scope or expiry changed                                                                                            | open   |
+| E41.7  | api           | edge | 57  | a namespace cannot be renamed or deleted, and retention and partitions have no admin route                                                                      | open   |
+| E42.1  | embedded      | edge | 58  | `start_workflow` and the embedded functions store their payload unencoded, with no codec option                                                                 | frozen |
+| E42.2  | cli           | bug  | 58  | `wf replay` and `replayHistories` do not decode an encrypted history                                                                                            | open   |
+| E42.3  | cli           | edge | 58  | `wf dev` does not read `WF_ENCRYPTION_KEYS`                                                                                                                     | frozen |
+| E42.4  | security      | edge | 58  | error messages and details, the memo and search attributes stay in clear text                                                                                   | frozen |
+| E42.5  | security      | edge | 58  | no re-encryption under a new key and no report of the key ids still in use                                                                                      | frozen |
+| E42.6  | security      | edge | 58  | the codec endpoint runs in the API process, with no separate codec server                                                                                       | frozen |
+| E43.1  | runtime       | edge | 59  | a reset cannot cut through a timer, a child, an event wait without a timeout or an unfinished update                                                            | frozen |
+| E43.2  | runtime       | edge | 59  | a reset of a child run makes a top-level run, and the parent is not told                                                                                        | frozen |
+| E43.3  | ui            | edge | 59  | the run page, `describeRun` and the run list do not show the reset link                                                                                         | frozen |
+| E43.4  | runtime       | edge | 59  | a batch reset cuts every run at the same step, with no per-run event cut                                                                                        | frozen |
+| E43.5  | queue         | edge | 59  | a requeue batch requeues dead letters whose run already failed                                                                                                  | frozen |
+| E43.6  | api           | edge | 59  | a batch cannot be paused or cancelled by a route of its own                                                                                                     | frozen |
+| E43.7  | storage       | edge | 59  | batches and their targets are not covered by retention                                                                                                          | frozen |
+| E43.8  | ui            | edge | 59  | the reset form cuts at an event only, and the batches page cannot show a batch's targets                                                                        | frozen |
+| E44.1  | storage       | bug  | 62  | `sendEventOnClient` locks waiting runs in id order, child before parent, the reverse of a child's decision                                                      | open   |
+| E44.2  | queue         | bug  | 62  | `TaskQueue.dequeue` locks a workflow task and then takes `for key share` on its run through the slot insert                                                     | open   |
+| E45.1  | storage       | perf | 63  | the merge trigger's cached plan scans a fresh `tasks` table once per inserted row                                                                               | open   |
+| E46.1  | release       | edge | 60  | the `v0.2.0` tag and its release run                                                                                                                            | open   |
+| E46.2  | release       | edge | 60  | the packages need a scope the owner controls and a `0.2.1` release through the pipeline                                                                         | open   |
+| E46.3  | release       | edge | 60  | each renamed package needs one publish by hand and `release.yml` as its trusted publisher                                                                       | open   |
+| E46.4  | release       | edge | 60  | the GHCR package is not public and not linked to the repository                                                                                                 | open   |
+| E47.1  | queue         | edge | 65  | nothing bounds the wait for a timed-out step attempt that never settles                                                                                         | open   |
+| E48.1  | tests         | edge | 68  | `packages/api/src/hardening.test.ts` keeps one 20 ms sleep in its stub metrics render                                                                           | open   |
+| E49.1  | tests         | edge | 69  | the large tests other than the batch and crash tests keep a fixed timeout, not a measured budget                                                                | open   |
+| E49.2  | tests         | edge | 69  | the load job's report does not say how close a passing test came to its timeout                                                                                 | open   |
+| E49.3  | chaos         | bug  | 69  | `network-latency` on the engine runtime missed its settle deadline under three parallel copies (seed 106000)                                                    | open   |
+| E50.1  | chaos         | edge | 70  | the recorder runtime's processes are killed only at the checkpoints of the sample flow, not by SIGKILL                                                          | open   |
+| E50.2  | chaos         | edge | 70  | the restart scenario needs the Postgres server binaries and has no Docker fallback                                                                              | open   |
+| E50.3  | chaos         | docs | 70  | `docs/CHAOS_REPORT.md` was not regenerated from a nightly run                                                                                                   | open   |
+| E51.1  | chaos         | edge | 71  | the model workloads inject proxy faults only, no process kills or Postgres restarts                                                                             | open   |
+| E51.2  | chaos         | edge | 71  | a reset whose answer is lost is not exercised                                                                                                                   | open   |
+| E51.3  | chaos         | edge | 71  | the features of days 41 to 59 have no chaos workload of their own                                                                                               | open   |
+| E51.4  | chaos         | edge | 71  | the checker rules that need a full history skip a run with a snapshot                                                                                           | open   |
+| E52.1  | queue         | bug  | 72  | a step task's visibility and `scheduledAt` come from the deciding host's clock                                                                                  | open   |
+| E52.2  | runtime       | bug  | 72  | a run's timeout and execution deadline come from the API process's clock                                                                                        | open   |
+| E52.3  | queue         | bug  | 72  | a sticky claim's expiry comes from the deciding host's clock                                                                                                    | open   |
+| E52.4  | observability | bug  | 72  | `dee_queue_depth` and `dee_timer_lag_seconds` compare rows with the scraping process's clock                                                                    | open   |
+| E53.1  | tests         | bug  | 69  | flow-control "completes a high-priority run within one poll interval of a free slot", a wall-clock latency assertion, failed once in a deadlock gate copy on CI | open   |
 
 ## Fixed sleeps that stay in tests (day 68)
+
+This list is read by `scripts/fixed-sleeps-lib.mjs`, so it stays apart from the table; its edge is row `E48.1`.
 
 `test/tooling/fixed-sleeps.test.ts` fails on a fixed sleep in a test file: a `setTimeout` that resolves a `new Promise`, or a call imported from `node:timers/promises`, outside a polling loop. A polling loop is one that can end on a condition (its body breaks, returns or throws, or its condition is more than a counter against a bound); its sleep only paces the poll. Every fixed sleep that stays is listed below with its count, and the test also fails when a file has fewer than listed. No sleep before a negative assertion remains: the ones in `retention.integration.test.ts`, `rate-limits.integration.test.ts`, `engine.integration.test.ts` and `migrator-lock.test.ts` were replaced on day 68 by an engine tick or an awaited state.
 
 - `packages/api/src/hardening.test.ts` (1): the stub metrics render takes 20 ms so that ten concurrent scrapes overlap one render. It precedes a positive assertion (one render), so a slow machine makes the test fail, not pass without proof. To close this: a render gated on a promise the test releases once the server has accepted all ten requests, which needs a hook in the API server that counts waiting scrapes.
 
-The polling loops of day 31 (above) remain: they wait on a condition with a real-time pace. To close them: drive those tests with `manual: true`, `Engine.poll` and `Engine.tick` and delete the polls.
-
-## Large tests without a measured budget (day 69)
-
-Only `batch.integration.test.ts` "terminates 1,000 runs exactly once each" and `crash-recovery.integration.test.ts` "brings 20 runs to a terminal state after 20 workers are killed" state a budget from a measured time (ADR-0078). The other large tests keep a fixed timeout that held in one local run of `scripts/verify-under-load.mjs` (three copies of `pnpm run verify` on two CPUs, 18 minutes): the 10,000-row seeds of `task-priority.test.ts`, `flow-control.integration.test.ts`, `batched-timers.test.ts` and `retention-sweeper.test.ts`, the 100,000 runs of `partition-migration.integration.test.ts`, and the chaos suite. The polling helpers count attempts, not time, so their real budget grows with the machine's slowness. The load job's report names failed tests but not how close a passing test came to its timeout. To close these: a budget constant per large test, measured the same way, and per-test durations in the load job's report. The chaos scenario `network-latency` on the engine runtime (80 ms visibility timeout, 25 ms heartbeat, 2 to 9 ms of packet delay) failed `workload-converged` once in each of two of three local runs of three parallel copies of the engine and chaos suites on four CPUs: repetition 0, seed 106000, still had a `RUNNING` run at the 60 s settle deadline while its other nine repetitions took about 16 s together. It did not fail alone, nor alone beside eight busy loops. It is a liveness finding, not a broken safety invariant; whether leases are lost faster than an attempt can finish under that load, or a run is left without a task, is not yet known. To close it: keep the schema of a repetition that does not converge and report its open tasks and leases, then reproduce under the deadlock gate.
-
-## The SIGKILL scenario covers the engine runtime only (day 70)
-
-The `sigkill` scenario runs its engine processes on the engine runtime only. The recorder runtime's processes are still killed only at the three checkpoints of the sample flow (`worker-kill`). The restart scenario needs the Postgres server binaries (`initdb`, `postgres`) on the machine that runs the suite, found through `DEE_PG_BINDIR`, `pg_config` or `/usr/lib/postgresql/<version>/bin`; a machine that has Postgres only in Docker fails the scenario with a message naming `DEE_PG_BINDIR`. `docs/CHAOS_REPORT.md` was not regenerated on day 70: the full suite at 30 repetitions runs only in the nightly job, whose job summary carries the report with both new scenarios. To close these: a SIGKILL variant of the recorder flow, a fallback that starts the scratch server in Docker, and a report regenerated from a nightly run.
-
-## Chaos over the model leaves some features out (day 71)
-
-The five model workloads (`child-workflows`, `continue-as-new`, `updates`, `external-events`, `reset`) inject only the TCP fault proxy's faults, at the start of step attempts and before operator calls; they do not kill processes or restart Postgres (the `sigkill` and `postgres-restart` scenarios do that for single-step runs only). Resets reach Postgres directly, so a reset whose answer is lost is not exercised. The features of days 41 to 59 without a chaos workload of their own: compaction and snapshots, batch operations, schedules and their policies, concurrency keys, rate limits, debounce and singleton, pause, retention and partition maintenance, payload encryption, and transactional enqueue in embedded mode. The rules that need a run's full history skip a run with a snapshot, so a compacted run is not checked by them. To close these: a workload per feature over the same fault fleet, and the model workloads under `sigkill`.
-
-## Time decisions still taken on a host clock (day 72)
-
-Day 72 moved timers, the timer loop's due check and the worker's extend fallback onto the database's time, and the queue and the janitor were already there (day 36). The day's search for other places where a host clock decides against a database row found these, left as they are because they are outside timers and leases:
-
-- A step task is visible from the deciding host's time, and its payload's `scheduledAt`, which the schedule-to-close timeout counts from, is that time too (`enqueueStepTaskOnClient`, called by the recorder and by `createEngineTaskHandler`). A host whose clock runs fast makes its step tasks wait that much before any worker can take them.
-- A run's run timeout and execution deadline are computed from the API process's clock when the run starts (`run-timeouts.ts`).
-- A sticky claim's expiry is the deciding host's time plus `stickyTimeoutMs` (the recorder's `record_workflow_task` call).
-- `dee_queue_depth` and `dee_timer_lag_seconds` compare rows with the scraping process's clock.
-
-To close this: pass `null` where these take a time, so the SQL falls back to `now()` as the queue does, and add a skewed host clock test for each, like `packages/worker/src/engine/database-time.integration.test.ts`.
+The polling loops of day 31 (row `E10.1`) remain: they wait on a condition with a real-time pace. To close them: drive those tests with `manual: true`, `Engine.poll` and `Engine.tick` and delete the polls.
