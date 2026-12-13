@@ -73,18 +73,15 @@ describe("finished task retirement lock order", () => {
     return outcomes;
   }
 
-  it.fails(
-    "retires tasks while a decision holds one run and then locks another, without a deadlock",
-    async () => {
-      const first = await runWithCompletedTask(SETTLED);
-      const second = await runWithCompletedTask(new Date(SETTLED.getTime() + 1000));
-      const holder = await database.pool.connect();
-      try {
-        const outcomes = await retireWhileDeciding(holder, first, second);
-        expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
-      } finally {
-        holder.release();
-      }
-    },
-  );
+  it("retires tasks while a decision holds one run and then locks another, without a deadlock", async () => {
+    const first = await runWithCompletedTask(SETTLED);
+    const second = await runWithCompletedTask(new Date(SETTLED.getTime() + 1000));
+    const holder = await database.pool.connect();
+    try {
+      const outcomes = await retireWhileDeciding(holder, first, second);
+      expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
+    } finally {
+      holder.release();
+    }
+  });
 });
