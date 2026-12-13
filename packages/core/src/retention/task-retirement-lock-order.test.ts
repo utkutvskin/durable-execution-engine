@@ -84,4 +84,26 @@ describe("finished task retirement lock order", () => {
       holder.release();
     }
   });
+
+  it("leaves the task of a held run for the next pass and retires it once the run is free", async () => {
+    const free = await runWithCompletedTask(SETTLED);
+    const held = await runWithCompletedTask(SETTLED);
+    const holder = await database.pool.connect();
+    try {
+      await holder.query("begin");
+      await holder.query("select 1 from workflow_runs where id = $1 for update", [held]);
+      expect(await retireFinishedTasks(database.pool, { before: BEFORE, limit: 10 })).toBe(1);
+      await holder.query("commit");
+    } finally {
+      holder.release();
+    }
+    const retired = await database.pool.query<{ run_id: string }>(
+      "select run_id from task_history",
+    );
+    expect(retired.rows.map((row) => row.run_id)).toEqual([free]);
+
+    expect(await retireFinishedTasks(database.pool, { before: BEFORE, limit: 10 })).toBe(1);
+    const left = await database.pool.query("select 1 from tasks where run_id = $1", [held]);
+    expect(left.rowCount).toBe(0);
+  });
 });
