@@ -1277,4 +1277,4 @@ Rejected: computing `fire_at` in the timers insert from the duration alone, whic
 
 Rejected: one row per archived entry, which keeps the paragraphs that cannot be sorted; deleting closed rows, which loses the commit that closed an edge; a closing commit checked on CI too, which needs a full clone in every job.
 
-**Consequence:** 202 rows: 135 open, 46 frozen and 21 closed at the close of day 73, 15 of them closed this month. Closing an edge is a one-cell change with its commit. A row's one line is shorter than the prose it came from; the archive is where the reasons and the ways to close an edge are.
+**Consequence:** the converted table had 202 rows: 135 open, 46 frozen and 21 closed, 15 of them closed this month. Closing an edge is a one-cell change with its commit. A row's one line is shorter than the prose it came from; the archive is where the reasons and the ways to close an edge are.
