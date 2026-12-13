@@ -18,6 +18,27 @@ function git(...args: readonly string[]): string {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 }
 
+function reviewTriage(decision: string): string[] {
+  const review = readFileSync(path.join(root, "docs", "REVIEW-0.2.md"), "utf8");
+  const row = review.split("\n").find((line) => line.startsWith(`| ${decision} `));
+  return (row?.split("|")[2] ?? "")
+    .trim()
+    .split(", ")
+    .filter((feature) => feature.length > 0);
+}
+
+function frozenList(markdown: string, label: string): string[] {
+  const section = markdown.slice(
+    markdown.indexOf("## Frozen features"),
+    markdown.indexOf("## Edges"),
+  );
+  const list = section.slice(section.indexOf(label)).split("\n\n")[1] ?? "";
+  return list
+    .split("\n")
+    .filter((line) => line.startsWith("- "))
+    .map((line) => line.slice(2));
+}
+
 function hasCompleteHistory(): boolean {
   try {
     return git("rev-parse", "--is-shallow-repository") === "false";
@@ -188,5 +209,17 @@ describe("docs/DEFERRED.md", () => {
       }
     });
     expect(missing).toEqual([]);
+  });
+
+  it("lists the frozen features of docs/REVIEW-0.2.md above the table", () => {
+    const deferred = readFileSync(path.join(root, DEFERRED_FILE), "utf8");
+    const frozen = deferred.indexOf("## Frozen features");
+    expect(frozen).toBeGreaterThan(-1);
+    expect(frozen).toBeLessThan(deferred.indexOf("| id "));
+    expect(reviewTriage("Freeze as experimental")).toHaveLength(10);
+    expect(frozenList(deferred, "Freeze as experimental")).toEqual(
+      reviewTriage("Freeze as experimental"),
+    );
+    expect(frozenList(deferred, "Stop extending")).toEqual(reviewTriage("Stop extending"));
   });
 });
