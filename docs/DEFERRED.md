@@ -10,6 +10,28 @@ Work that a day's scope named and that its session did not finish or prove, as o
 
 `node scripts/deferred-table.mjs` counts the archived entries and the rows and fails when an entry has no row, and `test/tooling/deferred-table.test.ts` runs the same check in `pnpm run verify`.
 
+## Frozen features
+
+`docs/REVIEW-0.2.md` froze these features for days 61 to 90. An edge of one of them is `frozen` in the table: do not close it by extending the feature.
+
+Freeze as experimental (`@experimental` in TSDoc, no new edges):
+
+- priorities
+- concurrency keys
+- rate limits
+- debounce and singleton starts
+- pauses
+- search attribute range queries
+- reset and fork
+- batches
+- payload encryption
+- audit log
+
+Stop extending (keep the migrations, add nothing):
+
+- read replicas
+- partitioned history and archival
+
 ## Edges
 
 | id     | area          | kind | day | edge                                                                                                                                                            | status           |
