@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkDeferredTable,
+  closingCommits,
+  parseArchiveEntries,
+  parseTable,
+} from "../../scripts/deferred-table-lib.mjs";
+
+const ARCHIVE = [
+  "# Deferred entries up to day 72",
+  "",
+  "## E01 Jaeger check of the span tree (day 24)",
+  "",
+  "Text.",
+  "",
+  "## E02 Production entry points of the cli (day 30, mostly closed on day 39)",
+  "",
+  "Text.",
+].join("\n");
+
+function table(...rows: readonly string[]): string {
+  return [
+    "# Deferred",
+    "",
+    "| id | area | kind | day | edge | status |",
+    "| --- | --- | --- | --- | --- | --- |",
+    ...rows,
+    "",
+    "After the table.",
+  ].join("\n");
+}
+
+function check(...rows: readonly string[]): string[] {
+  return checkDeferredTable(parseArchiveEntries(ARCHIVE), parseTable(table(...rows)));
+}
+
+describe("the deferred table check", () => {
+  it("reads the entry number and the first day of each archived entry", () => {
+    expect(parseArchiveEntries(ARCHIVE)).toEqual([
+      { number: 1, title: "Jaeger check of the span tree (day 24)", day: 24 },
+      {
+        number: 2,
+        title: "Production entry points of the cli (day 30, mostly closed on day 39)",
+        day: 30,
+      },
+    ]);
+  });
+
+  it("accepts a table that has rows for every archived entry", () => {
+    expect(
+      check(
+        "| E01.1 | observability | edge | 24 | the span tree was not seen in Jaeger | open |",
+        "| E02.1 | cli | edge | 30 | no command lists keys | closed `41fa1d9` |",
+        "| E02.2 | cli | edge | 30 | no command rotates a key | frozen |",
+        "| E53.1 | tests | bug | 73 | an entry written after the archive | open |",
+      ),
+    ).toEqual([]);
+  });
+
+  it("reports an archived entry that has no row", () => {
+    expect(check("| E01.1 | observability | edge | 24 | the span tree | open |")).toEqual([
+      'entry E02 "Production entry points of the cli (day 30, mostly closed on day 39)" has no row in the table',
+    ]);
+  });
+
+  it("reports an id used twice and the rows of an entry not numbered from 1", () => {
+    expect(
+      check(
+        "| E01.1 | observability | edge | 24 | one | open |",
+        "| E01.1 | observability | edge | 24 | two | open |",
+        "| E02.2 | cli | edge | 30 | three | open |",
+      ),
+    ).toEqual([
+      "line 6 (E01.1): the id is used twice",
+      "the rows of entry E01 are not numbered 1 to 2",
+      "the rows of entry E02 are not numbered 1 to 1",
+    ]);
+  });
+
+  it("reports an unknown area, kind or status and a closed row without a commit", () => {
+    expect(
+      check(
+        "| E01.1 | jaeger | feature | 24 | one | open |",
+        "| E02.1 | cli | edge | 30 | two | closed |",
+        "| E02.2 | cli | edge | 30 | three | done |",
+      ),
+    ).toEqual([
+      'line 5 (E01.1): unknown area "jaeger"',
+      'line 5 (E01.1): unknown kind "feature", expected one of bug, edge, perf, docs',
+      'line 6 (E02.1): the status "closed" is not open, frozen or closed with a commit',
+      'line 7 (E02.2): the status "done" is not open, frozen or closed with a commit',
+    ]);
+  });
+
+  it("reports a row whose day differs from its entry and a row an extra pipe split", () => {
+    expect(
+      check(
+        "| E01.1 | observability | edge | 39 | one | open |",
+        "| E02.1 | cli | edge | 30 | a or | b | open |",
+        "| E2.1 | cli | edge | 30 | three | open |",
+      ),
+    ).toEqual([
+      "line 5 (E01.1): day 39 differs from day 24 of entry E01",
+      "line 6 (E02.1): has 7 cells, expected 6",
+      "line 7 (E2.1): the id is not of the form E<entry>.<n>",
+      'entry E02 "Production entry points of the cli (day 30, mostly closed on day 39)" has no row in the table',
+    ]);
+  });
+
+  it("refuses a file without the table and names the commits of closed rows", () => {
+    expect(() => parseTable("# Deferred\n\nNo table.")).toThrow(/no table with the header/);
+    expect(
+      closingCommits(
+        parseTable(
+          table(
+            "| E01.1 | observability | edge | 24 | one | closed `83cfba9` |",
+            "| E02.1 | cli | edge | 30 | two | open |",
+          ),
+        ),
+      ),
+    ).toEqual(["83cfba9"]);
+  });
+});
