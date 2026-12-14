@@ -15,30 +15,30 @@ pnpm exec prettier --write docs/CHAOS_REPORT.md
 
 | Scenario                                                | Repetitions | Runs | Faults injected | Task redeliveries | Errors survived | Violations | Slowest repetition |
 | ------------------------------------------------------- | ----------: | ---: | --------------: | ----------------: | --------------: | ---------: | -----------------: |
-| Worker kill                                             |          30 |  120 |              60 |                60 |               0 |          0 |             438 ms |
-| Database connection loss and recovery                   |          30 |  180 |             240 |               468 |            1161 |          0 |             500 ms |
-| Double delivery                                         |          30 |  120 |             200 |               200 |               0 |          0 |              62 ms |
-| Clock shifted forward and backward                      |          30 |  180 |             180 |                30 |               0 |          0 |              64 ms |
-| Slow disk                                               |          30 |  240 |             628 |                 7 |               0 |          0 |             130 ms |
-| Network latency                                         |          30 |  180 |            5902 |                81 |               0 |          0 |            1081 ms |
-| Worker kill (engine)                                    |          30 |  120 |              60 |                59 |               0 |          0 |            5420 ms |
-| Database connection loss and recovery (engine)          |          30 |  180 |             121 |               228 |             851 |          0 |             730 ms |
-| Double delivery (engine)                                |          30 |  120 |             200 |               200 |               0 |          0 |              76 ms |
-| Clock shifted forward and backward (engine)             |          30 |  180 |             180 |                 4 |               0 |          0 |             394 ms |
-| Slow disk (engine)                                      |          30 |  240 |            3426 |                23 |               0 |          0 |             369 ms |
-| Network latency (engine)                                |          30 |  180 |           29756 |               132 |               0 |          0 |            1957 ms |
-| Slow attempt racing a retry (engine)                    |          30 |   90 |              90 |                90 |               0 |          0 |             108 ms |
-| Two queues on one database (engine)                     |          30 |  240 |              60 |                 5 |               0 |          0 |             352 ms |
-| Clock skew between workers (engine)                     |          30 |  210 |              60 |                15 |               0 |          0 |             544 ms |
-| Pool smaller than concurrency (engine)                  |          30 |  480 |             240 |                 0 |               0 |          0 |             166 ms |
-| Runs waiting on a signal (engine)                       |          30 |  240 |             120 |                 0 |               0 |          0 |             417 ms |
-| Engine processes killed with SIGKILL (engine)           |          30 | 1140 |             141 |               195 |               0 |          0 |           10176 ms |
-| Postgres restarted under load (engine)                  |          30 |  540 |              60 |               195 |            2588 |          0 |            3371 ms |
-| Child workflows under connection faults (engine)        |          30 |  480 |             191 |               505 |            1683 |          0 |            1099 ms |
-| Continue-as-new chains under connection faults (engine) |          30 |  540 |             235 |               479 |            1920 |          0 |            1208 ms |
-| Updates retried under connection faults (engine)        |          30 |  120 |             488 |               197 |             964 |          0 |            1011 ms |
-| External events under connection faults (engine)        |          30 |  180 |             280 |               339 |            1427 |          0 |             820 ms |
-| Reset while running under connection faults (engine)    |          30 |  280 |             390 |               417 |            1809 |          0 |             804 ms |
+| Worker kill                                             |          30 |  120 |              60 |                60 |               0 |          0 |            1095 ms |
+| Database connection loss and recovery                   |          30 |  180 |             239 |               458 |            1182 |          0 |             662 ms |
+| Double delivery                                         |          30 |  120 |             200 |               200 |               0 |          0 |              82 ms |
+| Clock shifted forward and backward                      |          30 |  180 |             180 |                30 |               0 |          0 |             106 ms |
+| Slow disk                                               |          30 |  240 |             671 |                16 |               0 |          0 |             166 ms |
+| Network latency                                         |          30 |  180 |            5092 |                76 |               0 |          0 |            1210 ms |
+| Worker kill (engine)                                    |          30 |  120 |              60 |                58 |               0 |          0 |            5825 ms |
+| Database connection loss and recovery (engine)          |          30 |  180 |             114 |               226 |             807 |          0 |             930 ms |
+| Double delivery (engine)                                |          30 |  120 |             200 |               200 |               0 |          0 |             131 ms |
+| Clock shifted forward and backward (engine)             |          30 |  180 |             180 |                 8 |               0 |          0 |             794 ms |
+| Slow disk (engine)                                      |          30 |  240 |            3444 |                61 |               0 |          0 |             424 ms |
+| Network latency (engine)                                |          30 |  180 |           29172 |               143 |               0 |          0 |            2025 ms |
+| Slow attempt racing a retry (engine)                    |          30 |   90 |              90 |                90 |               0 |          0 |             205 ms |
+| Two queues on one database (engine)                     |          30 |  240 |              60 |                 4 |               0 |          0 |             650 ms |
+| Clock skew between workers (engine)                     |          30 |  210 |              60 |                19 |               0 |          0 |             780 ms |
+| Pool smaller than concurrency (engine)                  |          30 |  480 |             240 |                 0 |               0 |          0 |             324 ms |
+| Runs waiting on a signal (engine)                       |          30 |  240 |             120 |                 0 |               0 |          0 |             552 ms |
+| Engine processes killed with SIGKILL (engine)           |          30 | 1140 |             147 |               181 |               0 |          0 |           12215 ms |
+| Postgres restarted under load (engine)                  |          30 |  540 |              60 |               277 |            2849 |          0 |            3580 ms |
+| Child workflows under connection faults (engine)        |          30 |  480 |             193 |               336 |            1732 |          0 |            1669 ms |
+| Continue-as-new chains under connection faults (engine) |          30 |  540 |             234 |               225 |            1985 |          0 |            1776 ms |
+| Updates retried under connection faults (engine)        |          30 |  120 |             486 |               178 |             982 |          0 |            1265 ms |
+| External events under connection faults (engine)        |          30 |  180 |             275 |               299 |            1448 |          0 |            1182 ms |
+| Reset while running under connection faults (engine)    |          30 |  280 |             393 |               328 |            1937 |          0 |            1579 ms |
 
 ## Invariants
 
@@ -215,7 +215,7 @@ Seeds: 111000 to 111029.
 
 ### Engine processes killed with SIGKILL (engine)
 
-Three engine processes with a 1.5 s lease run twenty doubling runs and two short sleeps, each step pausing up to 60 ms. Six times per repetition, after a random 50 to 400 ms, the harness picks a random live process: four times it kills it with SIGKILL and starts a replacement, twice it stops it with SIGSTOP for longer than its lease and resumes it with SIGCONT, so the process wakes up holding leases the others have taken over. Every lease is recovered in real time by the live engines, with no janitor of the harness and no moved clock.
+Three engine processes with a 1.5 s lease run thirty-six doubling runs and two short sleeps, each step pausing up to 800 ms. Eight times per repetition, after a random 50 to 400 ms, the harness picks a random live process: four times it kills it with SIGKILL and starts a replacement, four times it stops it with SIGSTOP and holds it until another engine has leased a task the frozen one held (at most four lease periods; a process that held no lease is held one lease period and 150 to 450 ms), then resumes it with SIGCONT, so the process wakes up holding leases the others have taken over. Every lease is recovered in real time by the live engines, with no janitor of the harness and no moved clock.
 
 Fidelity: Real operating system processes, real signals and real time: the kill lands at whatever the process is doing at that moment, inside a step, a decision, a query or a commit. The fault counts only when a run was still open as it landed.
 
