@@ -53,7 +53,7 @@ if (process.env["DEE_CHAOS_RUNTIME"] === "engine") {
     },
   };
   const flow = createEngineFlow(hooks);
-  startEngine({
+  const engine = startEngine({
     onDecision: (decision) => {
       const point = decision.outcome === "completed" ? "after-finish" : "after-record";
       announce(point);
@@ -73,7 +73,7 @@ if (process.env["DEE_CHAOS_RUNTIME"] === "engine") {
     stickyTimeoutMs: Number(process.env["DEE_CHAOS_STICKY_TIMEOUT_MS"] ?? "500"),
     buildId: process.env["DEE_CHAOS_VERSION"] ?? "0.0.0",
   });
-  writeSync(1, `ready ${identity.id}\n`);
+  writeSync(1, `ready ${engine.workerId}\n`);
 } else {
   startFlowWorker();
 }

@@ -72,36 +72,32 @@ describe("chaos process harness", () => {
     expect(child.exited).toBe(true);
   });
 
-  it.fails(
-    "announces the worker id its engine stamps on the tasks it leases",
-    async () => {
-      const queueName = "announced-identity-queue";
-      const child = spawnChaosChild({
-        schema: world.database.schema,
-        queueName,
-        runtime: "engine",
-        maxStepDelayMs: 2_000,
-      });
-      try {
-        const ready = await child.waitForLine("ready", 20_000);
-        await startEngineRuns(world, queueName, 4);
-        const leasedBy = await vi.waitFor(
-          async () => {
-            const row = await world.database.pool.query<{ leased_by: string }>(
-              "select leased_by from tasks where queue_name = $1 and leased_by is not null limit 1",
-              [queueName],
-            );
-            const found = row.rows[0]?.leased_by;
-            expect(found).toBeDefined();
-            return found;
-          },
-          { timeout: 15_000, interval: 10 },
-        );
-        expect(ready).toBe(`ready ${String(leasedBy)}`);
-      } finally {
-        await child.kill("SIGKILL");
-      }
-    },
-    30_000,
-  );
+  it("announces the worker id its engine stamps on the tasks it leases", async () => {
+    const queueName = "announced-identity-queue";
+    const child = spawnChaosChild({
+      schema: world.database.schema,
+      queueName,
+      runtime: "engine",
+      maxStepDelayMs: 2_000,
+    });
+    try {
+      const ready = await child.waitForLine("ready", 20_000);
+      await startEngineRuns(world, queueName, 4);
+      const leasedBy = await vi.waitFor(
+        async () => {
+          const row = await world.database.pool.query<{ leased_by: string }>(
+            "select leased_by from tasks where queue_name = $1 and leased_by is not null limit 1",
+            [queueName],
+          );
+          const found = row.rows[0]?.leased_by;
+          expect(found).toBeDefined();
+          return found;
+        },
+        { timeout: 15_000, interval: 10 },
+      );
+      expect(ready).toBe(`ready ${String(leasedBy)}`);
+    } finally {
+      await child.kill("SIGKILL");
+    }
+  }, 30_000);
 });
