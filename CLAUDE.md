@@ -6,7 +6,8 @@
 
 1. `docs/CONVENTIONS.md` — the owner's writing and commit preferences. Mandatory, never skipped, read before writing any text at all.
 2. `STATE.md` — the top entry. If `BLOCKER` is filled in, clearing it is the first task of the day.
-3. `docs/BACKLOG.md` — section A (operating instructions) and only today's day block.
+3. The workflow runs on GitHub — the push runs of the last pushed commit and every scheduled nightly run since the last session. A red run is a blocker even when `STATE.md` does not name it, and it comes before any code (`docs/BACKLOG.md` A1 step 4).
+4. `docs/BACKLOG.md` — section A (operating instructions) and only today's day block.
 
 Then follow the A1 steps in `docs/BACKLOG.md` in order. Close the session with A2.
 
@@ -29,3 +30,4 @@ The details are in `docs/CONVENTIONS.md`, which wins on any conflict.
 - No `git push --force` and no history rewrites.
 - No feature without a test. At least 5 meaningful new tests per day.
 - Do not do tomorrow's work today.
+- Logs of long runs go under `.logs/` in the repository, not under `/tmp`.
