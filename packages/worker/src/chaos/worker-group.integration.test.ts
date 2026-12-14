@@ -30,7 +30,7 @@ describe("the recorder worker group", () => {
     return row.rows[0]?.status;
   }
 
-  it.fails("finishes a step task whose lease a fault orphaned for the third time", async () => {
+  it("finishes a step task whose lease a fault orphaned for the third time", async () => {
     const workload = await startFlowRuns(world, "chaos/worker-group-third-orphan", 1);
     const [runId] = workload.runIds;
     const [taskId] = workload.taskIds;

@@ -201,16 +201,24 @@ export interface WorkerGroup {
 }
 
 /**
+ * The lost leases after which a harness worker quarantines a task: the
+ * threshold the scenario janitors and the engine harness use, so a fault
+ * budget that orphans one task's lease three times does not park it.
+ */
+export const WORKER_POISON_THRESHOLD = 50;
+
+/**
  * Starts `count` workers that run the sample flow against `queueName`.
+ * Their queues quarantine a task after `WORKER_POISON_THRESHOLD` lost leases.
  */
 export function startWorkers(options: WorkerGroupOptions): WorkerGroup {
   const errors: unknown[] = [];
   const workers: Worker[] = Array.from({ length: options.count }, (_, index) =>
     createWorker({
-      queue: createTaskQueue(
-        options.pool,
-        options.clock === undefined ? {} : { clock: options.clock },
-      ),
+      queue: createTaskQueue(options.pool, {
+        poisonThreshold: WORKER_POISON_THRESHOLD,
+        ...(options.clock === undefined ? {} : { clock: options.clock }),
+      }),
       queueName: options.queueName,
       concurrency: options.concurrency,
       pollIntervalMs: 5,
