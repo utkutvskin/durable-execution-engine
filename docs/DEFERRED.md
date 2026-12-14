@@ -244,6 +244,7 @@ Stop extending (keep the migrations, add nothing):
 | E54.4  | chaos         | bug  | 73  | under four parallel copies a `reset` repetition's step task is quarantined after losing its lease again and again, and its run never moves (seeds 118017 and 118025)                                                      | closed `ebfe0ab` |
 | E54.5  | tests         | bug  | 73  | `wakeup-latency.integration.test.ts` measured a 107 ms median against its 100 ms bound in a verify-under-load copy, a wall-clock assertion                                                                                | closed `83c4356` |
 | E54.6  | chaos         | bug  | 73  | a verify-under-load copy of the chaos suite raised an unhandled `57P01` (terminating connection due to administrator command) and exited 1 with every test passed                                                         | closed `c5c16d1` |
+| E55.1  | chaos         | bug  | 74  | the `signal-wait` scenario checked its runs between the decision that marked them waiting and the ack of its workflow task, and saw 5 of 6 runs waiting (chaos-nightly 49256416860 on `4ee9d0f`)                          | closed `a82a8fb` |
 
 ## Fixed sleeps that stay in tests (day 68)
 
