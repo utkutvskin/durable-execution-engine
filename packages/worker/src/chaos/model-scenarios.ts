@@ -454,42 +454,47 @@ export const reset: ScenarioBody = {
     });
     const violations: ChaosViolation[] = [];
     const copiesOf = originals.runIds.map(() => (context.random() < 1 / 3 ? 2 : 1));
-    const receipts = await Promise.all(
-      originals.runIds.map(async (runId, index): Promise<ResetReceipt[]> => {
-        const nudge = fleet.whenStuck(() => Promise.resolve([runId]));
-        const ready = await until(async () => {
-          const progress = await world.database.pool.query<{ scheduled: string; status: string }>(
-            `select (select count(*) from run_events
-                     where run_id = $1 and event_type = 'step_scheduled') as scheduled,
-                    (select status from workflow_runs where id = $1) as status`,
-            [runId],
-          );
-          const row = progress.rows[0];
-          if (Number(row?.scheduled) >= 2 || row?.status !== "RUNNING") {
-            return true;
-          }
-          await nudge();
-          return false;
-        });
-        if (!ready) {
-          violations.push({
-            check: "reset-point-reached",
-            runId,
-            detail: "the run never scheduled its second step",
-          });
-          return [];
-        }
-        await pause(Math.floor(context.random() * 20));
-        return Promise.all(
-          Array.from({ length: copiesOf[index] ?? 1 }, () =>
-            service.resetRun(world.namespaceId, runId, {
-              point: { kind: "step", step: 2 },
-              reason: "chaos reset",
-            }),
-          ),
-        );
-      }),
-    );
+    const resetCopies = async (runId: string, copies: number): Promise<ResetReceipt[]> => {
+      await pause(Math.floor(context.random() * 20));
+      return Promise.all(
+        Array.from({ length: copies }, () =>
+          service.resetRun(world.namespaceId, runId, {
+            point: { kind: "step", step: 2 },
+            reason: "chaos reset",
+          }),
+        ),
+      );
+    };
+    const waiting = new Set(originals.runIds);
+    const started: Promise<ResetReceipt[]>[] = [];
+    const nudge = fleet.whenStuck(() => Promise.resolve(originals.runIds));
+    await until(async () => {
+      const ready = await world.database.pool.query<{ id: string }>(
+        `select r.id from workflow_runs r
+         where r.id = any($1::uuid[])
+           and (r.status <> 'RUNNING'
+                or (select count(*) from run_events e
+                    where e.run_id = r.id and e.event_type = 'step_scheduled') >= 2)`,
+        [[...waiting]],
+      );
+      for (const row of ready.rows) {
+        waiting.delete(row.id);
+        started.push(resetCopies(row.id, copiesOf[originals.runIds.indexOf(row.id)] ?? 1));
+      }
+      if (waiting.size === 0) {
+        return true;
+      }
+      await nudge();
+      return false;
+    });
+    for (const runId of waiting) {
+      violations.push({
+        check: "reset-point-reached",
+        runId,
+        detail: "the run never scheduled its second step",
+      });
+    }
+    const receipts = await Promise.all(started);
     const everyRun = async (): Promise<readonly string[]> => [
       ...originals.runIds,
       ...(await runIdsWhere(world, "reset_from_run_id", originals.runIds)),
