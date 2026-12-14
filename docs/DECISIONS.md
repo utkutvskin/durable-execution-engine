@@ -1293,3 +1293,19 @@ Rejected: one row per archived entry, which keeps the paragraphs that cannot be 
 Rejected: a larger fixed bound (110 or 150 ms) for the wake-up test, which a slower runner breaks again; catching the `57P01` in the chaos suite with a process-level handler, which would also hide a real unhandled error; turning quarantine off in the chaos engines, which hides the livelock instead of removing it.
 
 **Consequence:** the wake-up test cannot fail because of machine speed alone, only when wake-ups stop working or when a wake-up takes longer than half a poll wait. A harness pool survives a server-side disconnect the way an engine pool does. A scenario that adds a run-level wait has to use the workload's nudger. The rule adds one query per check.
+
+## ADR-0084: recorder chaos workers quarantine at the janitor's threshold, and a frozen engine is held until its lease is taken
+
+**Context:** day 74's "Done when" stayed unmet on two red runs. Ci 49261329144 on `d7747a7`: the recorder `db-connection-loss` scenario missed its settle deadline at seed 2007 (`E55.3`). Verify-under-load 49256412067 on `4ee9d0f`: the planted-bug test of the `sigkill` scenario saw no violation in 10 repetitions (`E55.2`). Four parallel copies of `DEE_CHAOS_SCENARIOS=db-connection-loss DEE_CHAOS_REPETITIONS=30`, six rounds, failed in 7 of 24 copies (seeds 2003, 2008, 2015 and 2025). Each stuck run had one step task in `QUARANTINED` with `reclaim_count` 3. The scenario's janitor uses a threshold of 50, as do the engine harness (`engine-kit.ts`) and the engine child processes, but the recorder workers of `startWorkers` built their queues with the default threshold of 3. The scenario injects up to eight connection faults per repetition; a fault that kills the connection leaves the lease orphaned, and when three of them land on one task, the next dequeue parks it.
+
+For `E55.2`, the `sigkill` scenario froze a process for one lease period plus a random 150 to 450 ms. Detection needs the frozen process's stale ack to land on a lease another engine holds. Measured over 12 repetitions in three parallel copies, only 9 of the 17 freezes that held a lease had been taken over when `SIGCONT` came. Reading which tasks the frozen process held also showed that an engine child printed on its `ready` line an identity that its engine never stamped on a lease (`E55.4`): the child built one identity and `startEngine` built another.
+
+**Decision:**
+
+- The queues of the recorder chaos workers quarantine a task after `WORKER_POISON_THRESHOLD` (50) lost leases, the threshold the scenario janitors, the engine harness and the engine children already use. `worker-group.integration.test.ts` shows a task orphaned a third time completing and a task at the threshold still quarantined.
+- An engine chaos child prints `engine.workerId` on its `ready` line.
+- The `sigkill` scenario reads the leases a process holds right after `SIGSTOP` and resumes it once another engine has leased one of them, with a deadline of four lease periods. A process that held no lease is held one lease period plus 150 to 450 ms, as before.
+
+Rejected: raising `MAX_REPETITIONS` of the planted-bug test, which makes a miss less likely without removing its cause and makes a caught run no faster; keeping the threshold of 3 and lowering the fault budget of `db-connection-loss`, which weakens the scenario for a limit the engine path does not have. This is not the "turning quarantine off" that ADR-0083 rejects: quarantine stays on at the threshold every other part of the harness uses, and a test proves it still fires.
+
+**Consequence:** after the change the same 24 copies of `db-connection-loss` passed, and 13 of 13 freezes that held a lease ended with the lease taken over before `SIGCONT`. The `sigkill` scenario now waits up to 6 s per freeze when the takeover is slow. A scenario that freezes a process should read its worker id from the `ready` line.
