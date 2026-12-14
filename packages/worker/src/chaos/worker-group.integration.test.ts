@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createChaosWorld, startFlowRuns, startWorkers, type ChaosWorld } from "./world.ts";
+import {
+  createChaosWorld,
+  startFlowRuns,
+  startWorkers,
+  WORKER_POISON_THRESHOLD,
+  type ChaosWorld,
+} from "./world.ts";
 
 describe("the recorder worker group", () => {
   let world: ChaosWorld;
@@ -51,6 +57,38 @@ describe("the recorder worker group", () => {
         },
         { timeout: 5_000, interval: 20 },
       );
+    } finally {
+      await workers.stop();
+    }
+  });
+
+  it("still quarantines a step task that lost its lease as often as the threshold", async () => {
+    const queueName = "chaos/worker-group-threshold";
+    const workload = await startFlowRuns(world, queueName, 1);
+    const [runId] = workload.runIds;
+    const [taskId] = workload.taskIds;
+    await orphanLease(taskId ?? "", WORKER_POISON_THRESHOLD - 1);
+    const workers = startWorkers({
+      pool: world.database.pool,
+      store: world.store,
+      queueName,
+      count: 1,
+      concurrency: 1,
+      visibilityTimeoutMs: 30_000,
+      heartbeatIntervalMs: 5_000,
+    });
+    try {
+      await vi.waitFor(
+        async () => {
+          const row = await world.database.pool.query<{ state: string }>(
+            "select state from tasks where id = $1",
+            [taskId],
+          );
+          expect(row.rows[0]?.state).toBe("QUARANTINED");
+        },
+        { timeout: 5_000, interval: 20 },
+      );
+      expect(await statusOf(runId ?? "")).toBe("RUNNING");
     } finally {
       await workers.stop();
     }
