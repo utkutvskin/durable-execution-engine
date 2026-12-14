@@ -948,7 +948,11 @@ const signalWait: ScenarioBody = {
     const violations: ChaosViolation[] = [];
     const parked = await until(async () => {
       const marked = await pool.query<{ parked: string }>(
-        "select count(*) as parked from workflow_runs where id = any($1::uuid[]) and waiting_on = 'external'",
+        `select count(*) as parked from workflow_runs r
+         where r.id = any($1::uuid[]) and r.waiting_on = 'external'
+           and not exists (
+             select 1 from tasks t
+             where t.run_id = r.id and t.state in ('PENDING', 'LEASED', 'QUARANTINED'))`,
         [[...awaiters.runIds]],
       );
       return Number(marked.rows[0]?.parked) === awaiters.runIds.length;
@@ -957,7 +961,7 @@ const signalWait: ScenarioBody = {
       violations.push({
         check: "waiting-marker",
         runId: null,
-        detail: "not every signal waiting run was marked as waiting",
+        detail: "not every signal waiting run was marked as waiting with its tasks settled",
       });
     }
     const whileWaiting = await world.checker.check({ runIds: awaiters.runIds });
