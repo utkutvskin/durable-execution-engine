@@ -8,6 +8,8 @@ const INVARIANT_TEXT: Record<InvariantName, string> = {
     "A task that was enqueued still exists, a leased task carries a lease token, and an acked step task left its step an outcome, a failed attempt or a dead letter.",
   "step-result-written-once":
     "A step has at most one terminal event and one stored result, and every stored result has its event.",
+  "step-result-scheduled":
+    "Every outcome or failed attempt of a step follows that step's scheduled event in the run's history.",
   "projection-consistent":
     "The run row equals the fold of the event log up to its own sequence number, never runs ahead of the log, and is terminal whenever the log is.",
   "timer-fired-once":

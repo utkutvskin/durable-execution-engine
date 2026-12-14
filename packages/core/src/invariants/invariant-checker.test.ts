@@ -155,6 +155,98 @@ describe("invariant checker", () => {
     );
   });
 
+  it("flags a step outcome the history never scheduled", async () => {
+    const runId = await createRun([{ type: "step_completed", stepId: "s1", result: 2 }]);
+    await enqueueStepTask(runId, "s1");
+    expect(await ruleViolations(runId, "step-result-scheduled")).toEqual([
+      'step "s1" has a step_completed event without an earlier step_scheduled',
+    ]);
+  });
+
+  it("flags a step failure recorded before the step was scheduled", async () => {
+    const runId = await createRun([
+      {
+        type: "step_failed",
+        stepId: "s1",
+        error: { name: "Error", message: "boom" },
+      },
+      { type: "step_scheduled", stepId: "s1", stepType: "double", input: 1 },
+    ]);
+    expect(await ruleViolations(runId, "step-result-scheduled")).toEqual([
+      'step "s1" has a step_failed event without an earlier step_scheduled',
+    ]);
+  });
+
+  it("flags a failed attempt of a step scheduled under another id", async () => {
+    const runId = await createRun([
+      { type: "step_scheduled", stepId: "s1", stepType: "double", input: 1 },
+      {
+        type: "step_attempt_failed",
+        stepId: "s2",
+        attempt: 1,
+        error: { name: "Error", message: "boom" },
+        retryAt: null,
+      },
+    ]);
+    await enqueueStepTask(runId, "s1");
+    expect(await ruleViolations(runId, "step-result-scheduled")).toEqual([
+      'step "s2" has a step_attempt_failed event without an earlier step_scheduled',
+    ]);
+  });
+
+  it("accepts a step whose failed attempt and outcome follow its scheduled event", async () => {
+    const runId = await createRun([
+      { type: "step_scheduled", stepId: "s1", stepType: "double", input: 1 },
+      {
+        type: "step_attempt_failed",
+        stepId: "s1",
+        attempt: 1,
+        error: { name: "Error", message: "boom" },
+        retryAt: null,
+      },
+      { type: "step_completed", stepId: "s1", result: 2 },
+    ]);
+    await enqueueStepTask(runId, "s1");
+    expect(await ruleViolations(runId, "step-result-scheduled")).toEqual([]);
+  });
+
+  it("does not judge a step outcome whose scheduled event a snapshot may have pruned", async () => {
+    const runId = await createRun([{ type: "step_completed", stepId: "s1", result: 2 }]);
+    await enqueueStepTask(runId, "s1");
+    await database.pool.query(
+      `insert into run_snapshots (run_id, last_sequence_number, pruned_event_count, projection)
+       values ($1, 1, 1, $2)`,
+      [
+        runId,
+        JSON.stringify({
+          state: "RUNNING",
+          input: {},
+          result: null,
+          error: null,
+          closedAt: null,
+          lastSequenceNumber: 1,
+        }),
+      ],
+    );
+    expect(await ruleViolations(runId, "step-result-scheduled")).toEqual([]);
+  });
+
+  it("flags a result the recorder accepted for a step the history never scheduled", async () => {
+    const runId = await createRun();
+    await enqueueStepTask(runId, "s1");
+    const recorded = await createResultRecorder(database.pool).recordStepResult({
+      runId,
+      stepId: "s1",
+      attemptKey: "s1#1",
+      outcome: { status: "completed", result: 2 },
+    });
+
+    expect(recorded.recorded).toBe(true);
+    expect(await ruleViolations(runId, "step-result-scheduled")).toEqual([
+      'step "s1" has a step_completed event without an earlier step_scheduled',
+    ]);
+  });
+
   it("flags a projection that is ahead of the log", async () => {
     const runId = await createRun();
     await enqueueStepTask(runId, "s1");

@@ -57,6 +57,7 @@ describe("chaos report", () => {
       "run-terminal-or-advancing",
       "task-not-lost",
       "step-result-written-once",
+      "step-result-scheduled",
       "projection-consistent",
       "timer-fired-once",
       "closed-run-timers-settled",

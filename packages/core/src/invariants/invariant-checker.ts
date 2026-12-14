@@ -12,6 +12,7 @@ export const INVARIANT_NAMES = [
   "run-terminal-or-advancing",
   "task-not-lost",
   "step-result-written-once",
+  "step-result-scheduled",
   "projection-consistent",
   "timer-fired-once",
   "closed-run-timers-settled",
@@ -79,6 +80,10 @@ export interface InvariantCheckOptions {
  *   attempt or a dead letter.
  * - `step-result-written-once`: a step has at most one terminal event and one
  *   `step_results` row, and every row has its event.
+ * - `step-result-scheduled`: every `step_completed`, `step_failed` and
+ *   `step_attempt_failed` event follows a `step_scheduled` event of the same
+ *   step in its run's history, so no step ran that the history never asked
+ *   for.
  * - `projection-consistent`: the run row equals the fold of the event log up
  *   to the row's own sequence number, never runs ahead of the log, and is
  *   terminal whenever the log is.
@@ -319,6 +324,30 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
       );
     }
     return violations;
+  }
+
+  async function unscheduledSteps(runIds: string[] | null): Promise<InvariantViolation[]> {
+    const result = await pool.query<{ run_id: string; step_id: string; event_type: string }>(
+      `select distinct e.run_id, e.payload->>'stepId' as step_id, e.event_type
+       from run_events e
+       where e.event_type in ('step_completed', 'step_failed', 'step_attempt_failed')
+         and ($1::uuid[] is null or e.run_id = any($1::uuid[]))
+         and not exists (select 1 from run_snapshots p where p.run_id = e.run_id)
+         and not exists (
+           select 1 from run_events s
+           where s.run_id = e.run_id and s.event_type = 'step_scheduled'
+             and s.payload->>'stepId' = e.payload->>'stepId'
+             and s.sequence_number < e.sequence_number)
+       order by e.run_id, step_id, e.event_type`,
+      [runIds],
+    );
+    return result.rows.map((row) =>
+      violation(
+        "step-result-scheduled",
+        `step "${row.step_id}" has a ${row.event_type} event without an earlier step_scheduled`,
+        row.run_id,
+      ),
+    );
   }
 
   async function timerViolations(runIds: string[] | null): Promise<InvariantViolation[]> {
@@ -812,6 +841,7 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
       const stalled = await stalledRuns(runIds);
       const tasks = await lostTasks(runIds, options.expectedTaskIds ?? []);
       const steps = await duplicateSteps(runIds);
+      const unscheduled = await unscheduledSteps(runIds);
       const timers = await timerViolations(runIds);
       const projections = await inconsistentProjections(runIds);
       const waiting = await waitingRuns(runIds);
@@ -829,6 +859,7 @@ export function createInvariantChecker(pool: Pool, store: EventStore): Invariant
           ...stalled,
           ...tasks.violations,
           ...steps,
+          ...unscheduled,
           ...projections.violations,
           ...timers,
           ...concurrency,
