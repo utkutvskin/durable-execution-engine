@@ -1,7 +1,7 @@
 import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { resolveDatabaseUrl } from "./env.ts";
-import { createIsolatedDatabase } from "./test-harness.ts";
+import { createIsolatedDatabase, createIsolatedSchema } from "./test-harness.ts";
 
 const { Pool } = pg;
 
@@ -76,6 +76,53 @@ describe("createIsolatedDatabase", () => {
     } finally {
       await adminPool.query(`drop database "${name}"`);
       await adminPool.end();
+    }
+  });
+
+  it("keeps answering after the server terminates one of its idle connections", async () => {
+    const database = await createIsolatedSchema();
+    const adminPool = new Pool({ connectionString: resolveDatabaseUrl(process.env), max: 1 });
+    try {
+      const backend = await database.pool.query<{ pid: number }>("select pg_backend_pid() as pid");
+      const removed = new Promise<void>((resolve) => {
+        database.pool.once("remove", () => {
+          resolve();
+        });
+      });
+      await adminPool.query("select pg_terminate_backend($1)", [backend.rows[0]?.pid]);
+      await removed;
+
+      const answer = await database.pool.query<{ one: number }>("select 1 as one");
+
+      expect(answer.rows).toEqual([{ one: 1 }]);
+    } finally {
+      await adminPool.end();
+      await database.close();
+    }
+  });
+
+  it("fails only the queries of a checked-out connection the server terminates", async () => {
+    const database = await createIsolatedSchema();
+    const adminPool = new Pool({ connectionString: resolveDatabaseUrl(process.env), max: 1 });
+    try {
+      const client = await database.pool.connect();
+      const backend = await client.query<{ pid: number }>("select pg_backend_pid() as pid");
+      const ended = new Promise<void>((resolve) => {
+        client.once("end", () => {
+          resolve();
+        });
+      });
+      await adminPool.query("select pg_terminate_backend($1)", [backend.rows[0]?.pid]);
+      await ended;
+
+      await expect(client.query("select 1")).rejects.toThrow();
+      client.release(true);
+      const answer = await database.pool.query<{ one: number }>("select 1 as one");
+
+      expect(answer.rows).toEqual([{ one: 1 }]);
+    } finally {
+      await adminPool.end();
+      await database.close();
     }
   });
 });

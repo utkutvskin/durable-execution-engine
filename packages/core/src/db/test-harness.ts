@@ -4,7 +4,7 @@ import type { Pool } from "pg";
 import { resolveDatabaseUrl, type DatabaseUrlEnv } from "./env.ts";
 import { migrateUp } from "./migrator.ts";
 
-const { Pool: PoolConstructor } = pg;
+const { Client: ClientConstructor, Pool: PoolConstructor } = pg;
 
 /**
  * A Postgres schema created for a single test file (or a single test),
@@ -22,12 +22,24 @@ function generateSchemaName(): string {
   return `test_${randomUUID().replaceAll("-", "")}`;
 }
 
+const ignoreConnectionError = (): void => undefined;
+
+function survivingDisconnects(pool: Pool): Pool {
+  pool.on("error", ignoreConnectionError);
+  pool.on("connect", (client) => {
+    client.on("error", ignoreConnectionError);
+  });
+  return pool;
+}
+
 async function runAdminStatement(connectionString: string, sql: string): Promise<void> {
-  const adminPool = new PoolConstructor({ connectionString, max: 1 });
+  const admin = new ClientConstructor({ connectionString });
+  admin.on("error", ignoreConnectionError);
+  await admin.connect();
   try {
-    await adminPool.query(sql);
+    await admin.query(sql);
   } finally {
-    await adminPool.end();
+    await admin.end();
   }
 }
 
@@ -37,7 +49,10 @@ async function runAdminStatement(connectionString: string, sql: string): Promise
  * run `migrateUp` themselves, or use `createIsolatedDatabase`. The database
  * is the one `env` names (`process.env` unless given). No connection is
  * held between the creation of the schema and `close`, so the server may
- * restart in between.
+ * restart in between. A connection the server closes, idle or in use,
+ * fails only the queries it carries and is never an unhandled error, and
+ * the admin connection that creates or drops the schema is closed before
+ * the call resolves.
  */
 export async function createIsolatedSchema(
   env: DatabaseUrlEnv = process.env,
@@ -47,7 +62,9 @@ export async function createIsolatedSchema(
 
   await runAdminStatement(connectionString, `create schema "${schema}"`);
 
-  const pool = new PoolConstructor({ connectionString, options: `-c search_path=${schema}` });
+  const pool = survivingDisconnects(
+    new PoolConstructor({ connectionString, options: `-c search_path=${schema}` }),
+  );
 
   return {
     schema,
