@@ -16,9 +16,11 @@ The backlog has 60 days. Days 1 to 30 built v0.1.0. Days 31 to 60 build v0.2 and
 1. `git checkout main && git pull --ff-only`
 2. Read `docs/CONVENTIONS.md` in full. It defines the owner's standing writing and commit preferences. This step is never skipped: it must happen before writing any commit message, PR description, code or document. Where this file and the backlog disagree on how something is written, `docs/CONVENTIONS.md` wins.
 3. Read the most recent entry in `STATE.md`. If the `BLOCKER` field is filled in, clearing that blocker is the first and highest-priority task of the day. Do not move on to the day's own scope before the blocker is cleared.
-4. Find today's day number in `docs/BACKLOG.md` (the last completed day in `STATE.md` + 1). Read only that day's block.
-5. Verify the baseline: `pnpm install && pnpm run verify`. If it is red, the first task of the day is turning the baseline green, and that is written into `STATE.md`.
-6. Split the day's scope into 3-6 subtasks, write them into `STATE.md` as `IN_PROGRESS`, do not commit.
+4. Read the workflow runs of the repository through the GitHub tools: the push runs of the last pushed commit and every scheduled run since the last session (`chaos-nightly`, `deadlock-gate`, `verify-under-load`). Do this before writing any code. A red run is a blocker even when `STATE.md` does not name it: it is cleared before the day's own scope, the same way as step 3.
+5. Find today's day number in `docs/BACKLOG.md` (the last completed day in `STATE.md` + 1). Read only that day's block.
+6. Verify the baseline: `pnpm install && pnpm run verify`. If it is red, the first task of the day is turning the baseline green, and that is written into `STATE.md`.
+7. Split the day's scope into 3-6 subtasks, write them into `STATE.md` as `IN_PROGRESS`, do not commit.
+8. Write the logs of long runs (`verify`, chaos, load copies) under `.logs/` in the repository, which git ignores, not under `/tmp`: files under `/tmp` can be removed while a session still needs them.
 
 ### A2. Session close sequence
 
@@ -32,7 +34,7 @@ The backlog has 60 days. Days 1 to 30 built v0.1.0. Days 31 to 60 build v0.2 and
 
 - Conventional commits: `feat(core): ...`, `fix(worker): ...`, `test(api): ...`, `chore(ci): ...`, `docs: ...`
 - Commit messages, PR text, and documents follow `docs/CONVENTIONS.md` — English, lowercase, no AI attribution line.
-- 8-15 commits per day, each one logical change that a reviewer can read in a few minutes. The commit names listed under a day are the minimum shape, not the full list: split them further.
+- 8-15 commits per day for the day's own scope, each one logical change that a reviewer can read in a few minutes. The commit names listed under a day are the minimum shape, not the full list: split them further. Commits that clear a blocker or a red run (A1 steps 3 and 4) do not count toward the 15; the handoff note in `STATE.md` gives the two counts apart.
 - Split along these lines, in this order where they apply:
   - the reproducing test, committed as `test.fails(...)` so it passes while the bug exists (`test(core): ...`);
   - each preparatory refactor that changes no behavior, on its own (`refactor(core): ...`);
