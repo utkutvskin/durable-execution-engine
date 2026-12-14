@@ -31,6 +31,7 @@ import { spawnChaosChild, type ChaosChild } from "./process-harness.ts";
 import { restartableWorld } from "./restartable-world.ts";
 import { createSlowDiskPool } from "./slow-pool.ts";
 import { createSeededRandom } from "./seeded-random.ts";
+import { heldLeases, waitForTakeover } from "./takeover.ts";
 import {
   createChaosHandler,
   createShiftableClock,
@@ -1018,6 +1019,7 @@ const signalWait: ScenarioBody = {
 const SIGKILL_PROCESSES = 3;
 const SIGKILL_LEASE_MS = 1_500;
 const SIGKILL_FAULTS = 8;
+const SIGKILL_TAKEOVER_DEADLINE_MS = SIGKILL_LEASE_MS * 4;
 
 interface ProcessFleet {
   readonly converged: boolean;
@@ -1043,6 +1045,8 @@ async function runProcessFaults(
     });
   const children = Array.from({ length: SIGKILL_PROCESSES }, spawn);
   const killed = new Set<ChaosChild>();
+  const workerIdOf = async (child: ChaosChild): Promise<string> =>
+    (await child.waitForLine("ready")).slice("ready ".length);
   let faults = 0;
   try {
     await Promise.all(children.map((child) => child.waitForLine("ready")));
@@ -1055,8 +1059,13 @@ async function runProcessFaults(
       }
       const underLoad = (await openRuns(world, workload)) > 0;
       if (fault % 2 === 1) {
+        const workerId = await workerIdOf(target);
         target.send("SIGSTOP");
-        await pause(SIGKILL_LEASE_MS + 150 + Math.floor(context.random() * 300));
+        const held = await heldLeases(world, workerId);
+        const outcome = await waitForTakeover(world, workerId, held, SIGKILL_TAKEOVER_DEADLINE_MS);
+        if (outcome === "none-held") {
+          await pause(SIGKILL_LEASE_MS + 150 + Math.floor(context.random() * 300));
+        }
         target.send("SIGCONT");
       } else {
         killed.add(target);
@@ -1093,7 +1102,7 @@ const sigkill: ScenarioBody = {
   name: "sigkill",
   title: "Engine processes killed with SIGKILL",
   injection:
-    "Three engine processes with a 1.5 s lease run twenty doubling runs and two short sleeps, each step pausing up to 60 ms. Six times per repetition, after a random 50 to 400 ms, the harness picks a random live process: four times it kills it with SIGKILL and starts a replacement, twice it stops it with SIGSTOP for longer than its lease and resumes it with SIGCONT, so the process wakes up holding leases the others have taken over. Every lease is recovered in real time by the live engines, with no janitor of the harness and no moved clock.",
+    "Three engine processes with a 1.5 s lease run thirty-six doubling runs and two short sleeps, each step pausing up to 800 ms. Eight times per repetition, after a random 50 to 400 ms, the harness picks a random live process: four times it kills it with SIGKILL and starts a replacement, four times it stops it with SIGSTOP and holds it until another engine has leased a task the frozen one held (at most four lease periods; a process that held no lease is held one lease period and 150 to 450 ms), then resumes it with SIGCONT, so the process wakes up holding leases the others have taken over. Every lease is recovered in real time by the live engines, with no janitor of the harness and no moved clock.",
   fidelity:
     "Real operating system processes, real signals and real time: the kill lands at whatever the process is doing at that moment, inside a step, a decision, a query or a commit. The fault counts only when a run was still open as it landed.",
   async run(world, context) {
