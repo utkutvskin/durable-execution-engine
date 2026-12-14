@@ -1278,3 +1278,18 @@ Rejected: computing `fire_at` in the timers insert from the duration alone, whic
 Rejected: one row per archived entry, which keeps the paragraphs that cannot be sorted; deleting closed rows, which loses the commit that closed an edge; a closing commit checked on CI too, which needs a full clone in every job.
 
 **Consequence:** the converted table had 202 rows: 135 open, 46 frozen and 21 closed, 15 of them closed this month. Closing an edge is a one-cell change with its commit. A row's one line is shorter than the prose it came from; the archive is where the reasons and the ways to close an edge are.
+
+## ADR-0083: latency bounds from the mechanism, one nudger per workload, and the step-result-scheduled rule
+
+**Context:** the load job on `47896bf` was red on two findings day 73 left open: `wakeup-latency.integration.test.ts` measured a 107 ms median against a fixed 100 ms bound, and the chaos suite exited 1 on an unhandled `57P01` with every test passed. Two more rows were open: under four copies a `reset` repetition's step task was quarantined after 50 lost leases (`E54.4`), and nothing caught a step outcome the history never scheduled (`E54.3`). Day 74 asks for every CI and nightly job to be green three times in a row.
+
+**Decision:**
+
+- A latency test states its bound as a fraction of the interval of the mechanism it proves, not in milliseconds. Wake-ups are proven by a median below half the 500 ms poll wait, and the same file shows the median without wake-ups above that half. Alone the two medians are 11 to 17 ms and 445 to 480 ms. Day 54's "below 20 ms" stays proven by the figures in `docs/BENCHMARKS.md`, which the bench measures on an idle machine.
+- The test harness's pools listen for errors on the pool and on every client, as `createPool` does, and the statement that creates or drops a schema runs on one `pg.Client` whose `end()` waits for the socket to close. A pool's `end()` resolves before its clients' sockets close, so a server stopped right after `closeRestartableWorld` dropped its schema sent `57P01` to a connection nobody listened to.
+- A chaos workload moves the clock and runs the janitor through one nudger over all of its runs. In the `reset` scenario each of the four runs had its own nudger, so a run that only waited for a free slot moved the clock a minute and the janitor took the live leases of the other runs. Under load one task lost its lease that way 50 times and the engine quarantined it. One loop now checks the four runs each round and nudges once over all of them.
+- A new checker rule, `step-result-scheduled`: every `step_completed`, `step_failed` and `step_attempt_failed` event follows a `step_scheduled` of the same step in its run's history. Runs with a snapshot are skipped, as in the other rules that need a full history. `record_step_result` still accepts such a result; rejecting it there needs a migration and is left in row `E54.3`.
+
+Rejected: a larger fixed bound (110 or 150 ms) for the wake-up test, which a slower runner breaks again; catching the `57P01` in the chaos suite with a process-level handler, which would also hide a real unhandled error; turning quarantine off in the chaos engines, which hides the livelock instead of removing it.
+
+**Consequence:** the wake-up test cannot fail because of machine speed alone, only when wake-ups stop working or when a wake-up takes longer than half a poll wait. A harness pool survives a server-side disconnect the way an engine pool does. A scenario that adds a run-level wait has to use the workload's nudger. The rule adds one query per check.
