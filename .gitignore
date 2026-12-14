@@ -8,3 +8,4 @@ coverage
 .packed/
 .deadlock-gate/
 .verify-under-load/
+.logs/
