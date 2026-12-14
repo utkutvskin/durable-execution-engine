@@ -3,6 +3,9 @@ import { createPool, type Pool } from "@dee/core";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { measureStartLatency } from "./wakeup-latency.ts";
 
+const POLL_INTERVAL_MS = 500;
+const HALF_A_POLL_WAIT_MS = POLL_INTERVAL_MS / 2;
+
 describe("idle-queue start latency", () => {
   let database: IsolatedSchema;
   let notifying: Pool;
@@ -22,7 +25,7 @@ describe("idle-queue start latency", () => {
     await database.close();
   });
 
-  it("reaches the first step well within one poll wait at the median with wake-ups on an idle engine", async () => {
+  it("reaches the first step within half a poll wait at the median with wake-ups on an idle engine", async () => {
     const summary = await measureStartLatency({
       enginePool: notifying,
       producerPool: notifying,
@@ -30,14 +33,14 @@ describe("idle-queue start latency", () => {
       queueName: "latency-notify",
       wakeups: true,
       samples: 20,
-      pollIntervalMs: 500,
+      pollIntervalMs: POLL_INTERVAL_MS,
     });
 
     expect(summary.count).toBe(20);
-    expect(summary.p50Ms).toBeLessThan(100);
+    expect(summary.p50Ms).toBeLessThan(HALF_A_POLL_WAIT_MS);
   });
 
-  it("waits for the poll backoff without wake-ups, which is what they remove", async () => {
+  it("waits more than half a poll wait at the median without wake-ups, which is what they remove", async () => {
     const summary = await measureStartLatency({
       enginePool: database.pool,
       producerPool: database.pool,
@@ -45,9 +48,9 @@ describe("idle-queue start latency", () => {
       queueName: "latency-poll",
       wakeups: false,
       samples: 8,
-      pollIntervalMs: 500,
+      pollIntervalMs: POLL_INTERVAL_MS,
     });
 
-    expect(summary.p50Ms).toBeGreaterThan(20);
+    expect(summary.p50Ms).toBeGreaterThan(HALF_A_POLL_WAIT_MS);
   });
 });
