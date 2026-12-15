@@ -12,6 +12,7 @@ import { runQuery } from "../workflow/query.ts";
 import type { WorkflowRegistry } from "../workflow/workflow-registry.ts";
 import { rollbackQuietly } from "../db/transaction.ts";
 import { insertRunOnClient } from "../run/insert-run.ts";
+import { enqueueWorkflowTaskOnClient } from "../queue/workflow-task-enqueue.ts";
 import {
   acceptUpdateOnClient,
   awaitUpdateOutcome,
@@ -290,16 +291,12 @@ export async function signalRunOnClient(
       [row.first_run_id, options.signalId, open.runId, sequenceNumber],
     );
   }
-  await client.query(
-    `insert into tasks (namespace_id, run_id, queue_name, task_type, payload)
-     values ($1, $2, $3, 'WORKFLOW_TASK', $4::jsonb)`,
-    [
-      row.namespace_id,
-      open.runId,
-      row.queue_name,
-      JSON.stringify({ reason: "signal", signalName }),
-    ],
-  );
+  await enqueueWorkflowTaskOnClient(client, {
+    namespaceId: row.namespace_id,
+    runId: open.runId,
+    queueName: row.queue_name,
+    payload: { reason: "signal", signalName },
+  });
   return { runId: open.runId, sequenceNumber, duplicate: false };
 }
 

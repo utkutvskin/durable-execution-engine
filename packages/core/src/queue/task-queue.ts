@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import { DEFAULT_POISON_THRESHOLD } from "../recovery/janitor.ts";
 import type { ClockSource } from "../workflow/sources.ts";
-import { runFirstLock } from "./run-first.ts";
+import { enqueueWorkflowTaskOnClient, requeueTaskOnClient } from "./workflow-task-enqueue.ts";
 
 /**
  * The kinds of work a queue carries: a `WORKFLOW_TASK` asks a worker to run
@@ -301,22 +301,20 @@ export function createTaskQueue(
     );
   }
 
-  async function readMergedTask(input: EnqueueInput): Promise<{ id: string } | undefined> {
-    if (input.taskType !== "WORKFLOW_TASK") {
-      return undefined;
-    }
-    const pending = await pool.query<{ id: string }>(
-      `select id from tasks
-       where run_id = $1 and task_type = 'WORKFLOW_TASK' and state = 'PENDING'`,
-      [input.runId],
-    );
-    return pending.rows[0];
-  }
-
   return {
     async enqueue(input: EnqueueInput): Promise<string> {
       const delayMs = input.delayMs ?? 0;
       assertNonNegativeInteger("delayMs", delayMs);
+      if (input.taskType === "WORKFLOW_TASK") {
+        return enqueueWorkflowTaskOnClient(pool, {
+          namespaceId: input.namespaceId,
+          runId: input.runId,
+          queueName: input.queueName,
+          payload: input.payload ?? {},
+          visibleAt: instant(),
+          delayMs,
+        });
+      }
       const result = await pool.query<{ id: string }>(
         `insert into tasks (namespace_id, run_id, queue_name, task_type, payload, visible_at)
          values ($1, $2, $3, $4, $5::jsonb, ${at("$6")} + $7 * interval '1 millisecond')
@@ -331,7 +329,7 @@ export function createTaskQueue(
           delayMs,
         ],
       );
-      const row = result.rows[0] ?? (await readMergedTask(input));
+      const row = result.rows[0];
       if (row === undefined) {
         throw new Error("task insert returned no row");
       }
@@ -549,16 +547,13 @@ export function createTaskQueue(
 
     async nack(taskId: string, leaseToken: string, delayMs = 0): Promise<boolean> {
       assertNonNegativeInteger("delayMs", delayMs);
-      const runFirst = runFirstLock("$1");
-      const result = await pool.query(
-        `${runFirst.cte}
-         update tasks
-         set state = 'PENDING', lease_token = null, leased_by = null, leased_by_version = null,
-             visible_at = ${at("$3")} + $4 * interval '1 millisecond', updated_at = ${at("$3")}
-         where id = $1 and lease_token = $2 and state = 'LEASED' and ${runFirst.predicate}`,
-        [taskId, leaseToken, instant(), delayMs],
-      );
-      return result.rowCount === 1;
+      return requeueTaskOnClient(pool, {
+        taskId,
+        fromState: "LEASED",
+        leaseToken,
+        at: instant(),
+        delayMs,
+      });
     },
 
     async quarantine(taskId: string, leaseToken: string, reason: string): Promise<boolean> {

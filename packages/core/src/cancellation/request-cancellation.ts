@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Codec } from "../event-store/codec.ts";
+import { enqueueWorkflowTaskOnClient } from "../queue/workflow-task-enqueue.ts";
 import {
   appendEventsOnClient,
   readCurrentSequenceOnClient,
@@ -27,10 +28,11 @@ export async function requestCancellationOnClient(
   const [stored] = await appendEventsOnClient(client, codec, run.runId, currentSeq, [
     reason === undefined ? { type: "cancel_requested" } : { type: "cancel_requested", reason },
   ]);
-  await client.query(
-    `insert into tasks (namespace_id, run_id, queue_name, task_type, payload)
-     values ($1, $2, $3, 'WORKFLOW_TASK', $4::jsonb)`,
-    [run.namespaceId, run.runId, run.queueName, JSON.stringify({ reason: "cancel" })],
-  );
+  await enqueueWorkflowTaskOnClient(client, {
+    namespaceId: run.namespaceId,
+    runId: run.runId,
+    queueName: run.queueName,
+    payload: { reason: "cancel" },
+  });
   return { requested: true, sequenceNumber: stored?.sequenceNumber ?? currentSeq + 1 };
 }

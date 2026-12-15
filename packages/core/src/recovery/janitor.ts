@@ -1,8 +1,11 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { systemClock, type ClockSource } from "../workflow/sources.ts";
 import { createRecoveryMetrics, type RecoveryMetrics } from "./metrics.ts";
 import { rollbackQuietly, withTransaction } from "../db/transaction.ts";
-import { runFirstLock } from "../queue/run-first.ts";
+import {
+  enqueueWorkflowTaskOnClient,
+  requeueTaskOnClient,
+} from "../queue/workflow-task-enqueue.ts";
 import { createWorkerHeartbeats, type ReleasedWorkerClaims } from "../sticky/worker-heartbeats.ts";
 
 /**
@@ -196,12 +199,14 @@ interface ReclaimRow {
   leased_by: string | null;
   leased_by_version: string | null;
   state: string;
+  lease_token: string | null;
 }
 
 interface StalledRow {
   run_id: string;
   namespace_id: string;
   workflow_type: string;
+  queue_name: string;
 }
 
 const STALLED_RUNS_LOCK_KEY = 7_201_201;
@@ -254,6 +259,23 @@ const NEWEST_EVENT_JOIN = `cross join lateral (
   limit 1
 ) newest`;
 
+async function enqueueRecoveryTasks(
+  client: PoolClient,
+  runs: readonly StalledRow[],
+  reason: string,
+  now: Date | null,
+): Promise<void> {
+  for (const run of runs) {
+    await enqueueWorkflowTaskOnClient(client, {
+      namespaceId: run.namespace_id,
+      runId: run.run_id,
+      queueName: run.queue_name,
+      payload: { reason },
+      visibleAt: now,
+    });
+  }
+}
+
 function toStalledRun(row: StalledRow): StalledRun {
   return { runId: row.run_id, namespaceId: row.namespace_id, workflowType: row.workflow_type };
 }
@@ -294,7 +316,7 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
          for no key update skip locked`,
         [now],
       );
-      return client.query<ReclaimRow>(
+      const counted = await client.query<ReclaimRow>(
         `with expired as (
            select id, leased_by, leased_by_version from tasks t
            where ${EXPIRED_LEASE_PREDICATE} and t.run_id = any($3::uuid[])
@@ -302,8 +324,11 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
            for update skip locked
          )
          update tasks
-         set state = case when tasks.reclaim_count + 1 >= $2 then 'QUARANTINED' else 'PENDING' end,
-             lease_token = null, leased_by = null, leased_by_version = null,
+         set state = case when tasks.reclaim_count + 1 >= $2 then 'QUARANTINED' else tasks.state end,
+             lease_token = case when tasks.reclaim_count + 1 >= $2 then null else tasks.lease_token end,
+             leased_by = case when tasks.reclaim_count + 1 >= $2 then null else tasks.leased_by end,
+             leased_by_version = case when tasks.reclaim_count + 1 >= $2 then null
+               else tasks.leased_by_version end,
              leased_at = null, reclaim_count = tasks.reclaim_count + 1,
              quarantined_at = case when tasks.reclaim_count + 1 >= $2 then ${DB_NOW} end,
              quarantine_reason = case when tasks.reclaim_count + 1 >= $2
@@ -312,9 +337,21 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
          from expired
          where tasks.id = expired.id
          returning tasks.id, tasks.run_id, tasks.queue_name, tasks.attempts, tasks.state,
-                   expired.leased_by, expired.leased_by_version`,
+                   tasks.lease_token, expired.leased_by, expired.leased_by_version`,
         [now, poisonThreshold, runs.rows.map((run) => run.id)],
       );
+      const requeued = counted.rows
+        .filter((row) => row.state !== "QUARANTINED")
+        .sort((left, right) => left.id.localeCompare(right.id));
+      for (const row of requeued) {
+        await requeueTaskOnClient(client, {
+          taskId: row.id,
+          fromState: "LEASED",
+          leaseToken: row.lease_token,
+          at: now,
+        });
+      }
+      return counted;
     });
     const reclaimed = result.rows.map((row): ReclaimedTask => ({
       taskId: row.id,
@@ -357,18 +394,19 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
     if (!UUID_PATTERN.test(taskId)) {
       return false;
     }
-    const now = instant();
-    const runFirst = runFirstLock("$1::uuid");
-    const result = await pool.query(
-      `${runFirst.cte}
-       update tasks
-       set state = 'PENDING', reclaim_count = 0, quarantined_at = null, quarantine_reason = null,
-           visible_at = coalesce($2::timestamptz, now()), updated_at = coalesce($2::timestamptz, now())
-       where id = $1 and state = 'QUARANTINED' and ($3::uuid is null or namespace_id = $3)
-         and ${runFirst.predicate}`,
-      [taskId, now, namespaceId ?? null],
+    const owned = await pool.query(
+      "select 1 from tasks where id = $1 and state = 'QUARANTINED' and ($2::uuid is null or namespace_id = $2)",
+      [taskId, namespaceId ?? null],
     );
-    return result.rowCount === 1;
+    if (owned.rowCount !== 1) {
+      return false;
+    }
+    return requeueTaskOnClient(pool, {
+      taskId,
+      fromState: "QUARANTINED",
+      leaseToken: null,
+      at: instant(),
+    });
   }
 
   async function findStalledRuns(stalledOptions: StalledRunOptions): Promise<StalledRun[]> {
@@ -414,20 +452,14 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
            from stalled
            where workflow_runs.id = stalled.id
            returning workflow_runs.id
-         ),
-         enqueued as (
-           insert into tasks (namespace_id, run_id, queue_name, task_type, payload, visible_at)
-           select namespace_id, id, queue_name, 'WORKFLOW_TASK', '{"reason":"stalled_run_recovery"}'::jsonb, ${DB_NOW}
-           from stalled
-           returning run_id
          )
-         select stalled.id as run_id, stalled.namespace_id, stalled.workflow_type
+         select stalled.id as run_id, stalled.namespace_id, stalled.workflow_type, stalled.queue_name
          from stalled
-         join enqueued on enqueued.run_id = stalled.id
          join bumped on bumped.id = stalled.id
          order by stalled.id`,
         [now, recoverOptions.graceMs, recoverOptions.queueName],
       );
+      await enqueueRecoveryTasks(client, result.rows, "stalled_run_recovery", now);
       await client.query("commit");
       return result.rows.map(toStalledRun);
     } catch (error) {
@@ -442,6 +474,7 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
     waitingOptions: RecoverWaitingRunsOptions,
   ): Promise<StalledRun[]> {
     assertNonNegativeInteger("graceMs", waitingOptions.graceMs);
+    const now = instant();
     return withTransaction(pool, async (client) => {
       const result = await client.query<StalledRow>(
         `with waiting as (
@@ -450,19 +483,13 @@ export function createJanitor(pool: Pool, options: JanitorOptions = {}): Janitor
            where ${UNDECIDED_WAITING_PREDICATE}
            order by r.id
            for no key update of r skip locked
-         ),
-         enqueued as (
-           insert into tasks (namespace_id, run_id, queue_name, task_type, payload, visible_at)
-           select namespace_id, id, queue_name, 'WORKFLOW_TASK', '{"reason":"waiting_run_recovery"}'::jsonb, ${DB_NOW}
-           from waiting
-           returning run_id
          )
-         select waiting.id as run_id, waiting.namespace_id, waiting.workflow_type
+         select waiting.id as run_id, waiting.namespace_id, waiting.workflow_type, waiting.queue_name
          from waiting
-         join enqueued on enqueued.run_id = waiting.id
          order by waiting.id`,
-        [instant(), waitingOptions.graceMs, waitingOptions.queueName],
+        [now, waitingOptions.graceMs, waitingOptions.queueName],
       );
+      await enqueueRecoveryTasks(client, result.rows, "waiting_run_recovery", now);
       return result.rows.map(toStalledRun);
     });
   }

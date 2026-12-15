@@ -12,6 +12,7 @@ import { UnknownUpdateError, UpdateRejectedError } from "../workflow/define-upda
 import { guardAgainstForbiddenApis } from "../workflow/sandbox.ts";
 import type { ClockSource } from "../workflow/sources.ts";
 import type { WorkflowRegistry } from "../workflow/workflow-registry.ts";
+import { enqueueWorkflowTaskOnClient } from "../queue/workflow-task-enqueue.ts";
 import { RunHistoryCompactedError, RunNotFoundError, RunNotOpenError } from "./signal-service.ts";
 
 /**
@@ -207,11 +208,12 @@ export async function acceptUpdateOnClient(
       argument: payloadCodec.encode(argument ?? null),
     },
   ]);
-  await client.query(
-    `insert into tasks (namespace_id, run_id, queue_name, task_type, payload)
-     values ($1, $2, $3, 'WORKFLOW_TASK', $4::jsonb)`,
-    [row.namespace_id, runId, row.queue_name, JSON.stringify({ reason: "update", updateName })],
-  );
+  await enqueueWorkflowTaskOnClient(client, {
+    namespaceId: row.namespace_id,
+    runId,
+    queueName: row.queue_name,
+    payload: { reason: "update", updateName },
+  });
   return { updateId, sequenceNumber: recorded?.sequenceNumber ?? currentSeq + 1, duplicate: false };
 }
 

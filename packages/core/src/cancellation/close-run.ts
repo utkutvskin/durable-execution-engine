@@ -6,6 +6,7 @@ import { foldProjectionOnClient } from "../run/projection-store.ts";
 import type { RunProjection } from "../run/projection.ts";
 import { isTerminalState, type RunState } from "../run/state-machine.ts";
 import { requestCancellationOnClient } from "./request-cancellation.ts";
+import { enqueueWorkflowTaskOnClient } from "../queue/workflow-task-enqueue.ts";
 
 interface ChildLink {
   parent_run_id: string | null;
@@ -96,16 +97,12 @@ async function notifyParent(
   await appendEventsOnClient(client, codec, parentRunId, currentSeq, [
     childOutcomeEvent(childId, projection.state, projection),
   ]);
-  await client.query(
-    `insert into tasks (namespace_id, run_id, queue_name, task_type, payload)
-     values ($1, $2, $3, 'WORKFLOW_TASK', $4::jsonb)`,
-    [
-      parentRow.namespace_id,
-      parentRunId,
-      await queueNameOf(client, parentRunId),
-      JSON.stringify({ reason: "child_closed", childId }),
-    ],
-  );
+  await enqueueWorkflowTaskOnClient(client, {
+    namespaceId: parentRow.namespace_id,
+    runId: parentRunId,
+    queueName: await queueNameOf(client, parentRunId),
+    payload: { reason: "child_closed", childId },
+  });
 }
 
 interface OpenChildRow {

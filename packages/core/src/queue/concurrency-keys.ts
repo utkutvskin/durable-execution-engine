@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import { withTransaction } from "../db/transaction.ts";
 import type { ClockSource } from "../workflow/sources.ts";
+import { requeueTaskOnClient } from "./workflow-task-enqueue.ts";
 
 /**
  * Limits how many runs of a workflow, or how many executions of a step, run
@@ -111,23 +112,23 @@ export async function requeueWithConcurrency(
     await client.query("select 1 from workflow_runs where id = $1 for no key update", [
       assignment.runId,
     ]);
-    const released = await client.query(
-      `update tasks
-       set state = 'PENDING', lease_token = null, leased_by = null, leased_by_version = null,
-           visible_at = coalesce($3::timestamptz, now()), updated_at = coalesce($3::timestamptz, now()),
-           step_concurrency_key = coalesce($4, step_concurrency_key),
-           step_concurrency_limit = coalesce($5, step_concurrency_limit)
-       where id = $1 and lease_token = $2 and state = 'LEASED'`,
-      [
-        assignment.taskId,
-        assignment.leaseToken,
-        now,
-        assignment.step?.key ?? null,
-        assignment.step?.limit ?? null,
-      ],
-    );
-    if (released.rowCount !== 1) {
+    const released = await requeueTaskOnClient(client, {
+      taskId: assignment.taskId,
+      fromState: "LEASED",
+      leaseToken: assignment.leaseToken,
+      at: now,
+    });
+    if (!released) {
       return false;
+    }
+    if (assignment.step !== undefined) {
+      await client.query(
+        `update tasks
+         set step_concurrency_key = coalesce($2, step_concurrency_key),
+             step_concurrency_limit = coalesce($3, step_concurrency_limit)
+         where id = $1`,
+        [assignment.taskId, assignment.step.key, assignment.step.limit],
+      );
     }
     if (assignment.run !== undefined) {
       await assignRunConcurrency(client, assignment.runId, assignment.run);

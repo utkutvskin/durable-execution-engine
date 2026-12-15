@@ -155,11 +155,11 @@ async function enqueueTimerTasks(
     return new Map();
   }
   await client.query(
-    `insert into tasks (namespace_id, run_id, queue_name, task_type, payload, visible_at)
-     select batch.namespace_id, batch.run_id, batch.queue_name, 'WORKFLOW_TASK',
-            batch.payload::jsonb, batch.visible_at
+    `select enqueue_workflow_task(batch.namespace_id, batch.run_id, batch.queue_name,
+                                  batch.payload::jsonb, batch.visible_at)
      from unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::timestamptz[])
-       as batch (namespace_id, run_id, queue_name, payload, visible_at)`,
+       with ordinality as batch (namespace_id, run_id, queue_name, payload, visible_at, position)
+     order by batch.position`,
     [
       timers.map((timer) => runsById.get(timer.run_id)?.namespace_id ?? null),
       timers.map((timer) => timer.run_id),

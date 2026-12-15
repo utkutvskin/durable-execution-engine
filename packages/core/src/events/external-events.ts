@@ -4,6 +4,7 @@ import { appendEventsOnClient, readCurrentSequenceOnClient } from "../event-stor
 import type { WorkflowEvent } from "../event-store/events.ts";
 import { rollbackQuietly } from "../db/transaction.ts";
 import { insertRunOnClient } from "../run/insert-run.ts";
+import { enqueueWorkflowTaskOnClient } from "../queue/workflow-task-enqueue.ts";
 import { systemClock, type ClockSource } from "../workflow/sources.ts";
 
 /**
@@ -221,16 +222,12 @@ export async function deliverEventOnClient(
       payload: event.payload,
     },
   ]);
-  await client.query(
-    `insert into tasks (namespace_id, run_id, queue_name, task_type, payload)
-     values ($1, $2, $3, 'WORKFLOW_TASK', $4::jsonb)`,
-    [
-      row.namespace_id,
-      delivery.runId,
-      row.queue_name,
-      JSON.stringify({ reason: "event", eventName: event.eventName }),
-    ],
-  );
+  await enqueueWorkflowTaskOnClient(client, {
+    namespaceId: row.namespace_id,
+    runId: delivery.runId,
+    queueName: row.queue_name,
+    payload: { reason: "event", eventName: event.eventName },
+  });
   return true;
 }
 
