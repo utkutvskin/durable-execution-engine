@@ -141,4 +141,31 @@ describe("a workflow task handed back to the queue locks its run first", () => {
       ),
     ).toEqual({ taskFree: true, result: true });
   });
+
+  it("an enqueue that merges into the pending workflow task waits for the run without holding that task", async () => {
+    const run = await database.pool.query<{ id: string }>(
+      "insert into workflow_runs (namespace_id, workflow_type, queue_name) values ($1, 'w', $2) returning id",
+      [namespaceId, QUEUE],
+    );
+    const runId = run.rows[0]?.id ?? "";
+    const queue = createTaskQueue(database.pool);
+    const pending = await queue.enqueue({
+      namespaceId,
+      runId,
+      queueName: QUEUE,
+      taskType: "WORKFLOW_TASK",
+      delayMs: 60_000,
+    });
+    expect(
+      await waitsOnRunWithoutHoldingTask(runId, pending, async () => {
+        const merged = await queue.enqueue({
+          namespaceId,
+          runId,
+          queueName: QUEUE,
+          taskType: "WORKFLOW_TASK",
+        });
+        return merged === pending;
+      }),
+    ).toEqual({ taskFree: true, result: true });
+  });
 });
