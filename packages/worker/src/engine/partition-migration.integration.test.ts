@@ -46,7 +46,8 @@ describe("converting run_events to a partitioned table", () => {
   beforeAll(async () => {
     database = await createIsolatedDatabase();
     pool = database.pool;
-    expect(await migrateDown(pool, undefined, 8)).toEqual([
+    expect(await migrateDown(pool, undefined, 9)).toEqual([
+      "0045_workflow_task_enqueue_functions",
       "0044_retire_tasks_of_free_runs",
       "0043_fence_step_results",
       "0042_worker_heartbeats",
@@ -139,6 +140,7 @@ describe("converting run_events to a partitioned table", () => {
       "0042_worker_heartbeats",
       "0043_fence_step_results",
       "0044_retire_tasks_of_free_runs",
+      "0045_workflow_task_enqueue_functions",
     ]);
 
     expect(await count("select count(*) from run_events")).toBe(eventsBefore);
