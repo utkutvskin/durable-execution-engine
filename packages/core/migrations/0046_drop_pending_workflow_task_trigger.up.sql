@@ -1,0 +1,3 @@
+drop trigger tasks_merge_pending_workflow_task_update on tasks;
+drop trigger tasks_merge_pending_workflow_task_insert on tasks;
+drop function tasks_merge_pending_workflow_task();

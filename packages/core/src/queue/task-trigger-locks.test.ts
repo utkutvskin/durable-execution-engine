@@ -89,7 +89,7 @@ describe("triggers on tasks take no lock on workflow_runs", () => {
     expect((await taskTriggers()).length).toBeGreaterThan(0);
   });
 
-  it.fails("has no trigger on tasks whose function locks or writes workflow_runs", async () => {
+  it("has no trigger on tasks whose function locks or writes workflow_runs", async () => {
     expect(await runLockingTriggers()).toEqual([]);
   });
 
@@ -114,7 +114,7 @@ describe("triggers on tasks take no lock on workflow_runs", () => {
     }
   });
 
-  it.fails("inserts a pending workflow task while another transaction holds its run", async () => {
+  it("inserts a pending workflow task while another transaction holds its run", async () => {
     const runId = await newRun();
 
     const inserted = await whileRunHeld(runId, () =>
@@ -128,23 +128,20 @@ describe("triggers on tasks take no lock on workflow_runs", () => {
     expect(inserted).toBe(1);
   });
 
-  it.fails(
-    "moves a leased workflow task back to pending while another transaction holds its run",
-    async () => {
-      const runId = await newRun();
-      const task = await database.pool.query<{ id: string }>(
-        `insert into tasks (namespace_id, run_id, queue_name, task_type, state, lease_token)
+  it("moves a leased workflow task back to pending while another transaction holds its run", async () => {
+    const runId = await newRun();
+    const task = await database.pool.query<{ id: string }>(
+      `insert into tasks (namespace_id, run_id, queue_name, task_type, state, lease_token)
        values ($1, $2, $3, 'WORKFLOW_TASK', 'LEASED', gen_random_uuid()) returning id`,
-        [namespaceId, runId, QUEUE],
-      );
+      [namespaceId, runId, QUEUE],
+    );
 
-      const moved = await whileRunHeld(runId, () =>
-        withinLockTimeout("update tasks set state = 'PENDING', lease_token = null where id = $1", [
-          task.rows[0]?.id,
-        ]),
-      );
+    const moved = await whileRunHeld(runId, () =>
+      withinLockTimeout("update tasks set state = 'PENDING', lease_token = null where id = $1", [
+        task.rows[0]?.id,
+      ]),
+    );
 
-      expect(moved).toBe(1);
-    },
-  );
+    expect(moved).toBe(1);
+  });
 });

@@ -80,10 +80,10 @@ describe("migrations into a named schema", () => {
   it("reverts inside the named schema", async () => {
     await migrateUp(app.pool, defaultMigrationsDir, { schema: engineSchema });
     const reverted = await migrateDown(app.pool, defaultMigrationsDir, 1, { schema: engineSchema });
-    expect(reverted).toEqual(["0045_workflow_task_enqueue_functions"]);
+    expect(reverted).toEqual(["0046_drop_pending_workflow_task_trigger"]);
     expect(
       await pendingMigrations(app.pool, defaultMigrationsDir, { schema: engineSchema }),
-    ).toEqual(["0045_workflow_task_enqueue_functions"]);
+    ).toEqual(["0046_drop_pending_workflow_task_trigger"]);
     await migrateUp(app.pool, defaultMigrationsDir, { schema: engineSchema });
   });
 
