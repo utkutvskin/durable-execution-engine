@@ -1,28 +1,30 @@
-import { DEFAULT_BENCHMARK_CONFIG, runBenchmark, type BenchmarkConfig } from "./harness.ts";
-import { formatBenchmarkMarkdown } from "./format.ts";
+import {
+  DEFAULT_ENGINE_BENCHMARK_CONFIG,
+  runEngineBenchmark,
+  type EngineBenchmarkConfig,
+} from "./engine-bench.ts";
+import { formatEngineBenchmarkMarkdown } from "./format.ts";
 
 const NUMERIC_KEYS = [
   "runs",
   "stepsPerRun",
-  "workers",
-  "workerConcurrency",
+  "engines",
+  "engineConcurrency",
   "poolSize",
   "startConcurrency",
-  "appendBatchSize",
-  "appendRuns",
-  "appendRounds",
-] as const satisfies readonly (keyof BenchmarkConfig)[];
+  "timeoutMs",
+] as const satisfies readonly (keyof EngineBenchmarkConfig)[];
 
-function readConfig(env: NodeJS.ProcessEnv): BenchmarkConfig {
-  const overrides: Partial<Record<keyof BenchmarkConfig, number>> = {};
+function readConfig(env: NodeJS.ProcessEnv): EngineBenchmarkConfig {
+  const overrides: Partial<Record<keyof EngineBenchmarkConfig, number>> = {};
   for (const key of NUMERIC_KEYS) {
     const raw = env[`BENCH_${key.replaceAll(/([A-Z])/g, "_$1").toUpperCase()}`];
     if (raw !== undefined) {
       overrides[key] = Number(raw);
     }
   }
-  return { ...DEFAULT_BENCHMARK_CONFIG, ...overrides };
+  return { ...DEFAULT_ENGINE_BENCHMARK_CONFIG, ...overrides };
 }
 
-const result = await runBenchmark(readConfig(process.env));
-process.stdout.write(`${formatBenchmarkMarkdown(result)}\n`);
+const result = await runEngineBenchmark(readConfig(process.env));
+process.stdout.write(`${formatEngineBenchmarkMarkdown(result)}\n`);
