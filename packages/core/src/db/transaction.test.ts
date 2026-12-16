@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createPool } from "./pool.ts";
 import { createIsolatedSchema, type IsolatedSchema } from "./test-harness.ts";
 import { withClient, withTransaction } from "./transaction.ts";
@@ -79,13 +79,25 @@ describe("transactions and broken clients", () => {
     const pool = createPool(process.env, {
       schema: database.schema,
       max: 1,
-      acquireTimeoutMillis: 50,
+      acquireTimeoutMillis: 5_000,
     });
     const held = await pool.connect();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let settled = false;
+      const waiting = pool.connect().finally(() => {
+        settled = true;
+      });
+      const rejected = expect(waiting).rejects.toThrow(/timeout/i);
 
-    await expect(pool.connect()).rejects.toThrow(/timeout/i);
-
-    held.release();
-    await pool.end();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await rejected;
+    } finally {
+      vi.useRealTimers();
+      held.release();
+      await pool.end();
+    }
   });
 });
