@@ -12,10 +12,12 @@ import { createCountingPool, type CountingPool } from "../../../core/src/db/stat
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { startEngine } from "../engine/runtime.ts";
 import { waitFor } from "../test-support.ts";
+import { POLL_STATEMENT } from "./engine-bench.ts";
 import { completeBenchRun, startBenchRun, type BenchContext } from "./harness.ts";
 
 const DECISION_SIDE_WRITE = /set waiting_on|into run_stickiness|from run_stickiness where run_id/;
-const POLL_STATEMENT = /^(with lanes as|select scope, namespace_id, run_id from pauses)/;
+const STEP_START_READ =
+  /from step_results where run_id|max\(attempt\) as last|from step_heartbeats where|^select traceparent from workflow_runs/;
 
 describe("statements per run", () => {
   let database: IsolatedSchema;
@@ -114,7 +116,7 @@ describe("statements per run", () => {
     ]);
   });
 
-  it("keeps a three step workflow on the engine, one loop tick and the shutdown at most 90 statements besides the polls", async () => {
+  async function runThreeStepsOnEngine(): Promise<readonly string[]> {
     const step = defineStep<number, number>("add-one", {
       handler: (value) => Promise.resolve(value + 1),
     });
@@ -144,9 +146,20 @@ describe("statements per run", () => {
     } finally {
       await engine.stop();
     }
+    return counting.statements.filter((sql) => !POLL_STATEMENT.test(sql));
+  }
 
-    const runStatements = counting.statements.filter((sql) => !POLL_STATEMENT.test(sql));
-    expect(runStatements.length).toBeLessThanOrEqual(90);
+  it("keeps a three step workflow on the engine, one loop tick and the shutdown at most 80 statements besides the polls", async () => {
+    const runStatements = await runThreeStepsOnEngine();
+
+    expect(runStatements.length).toBeLessThanOrEqual(80);
     expect(runStatements.filter((sql) => DECISION_SIDE_WRITE.test(sql))).toEqual([]);
+  });
+
+  it("reads what each step of an engine run needs before its attempt in one statement", async () => {
+    const runStatements = await runThreeStepsOnEngine();
+
+    expect(runStatements.filter((sql) => sql.includes("from read_step_start("))).toHaveLength(3);
+    expect(runStatements.filter((sql) => STEP_START_READ.test(sql))).toEqual([]);
   });
 });
