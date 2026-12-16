@@ -1,19 +1,22 @@
 # Benchmarks
 
-Baseline figures for a single node, the bottlenecks they exposed, and the before and after numbers of the fixes. Everything here is reproduced by two commands:
+Baseline figures for a single node, the bottlenecks they exposed, and the before and after numbers of the fixes. Everything here is reproduced by three commands:
 
 ```sh
 DATABASE_URL=postgres://dee:dee@localhost:5432/dee pnpm run bench
+DATABASE_URL=postgres://dee:dee@localhost:5432/dee pnpm run bench:recorder
 DATABASE_URL=postgres://dee:dee@localhost:5432/dee pnpm run bench:explain
 ```
 
-`bench` prints the throughput and latency tables. Every setting can be overridden through an environment variable (`BENCH_RUNS`, `BENCH_STEPS_PER_RUN`, `BENCH_WORKERS`, `BENCH_WORKER_CONCURRENCY`, `BENCH_POOL_SIZE`, `BENCH_START_CONCURRENCY`, `BENCH_APPEND_BATCH_SIZE`, `BENCH_APPEND_RUNS`, `BENCH_APPEND_ROUNDS`). `bench:explain` seeds 100,000 runs (`BENCH_EXPLAIN_RUNS`) and prints the `EXPLAIN (ANALYZE)` summary of every hot query. The harness lives in `packages/worker/src/bench/`.
+`bench` is the benchmark of record since day 76: it runs the engine path, the one a deployment runs, and prints its throughput next to the statements per run and its latency (see [the engine path as the benchmark of record](#the-engine-path-as-the-benchmark-of-record)). Its settings are overridden through `BENCH_RUNS`, `BENCH_STEPS_PER_RUN`, `BENCH_ENGINES`, `BENCH_ENGINE_CONCURRENCY`, `BENCH_POOL_SIZE`, `BENCH_START_CONCURRENCY` and `BENCH_TIMEOUT_MS`. `bench:recorder` is the harness the sections up to day 67 measured: it records results through the recorder directly, without the engine. Its settings are `BENCH_RUNS`, `BENCH_STEPS_PER_RUN`, `BENCH_WORKERS`, `BENCH_WORKER_CONCURRENCY`, `BENCH_POOL_SIZE`, `BENCH_START_CONCURRENCY`, `BENCH_APPEND_BATCH_SIZE`, `BENCH_APPEND_RUNS` and `BENCH_APPEND_ROUNDS`. `bench:explain` seeds 100,000 runs (`BENCH_EXPLAIN_RUNS`) and prints the `EXPLAIN (ANALYZE)` summary of every hot query. The harnesses live in `packages/worker/src/bench/`.
 
 ## Environment
 
 One machine runs everything: the benchmark process (one Node 22 process holding the starters and the workers), PostgreSQL 16 with its default configuration, 4 cores, no network between the two. The numbers show the engine's own cost per operation, not what a deployment with a remote database would see: every query there adds a network round trip, which makes the round trip counts below matter more.
 
 ## What is measured
+
+This section and the ones up to day 67 describe the recorder path (`pnpm run bench:recorder`). The engine path has its own section below.
 
 - **Runs started per second.** A start inserts the run row, appends `run_started` plus one `step_scheduled` per step, and enqueues a step task. 16 starters in parallel, no worker consuming.
 - **Steps completed per second and end-to-end latency.** Starters and 2 workers (8 tasks in flight each) run together. A worker records each step result, records the `run_completed` workflow task result and refreshes the projection. The latency of a run is the time from the start call to the end of its handler. The starters submit as fast as they can, so the queue is always full and the latency includes the wait in the queue: it is the latency of a saturated system, and p50 is roughly the queue length divided by the throughput.
@@ -282,7 +285,31 @@ The statement counts of `packages/worker/src/bench/statements.integration.test.t
 
 The chaos suite was re-run on the same tree with 30 repetitions per scenario: 510 repetitions across the 17 scenario runs, 0 invariant violations (`docs/CHAOS_REPORT.md`).
 
+## The engine path as the benchmark of record
+
+Up to day 75 every throughput figure in this file came from the recorder path: one step task carries the whole run, and the worker records each step result and the closing decision through `ResultRecorder` itself. No workflow code runs, no decision is replayed and no task is enqueued between steps, so the path is far cheaper than what a deployment runs. Since day 76 `pnpm run bench` measures the engine path (`packages/worker/src/bench/engine-bench.ts`): runs of a three-step workflow are started through `createRunService().startRun`, 16 at a time, while two `startEngine` instances with a concurrency of 8 (8 workflow tasks and 8 step tasks in flight each) decide them and run their steps. All share one pool of 20 connections. A run's latency is the time from its start call to the decision that completes it. Every statement is counted through a recording pool, and the table prints the total per run next to the throughput, once with every statement and once without the polls (the dequeue and the pause read before it, which an engine sends whether or not work is waiting).
+
+The same day folds the reads before a step. A step delivery read its recorded result, its last attempt, its last heartbeat and the run's `traceparent` in four statements; migration 0047 adds `read_step_start`, which returns all four in one call (`packages/core/src/retry/step-start.ts`). Each figure below is the median of 5 runs of the default engine benchmark (400 runs of 3 steps) on the machine of the sections above, before and after the fold, with nothing else running:
+
+| Measure                           |      Before |       After |       Change |
+| --------------------------------- | ----------: | ----------: | -----------: |
+| Runs completed per second         |        81.5 |        84.0 |          +3% |
+| Steps completed per second        |       244.5 |       252.0 |          +3% |
+| Statements per run, all           |        68.7 |        59.6 |         -13% |
+| Statements per run, without polls |        61.9 |        52.7 |         -15% |
+| Start a run, p50 / p99 (ms)       | 20.4 / 91.3 | 20.2 / 92.1 | within noise |
+| Run end to end p50 (ms)           |       4,257 |       4,120 |          -3% |
+| Run end to end p95 (ms)           |       4,334 |       4,193 |          -3% |
+| Run end to end p99 (ms)           |       4,343 |       4,203 |          -3% |
+
+The statement counts barely vary: without polls they ranged from 61.8 to 62.0 per run before and from 52.6 to 52.8 after, which is the 9 statements of three steps that no longer read four times. Runs per second ranged from 77.4 to 81.7 before and from 82.9 to 89.4 after, so the ranges do not overlap, but the gain is small: the engine path is not bound by those reads alone. For comparison, one run of `pnpm run bench:recorder` on the same tree completed 304 runs (913 steps) per second with an end-to-end p95 of 702 ms. The engine path costs about 3.6 times as much per run.
+
+The end-to-end percentiles lie within 100 ms of each other and close to the total elapsed time. That is the shape of a saturated first-in, first-out queue, not a stall: each run needs four decisions and three steps, each a task at the back of a queue that holds every other run's next task, so every run completes in the last few hundred milliseconds. The latency of a run under this load is the time to drain the whole workload, and only the throughput and the statement counts compare across changes.
+
+`packages/worker/src/bench/statements.integration.test.ts` counts the statements of one three-step engine run with one loop tick and the shutdown: 83 before the fold and 74 after, against a limit lowered from 90 to 80. A second test fails when an engine run reads a step's result, attempts, heartbeat or trace context outside `read_step_start`, and expects exactly one `read_step_start` per step.
+
 ## What to try next
 
-- The engine's own three-step run still costs 86 statements, most of them reads before a step and markers after a decision. Folding those (`docs/DEFERRED.md`, day 53) is the next lever for the engine, where this benchmark's path is down to 14.
+- The engine's three-step run costs 74 statements with one loop tick and the shutdown, and 52.7 per run under load without the polls, against 14 for the recorder path. The statement log of one run shows where the rest goes: each decision reads the run, its history and its dead letters before `record_workflow_task`, writes the next step task inside its transaction and again in a second transaction under an advisory lock, and the worker sends an ack for a step task that `record_step_result` already completed. Day 77 targets 40.
+- The engine path completes about 84 runs per second where the recorder path completes 304, a gap the statement count explains only in part. A CPU profile of the benchmark process would show how much of the rest is replay and workflow code.
 - The numbers here have one process and a local database. A run with workers on separate machines and a remote Postgres would show whether the round trip count or the database becomes the limit first.
