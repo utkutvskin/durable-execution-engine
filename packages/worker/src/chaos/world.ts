@@ -296,6 +296,73 @@ export async function settleOver(
   return false;
 }
 
+interface StuckTaskRow {
+  run_id: string;
+  waiting_on: string | null;
+  last_event: string | null;
+  last_sequence: number | null;
+  task_id: string | null;
+  task_type: string | null;
+  state: string | null;
+  attempts: number | null;
+  reclaim_count: number | null;
+  leased_by: string | null;
+  visible_in_ms: number | null;
+  lease_extended_in_ms: number | null;
+}
+
+function describeTask(row: StuckTaskRow): string {
+  if (row.task_id === null) {
+    return "no open task";
+  }
+  const lease =
+    row.leased_by === null
+      ? ""
+      : ` leased by ${row.leased_by}, extended ${String(row.lease_extended_in_ms)} ms from now`;
+  return `${String(row.task_type)} ${row.task_id} ${String(row.state)} attempts ${String(row.attempts)} reclaims ${String(row.reclaim_count)} visible ${String(row.visible_in_ms)} ms from now${lease}`;
+}
+
+/**
+ * Describes every run of `runIds` that is still `RUNNING`: its waiting
+ * marker, its newest event and each task of the run that is not
+ * `COMPLETED`, with its state, attempts, reclaim count, holder and how far
+ * from the database's time its visibility and lease extension lie. A
+ * `workload-converged` violation carries it, so a run stuck on a CI machine
+ * leaves the evidence in the log.
+ */
+export async function describeStuckRuns(
+  world: ChaosWorld,
+  runIds: readonly string[],
+): Promise<string[]> {
+  const rows = await world.database.pool.query<StuckTaskRow>(
+    `select r.id as run_id, r.waiting_on, newest.event_type as last_event,
+            newest.sequence_number::int as last_sequence,
+            t.id as task_id, t.task_type, t.state, t.attempts, t.reclaim_count, t.leased_by,
+            round(extract(epoch from (t.visible_at - clock_timestamp())) * 1000)::bigint::float8
+              as visible_in_ms,
+            round(extract(epoch from (t.lease_extended_until - clock_timestamp())) * 1000)::bigint::float8
+              as lease_extended_in_ms
+     from workflow_runs r
+     left join lateral (
+       select e.event_type, e.sequence_number from run_events e
+       where e.run_id = r.id order by e.sequence_number desc limit 1
+     ) newest on true
+     left join tasks t on t.run_id = r.id and t.state <> 'COMPLETED'
+     where r.id = any($1::uuid[]) and r.status = 'RUNNING'
+     order by r.id, t.created_at, t.id`,
+    [[...runIds]],
+  );
+  const byRun = new Map<string, StuckTaskRow[]>();
+  for (const row of rows.rows) {
+    byRun.set(row.run_id, [...(byRun.get(row.run_id) ?? []), row]);
+  }
+  return [...byRun.entries()].map(([runId, tasks]) => {
+    const first = tasks[0];
+    const header = `run ${runId} waiting on ${String(first?.waiting_on ?? null)}, last event ${String(first?.last_sequence ?? null)} ${String(first?.last_event ?? null)}`;
+    return `${header}: ${tasks.map(describeTask).join(", ")}`;
+  });
+}
+
 function toChaosViolation(violation: InvariantViolation): ChaosViolation {
   return {
     check: violation.invariant,
@@ -318,10 +385,11 @@ export async function verifyWorkload(
 ): Promise<{ violations: ChaosViolation[]; runsChecked: number; tasksChecked: number }> {
   const violations: ChaosViolation[] = [];
   if (!converged) {
+    const stuck = await describeStuckRuns(world, workload.runIds);
     violations.push({
       check: "workload-converged",
       runId: null,
-      detail: "not every run reached a terminal state before the deadline",
+      detail: `not every run reached a terminal state before the deadline; ${stuck.join("; ")}`,
     });
   }
   const rows = await world.database.pool.query<{
