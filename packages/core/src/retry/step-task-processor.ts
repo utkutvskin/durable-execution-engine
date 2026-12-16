@@ -17,6 +17,7 @@ import type { StepContext } from "../workflow/step-registry.ts";
 import type { AttemptLog } from "./attempt-log.ts";
 import type { DeadLetterQueue } from "./dead-letters.ts";
 import { createHeartbeatStore, type HeartbeatStore } from "./heartbeats.ts";
+import { readStepStart } from "./step-start.ts";
 import {
   DEFAULT_RETRY_POLICY,
   NonRetryableError,
@@ -70,7 +71,11 @@ export type StepTaskOutcome =
  * its type; `clock`, `random` and `timers` default to the real ones. With
  * `tracing`, each executed attempt emits a `step` span under the run's stored
  * `traceparent`; a delivery whose result is already recorded emits none.
- * `heartbeats` defaults to a `HeartbeatStore` over `pool`. `beforeSettle`
+ * `heartbeats` defaults to a `HeartbeatStore` over `pool` and stores the
+ * heartbeats an attempt sends. What a delivery reads before an attempt (a
+ * recorded result, the next attempt number, the last heartbeat and the
+ * run's `traceparent`) comes from `pool` in one statement (see
+ * `readStepStart`), not from `attempts` or `heartbeats`. `beforeSettle`
  * runs once a completed, failed or already recorded outcome is stored and
  * before the task is acked, which is where a worker enqueues the run's next
  * workflow task so the run never stands without an open task.
@@ -195,22 +200,6 @@ export function createStepTaskProcessor(options: StepTaskProcessorOptions): Step
   const timers = options.timers ?? systemTimers;
   const tracing = options.tracing ?? noopTracing;
   const heartbeats = options.heartbeats ?? createHeartbeatStore(options.pool);
-
-  async function readTraceparent(runId: string): Promise<string | null> {
-    const result = await options.pool.query<{ traceparent: string | null }>(
-      "select traceparent from workflow_runs where id = $1",
-      [runId],
-    );
-    return result.rows[0]?.traceparent ?? null;
-  }
-
-  async function hasRecordedResult(runId: string, stepId: string): Promise<boolean> {
-    const result = await options.pool.query(
-      "select 1 from step_results where run_id = $1 and step_id = $2 limit 1",
-      [runId, stepId],
-    );
-    return result.rowCount !== 0;
-  }
 
   function attemptDeadlines(
     definition: StepDefinition,
@@ -362,12 +351,13 @@ export function createStepTaskProcessor(options: StepTaskProcessorOptions): Step
       if (isAborted(context.signal)) {
         return { status: "lease_lost" };
       }
-      if (await hasRecordedResult(runId, stepId)) {
+      const start = await readStepStart(options.pool, runId, stepId);
+      if (start.recorded) {
         await settleStep(task, undefined);
         return { status: "already_recorded" };
       }
 
-      const attempt = await options.attempts.nextAttempt(runId, stepId);
+      const { attempt } = start;
       const definition = options.lookup(payload.stepType);
       const policy: RetryPolicy = definition?.retry ?? DEFAULT_RETRY_POLICY;
       const scheduleDeadline = scheduleDeadlineOf(definition, payload.scheduledAt);
@@ -391,10 +381,10 @@ export function createStepTaskProcessor(options: StepTaskProcessorOptions): Step
         return failStep(serializeError(new StepScheduleToCloseTimeoutError(scheduleTimeoutMs)));
       }
 
-      const previous = await heartbeats.read(runId, stepId);
+      const previous = start.heartbeat;
       const writer = heartbeatWriter(runId, stepId, attempt);
       const span = tracing.startSpan(`step ${payload.stepType}`, {
-        parent: await readTraceparent(runId),
+        parent: start.traceparent,
         attributes: {
           "dee.run.id": runId,
           "dee.step.id": stepId,
