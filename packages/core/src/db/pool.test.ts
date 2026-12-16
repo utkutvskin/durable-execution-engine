@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { createServer, type Server, type Socket } from "node:net";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPool } from "./pool.ts";
 import type { Pool } from "pg";
 
@@ -85,5 +86,48 @@ describe("createPool", () => {
     await pool.query("select 1").catch(() => undefined);
     const next = await pool.query<{ one: number }>("select 1 as one");
     expect(next.rows[0]?.one).toBe(1);
+  });
+
+  async function silentServer(): Promise<{ server: Server; sockets: Socket[]; port: number }> {
+    const sockets: Socket[] = [];
+    const server = createServer((socket) => {
+      sockets.push(socket);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    const port = typeof address === "object" && address !== null ? address.port : 0;
+    return { server, sockets, port };
+  }
+
+  it("bounds the opening of a new connection by the acquire timeout too", async () => {
+    const silent = await silentServer();
+    pool = createPool(
+      { DATABASE_URL: `postgres://dee:dee@127.0.0.1:${String(silent.port)}/dee` },
+      { max: 1, acquireTimeoutMillis: 5_000, onError: () => undefined },
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let settled = false;
+      const opening = pool.connect().finally(() => {
+        settled = true;
+      });
+      const rejected = expect(opening).rejects.toThrow(/timeout/i);
+      await waitUntil(() => silent.sockets.length > 0);
+
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await rejected;
+    } finally {
+      vi.useRealTimers();
+      for (const socket of silent.sockets) {
+        socket.destroy();
+      }
+      await new Promise<void>((resolve) =>
+        silent.server.close(() => {
+          resolve();
+        }),
+      );
+    }
   });
 });

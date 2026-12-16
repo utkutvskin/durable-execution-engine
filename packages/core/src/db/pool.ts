@@ -17,7 +17,9 @@ export const DEFAULT_ACQUIRE_TIMEOUT_MS = 30_000;
  * `setTimeout` while they run. `acquireTimeoutMillis` is how long
  * `pool.connect()` may wait for a free connection before it fails; it
  * defaults to `DEFAULT_ACQUIRE_TIMEOUT_MS`, so an exhausted pool raises an
- * error instead of waiting forever. `notifyWakeups` turns on
+ * error instead of waiting forever. The same bound applies to opening a new
+ * connection, so a value below a busy server's connect time fails a pool
+ * that has a free slot. `notifyWakeups` turns on
  * `dee.notify_wakeups` for every connection, so each transaction that
  * enqueues tasks sends one wake-up notification per queue (see
  * `EngineOptions.wakeups`).
