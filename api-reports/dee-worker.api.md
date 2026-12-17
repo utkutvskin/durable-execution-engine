@@ -553,6 +553,7 @@ export const systemTimers: Timers;
 
 // @public
 export interface TaskContext {
+    readonly markSettled?: () => void;
     // (undocumented)
     readonly signal: AbortSignal;
 }
@@ -903,34 +904,34 @@ export class ZombieAttemptError extends Error {
 // dist/wakeup-listener.d.ts:19:5 - (ae-undocumented) Missing documentation for "timers".
 // dist/wakeup-listener.d.ts:20:5 - (ae-undocumented) Missing documentation for "onError".
 // dist/worker.d.ts:10:5 - (ae-undocumented) Missing documentation for "signal".
-// dist/worker.d.ts:22:5 - (ae-undocumented) Missing documentation for "initialMs".
-// dist/worker.d.ts:23:5 - (ae-undocumented) Missing documentation for "maxMs".
-// dist/worker.d.ts:84:5 - (ae-undocumented) Missing documentation for "queue".
-// dist/worker.d.ts:85:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/worker.d.ts:86:5 - (ae-undocumented) Missing documentation for "handler".
-// dist/worker.d.ts:87:5 - (ae-undocumented) Missing documentation for "concurrency".
-// dist/worker.d.ts:88:5 - (ae-undocumented) Missing documentation for "pollIntervalMs".
-// dist/worker.d.ts:89:5 - (ae-undocumented) Missing documentation for "maxPollIntervalMs".
-// dist/worker.d.ts:90:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
-// dist/worker.d.ts:91:5 - (ae-undocumented) Missing documentation for "heartbeatIntervalMs".
-// dist/worker.d.ts:92:5 - (ae-undocumented) Missing documentation for "shutdownTimeoutMs".
-// dist/worker.d.ts:93:5 - (ae-undocumented) Missing documentation for "abortGraceMs".
-// dist/worker.d.ts:94:5 - (ae-undocumented) Missing documentation for "nackDelayMs".
-// dist/worker.d.ts:95:5 - (ae-undocumented) Missing documentation for "nackBackoff".
-// dist/worker.d.ts:96:5 - (ae-undocumented) Missing documentation for "maxHandlerAttempts".
-// dist/worker.d.ts:97:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/worker.d.ts:98:5 - (ae-undocumented) Missing documentation for "identity".
-// dist/worker.d.ts:99:5 - (ae-undocumented) Missing documentation for "stickyRouting".
-// dist/worker.d.ts:100:5 - (ae-undocumented) Missing documentation for "taskTypes".
-// dist/worker.d.ts:101:5 - (ae-undocumented) Missing documentation for "pollBudget".
-// dist/worker.d.ts:102:5 - (ae-undocumented) Missing documentation for "onTaskSettled".
-// dist/worker.d.ts:103:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/worker.d.ts:106:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/worker.d.ts:112:5 - (ae-undocumented) Missing documentation for "task".
-// dist/worker.d.ts:113:5 - (ae-undocumented) Missing documentation for "outcome".
-// dist/worker.d.ts:114:5 - (ae-undocumented) Missing documentation for "latencySeconds".
-// dist/worker.d.ts:121:5 - (ae-undocumented) Missing documentation for "completed".
-// dist/worker.d.ts:122:5 - (ae-undocumented) Missing documentation for "dropped".
+// dist/worker.d.ts:31:5 - (ae-undocumented) Missing documentation for "initialMs".
+// dist/worker.d.ts:32:5 - (ae-undocumented) Missing documentation for "maxMs".
+// dist/worker.d.ts:93:5 - (ae-undocumented) Missing documentation for "queue".
+// dist/worker.d.ts:94:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/worker.d.ts:95:5 - (ae-undocumented) Missing documentation for "handler".
+// dist/worker.d.ts:96:5 - (ae-undocumented) Missing documentation for "concurrency".
+// dist/worker.d.ts:97:5 - (ae-undocumented) Missing documentation for "pollIntervalMs".
+// dist/worker.d.ts:98:5 - (ae-undocumented) Missing documentation for "maxPollIntervalMs".
+// dist/worker.d.ts:99:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
+// dist/worker.d.ts:100:5 - (ae-undocumented) Missing documentation for "heartbeatIntervalMs".
+// dist/worker.d.ts:101:5 - (ae-undocumented) Missing documentation for "shutdownTimeoutMs".
+// dist/worker.d.ts:102:5 - (ae-undocumented) Missing documentation for "abortGraceMs".
+// dist/worker.d.ts:103:5 - (ae-undocumented) Missing documentation for "nackDelayMs".
+// dist/worker.d.ts:104:5 - (ae-undocumented) Missing documentation for "nackBackoff".
+// dist/worker.d.ts:105:5 - (ae-undocumented) Missing documentation for "maxHandlerAttempts".
+// dist/worker.d.ts:106:5 - (ae-undocumented) Missing documentation for "timers".
+// dist/worker.d.ts:107:5 - (ae-undocumented) Missing documentation for "identity".
+// dist/worker.d.ts:108:5 - (ae-undocumented) Missing documentation for "stickyRouting".
+// dist/worker.d.ts:109:5 - (ae-undocumented) Missing documentation for "taskTypes".
+// dist/worker.d.ts:110:5 - (ae-undocumented) Missing documentation for "pollBudget".
+// dist/worker.d.ts:111:5 - (ae-undocumented) Missing documentation for "onTaskSettled".
+// dist/worker.d.ts:112:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/worker.d.ts:115:5 - (ae-undocumented) Missing documentation for "onError".
+// dist/worker.d.ts:121:5 - (ae-undocumented) Missing documentation for "task".
+// dist/worker.d.ts:122:5 - (ae-undocumented) Missing documentation for "outcome".
+// dist/worker.d.ts:123:5 - (ae-undocumented) Missing documentation for "latencySeconds".
+// dist/worker.d.ts:130:5 - (ae-undocumented) Missing documentation for "completed".
+// dist/worker.d.ts:131:5 - (ae-undocumented) Missing documentation for "dropped".
 
 // (No @packageDocumentation comment for this package)
 
