@@ -121,7 +121,7 @@ describe("the statements of one engine run", () => {
     return counting.statements.filter((sql) => !POLL_STATEMENT.test(sql));
   }
 
-  it.fails("runs a three step workflow in at most 40 statements besides the polls", async () => {
+  it("runs a three step workflow in at most 40 statements besides the polls", async () => {
     const statements = await statementsOfOneRun("three-steps");
 
     expect(statements.length).toBeLessThanOrEqual(40);
@@ -134,7 +134,7 @@ describe("the statements of one engine run", () => {
     expect(statements.filter((sql) => sql.includes("from record_step_result("))).toHaveLength(3);
   });
 
-  it.fails("checks no step task again that the decision itself scheduled", async () => {
+  it("checks no step task again that the decision itself scheduled", async () => {
     const statements = await statementsOfOneRun("three-steps");
 
     expect(statements.filter((sql) => sql.includes(HEAL_LOCK))).toEqual([]);

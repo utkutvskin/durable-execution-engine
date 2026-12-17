@@ -152,6 +152,16 @@ function readStepPayload(payload: unknown, codec: PayloadCodec): StepPayload | u
 const DEFAULT_MAX_CACHED_RUNS = 1000;
 const DEFAULT_STICKY_TIMEOUT_MS = 60_000;
 
+function scheduledStepIds(events: readonly WorkflowEvent[]): Set<string> {
+  return new Set(
+    events.flatMap((event) => (event.type === "step_scheduled" ? [event.stepId] : [])),
+  );
+}
+
+function scheduledIn(event: WorkflowEvent, stepIds: ReadonlySet<string>): boolean {
+  return event.type === "step_scheduled" && stepIds.has(event.stepId);
+}
+
 function openStepIds(events: readonly WorkflowEvent[]): WorkflowEvent[] {
   const finished = new Set<string>();
   for (const event of events) {
@@ -173,8 +183,9 @@ function openStepIds(events: readonly WorkflowEvent[]): WorkflowEvent[] {
  * tasks lost by other means, such as a task row removed by an operator, and
  * only for `step_scheduled` events that are in the history: a decision the
  * recorder did not record (a redelivered task whose key already has a result)
- * gives no step a task. A
- * `STEP_TASK` runs the step with its retry policy and timeout, records the
+ * gives no step a task. The steps a decision schedules itself are not
+ * checked again: the recorder enqueued their tasks in the transaction that
+ * recorded them. A `STEP_TASK` runs the step with its retry policy and timeout, records the
  * result (a step that used all its attempts records `step_failed`) and
  * enqueues a `WORKFLOW_TASK` so the run moves on. The step processor
  * settles a step task itself, in the statement that records its result or
@@ -261,9 +272,13 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
   async function ensureStepTasks(
     namespaceId: string,
     runId: string,
-    events: readonly WorkflowEvent[],
+    history: readonly WorkflowEvent[],
+    recordedNow: readonly WorkflowEvent[],
   ): Promise<void> {
-    const pending = openStepIds(events);
+    const enqueuedNow = scheduledStepIds(recordedNow);
+    const pending = openStepIds([...history, ...recordedNow]).filter(
+      (event) => !scheduledIn(event, enqueuedNow),
+    );
     if (pending.length === 0) {
       return;
     }
@@ -399,10 +414,12 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
       source,
     });
     if (decision.outcome === "suspended") {
-      await ensureStepTasks(run.namespace_id, task.runId, [
-        ...recordedHistory,
-        ...(recorded.recorded ? events : []),
-      ]);
+      await ensureStepTasks(
+        run.namespace_id,
+        task.runId,
+        recordedHistory,
+        recorded.recorded ? events : [],
+      );
     }
   }
 
