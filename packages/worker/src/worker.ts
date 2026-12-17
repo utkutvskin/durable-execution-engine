@@ -17,6 +17,15 @@ import { systemTimers, type Timers } from "./timers.ts";
  */
 export interface TaskContext {
   readonly signal: AbortSignal;
+  /**
+   * Tells the worker that the handler has settled the task itself, for
+   * example by acknowledging it in the transaction that recorded its
+   * result. When the handler then resolves, the worker sends no ack of its
+   * own and still reports the task as completed to `onTaskSettled`. A
+   * handler that throws is nacked as usual. The worker always supplies it;
+   * a caller that runs a handler outside a worker may leave it out.
+   */
+  readonly markSettled?: () => void;
 }
 
 /**
@@ -188,6 +197,7 @@ interface RunningTask {
   finished: boolean;
   dropped: boolean;
   settled: boolean;
+  settledByHandler: boolean;
   done: Promise<void>;
 }
 
@@ -454,7 +464,7 @@ export function createWorker(options: WorkerOptions): Worker {
     try {
       if (failure !== undefined) {
         await settleFailure(running, failure.error);
-      } else {
+      } else if (!running.settledByHandler) {
         await leases.ack({ taskId: running.task.id, leaseToken: running.task.leaseToken });
       }
     } catch (error) {
@@ -475,7 +485,12 @@ export function createWorker(options: WorkerOptions): Worker {
   async function execute(running: RunningTask): Promise<void> {
     let failure: { readonly error: unknown } | undefined;
     try {
-      await config.handler(running.task, { signal: running.controller.signal });
+      await config.handler(running.task, {
+        signal: running.controller.signal,
+        markSettled: () => {
+          running.settledByHandler = true;
+        },
+      });
     } catch (error) {
       failure = { error };
       if (!(error instanceof TaskReleasedError)) {
@@ -496,6 +511,7 @@ export function createWorker(options: WorkerOptions): Worker {
       finished: false,
       dropped: false,
       settled: false,
+      settledByHandler: false,
       done: Promise.resolve(),
     };
     inFlight.set(task.id, running);
