@@ -149,10 +149,10 @@ describe("statements per run", () => {
     return counting.statements.filter((sql) => !POLL_STATEMENT.test(sql));
   }
 
-  it("keeps a three step workflow on the engine, one loop tick and the shutdown at most 80 statements besides the polls", async () => {
+  it("keeps a three step workflow on the engine, one loop tick and the shutdown at most 60 statements besides the polls", async () => {
     const runStatements = await runThreeStepsOnEngine();
 
-    expect(runStatements.length).toBeLessThanOrEqual(80);
+    expect(runStatements.length).toBeLessThanOrEqual(60);
     expect(runStatements.filter((sql) => DECISION_SIDE_WRITE.test(sql))).toEqual([]);
   });
 
