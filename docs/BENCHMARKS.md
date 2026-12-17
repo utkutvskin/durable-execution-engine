@@ -308,8 +308,29 @@ The end-to-end percentiles lie within 100 ms of each other and close to the tota
 
 `packages/worker/src/bench/statements.integration.test.ts` counts the statements of one three-step engine run with one loop tick and the shutdown: 83 before the fold and 74 after, against a limit lowered from 90 to 80. A second test fails when an engine run reads a step's result, attempts, heartbeat or trace context outside `read_step_start`, and expects exactly one `read_step_start` per step.
 
+## Forty statements
+
+Day 77 sets a three-step engine run a budget of 40 statements. The statement log of one run showed three kinds of statement that changed nothing. The worker acked every step task after its handler, although `record_step_result` had already completed the task under its lease; a step handler now marks its task settled (`TaskContext.markSettled`) and the worker sends no second ack. Every suspended decision healed the tasks of its open steps in a transaction of four statements (`begin`, an advisory lock, the insert, `commit`), although the recorder had just inserted the tasks of the steps it scheduled; the check now covers only steps an earlier decision scheduled. And the waiting marker read the run's dead letters whenever a step was open; it now reads them only when every open step was scheduled before the decision, since a step scheduled by it cannot be dead-lettered yet (ADR-0087). The first item of the day's scope, one write for the waiting marker and the sticky claim, was already done on day 67: both are parameters of `record_workflow_task` (ADR-0074).
+
+Each figure below is the median of 5 runs of the default engine benchmark (400 runs of 3 steps), on the tree of day 76 and on this one, alternating, with nothing else running:
+
+| Measure                           |      Before |       After |       Change |
+| --------------------------------- | ----------: | ----------: | -----------: |
+| Runs completed per second         |        77.8 |        89.2 |         +15% |
+| Steps completed per second        |       233.4 |       267.5 |         +15% |
+| Statements per run, all           |        59.5 |        41.3 |         -31% |
+| Statements per run, without polls |        52.8 |        35.3 |         -33% |
+| Start a run, p50 / p95 (ms)       | 21.1 / 40.8 | 21.9 / 43.7 | within noise |
+| Run end to end p50 (ms)           |       4,399 |       3,743 |         -15% |
+| Run end to end p95 (ms)           |       4,505 |       3,812 |         -15% |
+| Run end to end p99 (ms)           |       4,517 |       3,835 |         -15% |
+
+Runs per second ranged from 72.0 to 82.2 before and from 83.8 to 96.1 after, so the ranges do not overlap. The statements without polls ranged from 52.7 to 52.8 before and from 35.2 to 35.3 after: the 18 statements of one run that are gone are three acks, three heal transactions of four statements and three dead letter reads. The before figures are a little lower than day 76's 84.0 runs per second on the same tree, which is the spread of this machine between sessions, not a change. The end-to-end percentiles are still the drain time of a saturated queue (see the previous section), so they move with the throughput.
+
+`packages/worker/src/bench/run-statements.integration.test.ts` runs one three-step workflow through the engine's task handler and a worker, without the engine's loops, and counts every statement besides the polls: 54 before and 36 after, and it fails above 40. Three more tests fail when a step task is acked a second time, when a decision checks a step task it scheduled itself and when the dead letters are read for such a step; a fifth runs a fan-out whose second step outlives the first and expects the second decision to heal and read once. The engine test of `statements.integration.test.ts`, with one loop tick and the shutdown, went from 74 to 56 and its limit from 80 to 60.
+
 ## What to try next
 
-- The engine's three-step run costs 74 statements with one loop tick and the shutdown, and 52.7 per run under load without the polls, against 14 for the recorder path. The statement log of one run shows where the rest goes: each decision reads the run, its history and its dead letters before `record_workflow_task`, writes the next step task inside its transaction and again in a second transaction under an advisory lock, and the worker sends an ack for a step task that `record_step_result` already completed. Day 77 targets 40.
-- The engine path completes about 84 runs per second where the recorder path completes 304, a gap the statement count explains only in part. A CPU profile of the benchmark process would show how much of the rest is replay and workflow code.
+- The engine's three-step run costs 36 statements in `run-statements.integration.test.ts` and 35.3 per run under load without the polls, against 14 for the recorder path. Each decision still reads the run row in a statement of its own before its history (`E57.1`), and each workflow task is acked by a statement of its own after the transaction that recorded its decision (`E57.2`): eight statements of a three-step run.
+- The engine path completes about 89 runs per second where the recorder path completes 304, a gap the statement count explains only in part. A CPU profile of the benchmark process would show how much of the rest is replay and workflow code.
 - The numbers here have one process and a local database. A run with workers on separate machines and a remote Postgres would show whether the round trip count or the database becomes the limit first.
