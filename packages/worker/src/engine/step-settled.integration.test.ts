@@ -91,7 +91,7 @@ describe("which step deliveries the engine marks settled", () => {
     expect(await taskState(task.id)).toBe("COMPLETED");
   });
 
-  it.fails("does not mark a delivery settled whose lease another delivery took", async () => {
+  it("does not mark a delivery settled whose lease another delivery took", async () => {
     const task = await lease();
     await pool.query("update tasks set lease_token = gen_random_uuid() where id = $1", [task.id]);
 

@@ -192,7 +192,9 @@ function openStepIds(events: readonly WorkflowEvent[]): WorkflowEvent[] {
  * enqueues a `WORKFLOW_TASK` so the run moves on. The step processor
  * settles a step task itself, in the statement that records its result or
  * through its nack, so the handler marks it settled (see
- * `TaskContext.markSettled`) and the worker sends no second ack. Tasks of closed
+ * `TaskContext.markSettled`) and the worker sends no second ack. A delivery
+ * whose lease was lost settled nothing and is not marked: the worker's own
+ * ack is fenced by the lease token and refused. Tasks of closed
  * runs are acknowledged without effect, and redelivered tasks change
  * nothing. A workflow task that decided from a history another writer has
  * since extended records nothing and reports `superseded`. Not every writer
@@ -502,7 +504,9 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     await assignStepConcurrency(task);
     await takeStepRateLimits(task);
     const outcome = await processor.process(task, { signal: context.signal });
-    context.markSettled?.();
+    if (outcome.status !== "lease_lost") {
+      context.markSettled?.();
+    }
     if (outcome.status === "dead_lettered") {
       await enqueueWorkflowTask(task, "step_completed");
     }
