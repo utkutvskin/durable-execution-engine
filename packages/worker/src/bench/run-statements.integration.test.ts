@@ -127,15 +127,12 @@ describe("the statements of one engine run", () => {
     expect(statements.length).toBeLessThanOrEqual(40);
   });
 
-  it.fails(
-    "acks only the four workflow tasks, since recording a step result settles its step task",
-    async () => {
-      const statements = await statementsOfOneRun("three-steps");
+  it("acks only the four workflow tasks, since recording a step result settles its step task", async () => {
+    const statements = await statementsOfOneRun("three-steps");
 
-      expect(statements.filter((sql) => sql.startsWith(ACK))).toHaveLength(4);
-      expect(statements.filter((sql) => sql.includes("from record_step_result("))).toHaveLength(3);
-    },
-  );
+    expect(statements.filter((sql) => sql.startsWith(ACK))).toHaveLength(4);
+    expect(statements.filter((sql) => sql.includes("from record_step_result("))).toHaveLength(3);
+  });
 
   it.fails("checks no step task again that the decision itself scheduled", async () => {
     const statements = await statementsOfOneRun("three-steps");

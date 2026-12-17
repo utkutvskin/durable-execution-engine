@@ -47,7 +47,7 @@ import {
   type WorkflowHandler,
 } from "@dee/core";
 import { ParkTaskError, TaskReleasedError } from "../errors.ts";
-import type { TaskHandler } from "../worker.ts";
+import type { TaskContext, TaskHandler } from "../worker.ts";
 
 /**
  * A workflow definition of any input and result type, as the engine accepts
@@ -176,7 +176,10 @@ function openStepIds(events: readonly WorkflowEvent[]): WorkflowEvent[] {
  * gives no step a task. A
  * `STEP_TASK` runs the step with its retry policy and timeout, records the
  * result (a step that used all its attempts records `step_failed`) and
- * enqueues a `WORKFLOW_TASK` so the run moves on. Tasks of closed
+ * enqueues a `WORKFLOW_TASK` so the run moves on. The step processor
+ * settles a step task itself, in the statement that records its result or
+ * through its nack, so the handler marks it settled (see
+ * `TaskContext.markSettled`) and the worker sends no second ack. Tasks of closed
  * runs are acknowledged without effect, and redelivered tasks change
  * nothing. A workflow task that decided from a history another writer has
  * since extended records nothing and reports `superseded`. Not every writer
@@ -474,10 +477,11 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     }
   }
 
-  async function handleStepTask(task: LeasedTask, signal: AbortSignal): Promise<void> {
+  async function handleStepTask(task: LeasedTask, context: TaskContext): Promise<void> {
     await assignStepConcurrency(task);
     await takeStepRateLimits(task);
-    const outcome = await processor.process(task, { signal });
+    const outcome = await processor.process(task, { signal: context.signal });
+    context.markSettled?.();
     if (outcome.status === "dead_lettered") {
       await enqueueWorkflowTask(task, "step_completed");
     }
@@ -496,7 +500,7 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
 
   return async (task, context) => {
     if (task.taskType === "STEP_TASK") {
-      await handleStepTask(task, context.signal);
+      await handleStepTask(task, context);
       return;
     }
     try {
