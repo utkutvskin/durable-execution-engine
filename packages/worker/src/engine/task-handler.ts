@@ -185,7 +185,9 @@ function openStepIds(events: readonly WorkflowEvent[]): WorkflowEvent[] {
  * recorder did not record (a redelivered task whose key already has a result)
  * gives no step a task. The steps a decision schedules itself are not
  * checked again: the recorder enqueued their tasks in the transaction that
- * recorded them. A `STEP_TASK` runs the step with its retry policy and timeout, records the
+ * recorded them, and the dead letters are read for the waiting marker
+ * only when every open step was scheduled before the decision, since a step
+ * it scheduled cannot be dead-lettered yet. A `STEP_TASK` runs the step with its retry policy and timeout, records the
  * result (a step that used all its attempts records `step_failed`) and
  * enqueues a `WORKFLOW_TASK` so the run moves on. The step processor
  * settles a step task itself, in the statement that records its result or
@@ -303,11 +305,15 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
 
   async function waitingOnFor(
     runId: string,
-    events: readonly WorkflowEvent[],
+    history: readonly WorkflowEvent[],
+    decided: readonly WorkflowEvent[],
   ): Promise<WaitingOn | null> {
-    const open = openStepIds(events);
+    const open = openStepIds([...history, ...decided]);
     if (open.length === 0) {
       return "external";
+    }
+    if (open.some((event) => scheduledIn(event, scheduledStepIds(decided)))) {
+      return null;
     }
     const result = await options.pool.query<{ step_id: string }>(
       "select step_id from dead_letters where run_id = $1 and requeued_at is null",
@@ -381,9 +387,7 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
       encodeEventPayloads(payloadCodec, commandToEvent(command)),
     );
     const waitingOn =
-      decision.outcome === "suspended"
-        ? await waitingOnFor(task.runId, [...history, ...events])
-        : null;
+      decision.outcome === "suspended" ? await waitingOnFor(task.runId, history, events) : null;
     const sticky = stickyClaimFor(decision.outcome);
     let recorded;
     try {

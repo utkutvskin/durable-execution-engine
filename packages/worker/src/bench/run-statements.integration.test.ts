@@ -140,26 +140,21 @@ describe("the statements of one engine run", () => {
     expect(statements.filter((sql) => sql.includes(HEAL_LOCK))).toEqual([]);
   });
 
-  it.fails("reads no dead letters while the open step was scheduled by the decision", async () => {
+  it("reads no dead letters while the open step was scheduled by the decision", async () => {
     const statements = await statementsOfOneRun("three-steps");
 
     expect(statements.filter((sql) => sql.includes(DEAD_LETTER_READ))).toEqual([]);
   });
 
-  it.fails(
-    "still checks the task and the dead letters of a step scheduled by an earlier decision",
-    async () => {
-      const statements = await statementsOfOneRun("fan-out", (decisions) => {
-        if (decisions === 2) {
-          gate.resolve();
-        }
-      });
+  it("still checks the task and the dead letters of a step scheduled by an earlier decision", async () => {
+    const statements = await statementsOfOneRun("fan-out", (decisions) => {
+      if (decisions === 2) {
+        gate.resolve();
+      }
+    });
 
-      expect(statements.filter((sql) => sql.includes("from record_workflow_task("))).toHaveLength(
-        3,
-      );
-      expect(statements.filter((sql) => sql.includes(HEAL_LOCK))).toHaveLength(1);
-      expect(statements.filter((sql) => sql.includes(DEAD_LETTER_READ))).toHaveLength(1);
-    },
-  );
+    expect(statements.filter((sql) => sql.includes("from record_workflow_task("))).toHaveLength(3);
+    expect(statements.filter((sql) => sql.includes(HEAL_LOCK))).toHaveLength(1);
+    expect(statements.filter((sql) => sql.includes(DEAD_LETTER_READ))).toHaveLength(1);
+  });
 });
