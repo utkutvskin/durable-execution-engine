@@ -1357,7 +1357,7 @@ Rejected: a handler result type that says the task is settled, which turns `Prom
 
 ## ADR-0088: the dequeue takes its lanes from the partial index of open tasks
 
-**Context:** review finding R9 (`docs/REVIEW-0.2.md`), day 78. The dequeue crossed every row of `namespaces` (through `dequeue_lane_namespaces()`, ADR-0036's estimate fix) with both task types and probed two indexes per lane, so a poll of an empty queue read about two buffers per namespace: 22 with 10 namespaces and 2,009 with 1,000. The day's scope asks for a list of namespaces with open tasks, maintained in the enqueue and ack paths, that the dequeue reads instead.
+**Context:** review finding R9 (`docs/REVIEW-0.2.md`), day 78. The dequeue crossed every row of `namespaces` (through `dequeue_lane_namespaces()`, the estimate fix of migration 0036 in ADR-0065) with both task types and probed two indexes per lane, so a poll of an empty queue read about two buffers per namespace: 22 with 10 namespaces and 2,009 with 1,000. The day's scope asks for a list of namespaces with open tasks, maintained in the enqueue and ack paths, that the dequeue reads instead.
 
 **Decision:**
 
