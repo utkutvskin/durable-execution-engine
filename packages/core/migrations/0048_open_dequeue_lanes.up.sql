@@ -1,10 +1,13 @@
 create function open_dequeue_lanes(lane_queue text, lane_task_types text[])
 returns table (namespace_id uuid, task_type text)
-language sql
+language plpgsql
 stable
 rows 10
 set search_path from current
 as $$
+#variable_conflict use_column
+begin
+  return query
   with recursive open_lane (namespace_id, task_type) as (
     (
       select first.namespace_id, first.task_type
@@ -27,5 +30,6 @@ as $$
   )
   select open_lane.namespace_id, open_lane.task_type
   from open_lane
-  where open_lane.task_type = any (lane_task_types)
+  where open_lane.task_type = any (lane_task_types);
+end;
 $$;
