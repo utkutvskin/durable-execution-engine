@@ -87,12 +87,20 @@ describe("the cost of an empty poll", () => {
       expect(await queue.dequeue({ queueName: QUEUE, visibilityTimeoutMs: 1_000 })).toEqual([]);
     }
     const dequeue = statements.find((statement) => statement.text.startsWith("with lanes"));
-    const plan = await database.pool.query<{ "QUERY PLAN": [{ Plan: PlanNode }] }>(
-      `explain (analyze, buffers, format json) ${dequeue?.text ?? ""}`,
-      dequeue?.values,
-    );
-    const root = plan.rows[0]?.["QUERY PLAN"][0].Plan;
-    return (root?.["Shared Hit Blocks"] ?? 0) + (root?.["Shared Read Blocks"] ?? 0);
+    const client = await database.pool.connect();
+    try {
+      const explain = (): Promise<{ rows: { "QUERY PLAN": [{ Plan: PlanNode }] }[] }> =>
+        client.query<{ "QUERY PLAN": [{ Plan: PlanNode }] }>(
+          `explain (analyze, buffers, format json) ${dequeue?.text ?? ""}`,
+          dequeue?.values,
+        );
+      await explain();
+      const plan = await explain();
+      const root = plan.rows[0]?.["QUERY PLAN"][0].Plan;
+      return (root?.["Shared Hit Blocks"] ?? 0) + (root?.["Shared Read Blocks"] ?? 0);
+    } finally {
+      client.release();
+    }
   }
 
   it("reads no more buffers with 1,000 mostly idle namespaces than with 10", async () => {
