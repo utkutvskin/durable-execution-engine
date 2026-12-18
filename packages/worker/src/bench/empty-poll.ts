@@ -22,7 +22,8 @@ export interface EmptyPollOptions {
  * The cost of one empty poll at one namespace count: the wall time of a
  * whole `dequeue` call (its pause read and the dequeue statement), and the
  * shared buffers the dequeue statement touches under `EXPLAIN (ANALYZE,
- * BUFFERS)`.
+ * BUFFERS)`, read on the second of two runs on one connection, so a plan the
+ * session caches on its first run is not counted.
  */
 export interface EmptyPollRow {
   readonly namespaces: number;
@@ -88,6 +89,24 @@ async function addNamespaces(
   );
 }
 
+async function explainBuffers(pool: Pool, statement: Statement): Promise<number> {
+  const client = await pool.connect();
+  try {
+    let buffers = 0;
+    for (let pass = 0; pass < 2; pass += 1) {
+      const plan = await client.query<{ "QUERY PLAN": [{ Plan: PlanRoot }] }>(
+        `explain (analyze, buffers, format json) ${statement.text}`,
+        statement.values,
+      );
+      const root = plan.rows[0]?.["QUERY PLAN"][0].Plan;
+      buffers = (root?.["Shared Hit Blocks"] ?? 0) + (root?.["Shared Read Blocks"] ?? 0);
+    }
+    return buffers;
+  } finally {
+    client.release();
+  }
+}
+
 async function countNamespaces(pool: Pool): Promise<number> {
   const result = await pool.query<{ count: string }>("select count(*) from namespaces");
   return Number(result.rows[0]?.count ?? "0");
@@ -143,18 +162,14 @@ export async function measureEmptyPolls(options: EmptyPollOptions): Promise<Empt
     if (dequeue === undefined) {
       throw new Error("the dequeue statement was not recorded");
     }
-    const plan = await options.pool.query<{ "QUERY PLAN": [{ Plan: PlanRoot }] }>(
-      `explain (analyze, buffers, format json) ${dequeue.text}`,
-      dequeue.values,
-    );
-    const root = plan.rows[0]?.["QUERY PLAN"][0].Plan;
+    const root = await explainBuffers(options.pool, dequeue);
     const summary = summarizeLatencies(samples);
     rows.push({
       namespaces: await countNamespaces(options.pool),
       polls: summary.count,
       p50Ms: summary.p50Ms,
       p95Ms: summary.p95Ms,
-      buffers: (root?.["Shared Hit Blocks"] ?? 0) + (root?.["Shared Read Blocks"] ?? 0),
+      buffers: root,
     });
   }
   return rows;
