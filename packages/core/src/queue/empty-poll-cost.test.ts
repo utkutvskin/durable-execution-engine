@@ -95,7 +95,7 @@ describe("the cost of an empty poll", () => {
     return (root?.["Shared Hit Blocks"] ?? 0) + (root?.["Shared Read Blocks"] ?? 0);
   }
 
-  it.fails("reads no more buffers with 1,000 mostly idle namespaces than with 10", async () => {
+  it("reads no more buffers with 1,000 mostly idle namespaces than with 10", async () => {
     await addIdleNamespaces(database.pool, 1, 10 - ACTIVE_NAMESPACES);
     const withTen = await emptyPollBlocks();
     await addIdleNamespaces(database.pool, 10 - ACTIVE_NAMESPACES + 1, 1_000 - ACTIVE_NAMESPACES);

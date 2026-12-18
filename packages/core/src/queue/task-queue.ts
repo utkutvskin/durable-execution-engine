@@ -65,7 +65,9 @@ export interface EnqueueInput {
  * priority). Tasks of equal priority are spread across namespaces: each
  * namespace's oldest task comes before any namespace's second, and among
  * namespaces the one served least recently goes first, so a namespace with a
- * deep backlog cannot hold back a namespace with a few tasks.
+ * deep backlog cannot hold back a namespace with a few tasks. Only the
+ * namespaces with a pending or leased task in the queue are probed, so a poll
+ * of an empty queue costs the same with ten namespaces as with a thousand.
  *
  * Tasks held back by a pause (see `createPauseControl`) are skipped: a
  * paused namespace or queue lane is not scanned at all, and a paused run's
@@ -215,7 +217,8 @@ async function readHeldBack(pool: Pool, queueName: string): Promise<HeldBack> {
     return `$${String(DEQUEUE_PARAMETERS + values.length)}::uuid[]`;
   };
   return {
-    laneFilter: namespaces.length === 0 ? "" : `where n.id <> all (${placeholder(namespaces)})`,
+    laneFilter:
+      namespaces.length === 0 ? "" : `where lane.namespace_id <> all (${placeholder(namespaces)})`,
     runFilter: runs.length === 0 ? "" : `and tasks.run_id <> all (${placeholder(runs)})`,
     values,
   };
@@ -344,13 +347,13 @@ export function createTaskQueue(
       const held = await readHeldBack(pool, dequeueOptions.queueName);
       const result = await pool.query<TaskRow>(
         `with lanes as (
-           select n.id as namespace_id, kind.task_type,
+           select lane.namespace_id, lane.task_type,
                   coalesce((
                     select max(served.lease_seq) from tasks served
-                    where served.queue_name = $1 and served.namespace_id = n.id
-                      and served.task_type = kind.task_type and served.lease_seq is not null
+                    where served.queue_name = $1 and served.namespace_id = lane.namespace_id
+                      and served.task_type = lane.task_type and served.lease_seq is not null
                   ), 0) as turn
-           from dequeue_lane_namespaces() as n (id) cross join unnest($9::text[]) as kind (task_type)
+           from open_dequeue_lanes($1, $9::text[]) as lane
            ${held.laneFilter}
          ),
          candidates as (
