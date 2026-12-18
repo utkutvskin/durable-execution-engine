@@ -329,6 +329,24 @@ Runs per second ranged from 72.0 to 82.2 before and from 83.8 to 96.1 after, so 
 
 `packages/worker/src/bench/run-statements.integration.test.ts` runs one three-step workflow through the engine's task handler and a worker, without the engine's loops, and counts every statement besides the polls: 54 before and 36 after, and it fails above 40. Three more tests fail when a step task is acked a second time, when a decision checks a step task it scheduled itself and when the dead letters are read for such a step; a fifth runs a fan-out whose second step outlives the first and expects the second decision to heal and read once. The engine test of `statements.integration.test.ts`, with one loop tick and the shutdown, went from 74 to 56 and its limit from 80 to 60.
 
+## An empty poll over 1,000 namespaces
+
+Up to day 77 the dequeue built its lanes from every row of `namespaces`, crossed with both task types, and probed two indexes per lane: `tasks_lane_turn_idx` for the lane's last lease and `tasks_fair_dequeue_idx` for its next task. A poll of an empty queue paid those probes for every namespace, used or not (review finding R9). Since day 78 the lanes come from `open_dequeue_lanes(queue, task_types)` (migration 0048), which walks `tasks_fair_dequeue_idx`, the partial index of pending and leased tasks, one namespace and task type at a time, so only the lanes with an open task in the queue are probed (ADR-0088).
+
+`pnpm run bench:empty-poll` (`packages/worker/src/bench/empty-poll.ts`) gives a queue 5 active namespaces whose only task becomes visible in an hour, so every poll comes back empty, and adds idle namespaces up to 10, 100 and 1,000. Each idle namespace has a run and a completed workflow and step task in the queue, as a namespace that used it once would. At each count it times 500 whole `dequeue` calls (the pause read and the dequeue statement) after 20 warm-up calls, and reads the shared buffers of the dequeue statement from `EXPLAIN (ANALYZE, BUFFERS)`. Each figure below is the median of 5 runs, on day 77's tree and on this one, alternating, with nothing else running:
+
+| Namespaces | Buffers, before | Buffers, after | p50 before (ms) | p50 after (ms) | p95 before (ms) | p95 after (ms) |
+| ---------: | --------------: | -------------: | --------------: | -------------: | --------------: | -------------: |
+|         10 |              22 |             18 |            3.25 |           3.32 |            4.53 |           4.61 |
+|        100 |             202 |             19 |            3.10 |           3.15 |            4.72 |           4.57 |
+|      1,000 |           2,014 |             19 |            4.50 |           3.06 |            6.32 |           4.44 |
+
+The buffer counts were the same in all 5 runs. Before, they grew by two per namespace; after, they stay at 18 to 19 from 10 to 1,000 namespaces. The p50 at 1,000 namespaces ranged from 4.36 to 5.30 ms before and from 2.89 to 3.53 ms after. At 10 and 100 namespaces the wall time of a poll is two round trips and the planning of the dequeue, which the change does not touch, so the times there are within noise.
+
+`packages/core/src/queue/empty-poll-cost.test.ts` fails when an empty poll of the dequeue statement reads more than 10 buffers more with 1,000 mostly idle namespaces than with 10: it read 22 and 2,009 before and reads 18 and 19 after (committed as `it.fails` in `b17460d`). The `EXPLAIN` tests of `dequeue-cost.test.ts` and `pauses.test.ts` pass unchanged, and `dequeue-open-lanes.test.ts` fails when the dequeue plan reads `namespaces` again.
+
+The engine benchmark, which has one namespace, did not move beyond this machine's spread: over 4 alternating runs each, 92.1 runs per second before (range 92.0 to 99.9) and 90.7 after (range 90.0 to 91.8), with statements per run without polls between 35.3 and 35.5 on both trees. With one namespace the walk makes three index probes where the old lane list read one row of `namespaces`.
+
 ## What to try next
 
 - The engine's three-step run costs 36 statements in `run-statements.integration.test.ts` and 35.3 per run under load without the polls, against 14 for the recorder path. Each decision still reads the run row in a statement of its own before its history (`E57.1`), and each workflow task is acked by a statement of its own after the transaction that recorded its decision (`E57.2`): eight statements of a three-step run.
