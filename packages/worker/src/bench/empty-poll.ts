@@ -6,9 +6,8 @@ import { summarizeLatencies } from "./stats.ts";
  * Configuration of `measureEmptyPolls`. The queue gets `activeNamespaces`
  * namespaces whose only task becomes visible in an hour, so every poll comes
  * back empty, and idle namespaces are added until each of `namespaceCounts`
- * is reached. An idle namespace has a run and a completed workflow and step
- * task in the queue, as a namespace that used the queue once and went quiet
- * would. Each count is measured over `polls` dequeues after `warmup` more.
+ * is reached. An idle namespace has a run and a completed step task in the
+ * queue, as a namespace that used the queue once and went quiet would. Each count is measured over `polls` dequeues after `warmup` more.
  */
 export interface EmptyPollOptions {
   readonly pool: Pool;
@@ -71,8 +70,8 @@ async function addNamespaces(
     ? `insert into tasks (namespace_id, run_id, queue_name, task_type, visible_at)
        select namespace_id, id, $3, 'STEP_TASK', now() + interval '1 hour' from runs`
     : `insert into tasks (namespace_id, run_id, queue_name, task_type, state, lease_seq)
-       select namespace_id, id, $3, kind, 'COMPLETED', nextval('task_lease_seq')
-       from runs cross join unnest(array['WORKFLOW_TASK', 'STEP_TASK']) as kind`;
+       select namespace_id, id, $3, 'STEP_TASK', 'COMPLETED', nextval('task_lease_seq')
+       from runs`;
   await pool.query(
     `with created as (
        insert into namespaces (name)

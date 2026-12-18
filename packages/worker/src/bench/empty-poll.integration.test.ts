@@ -41,15 +41,11 @@ describe("the empty poll benchmark", () => {
     );
   });
 
-  it("adds an idle namespace with a completed task of each type", async () => {
+  it("adds an idle namespace with one completed step task", async () => {
     const idle = await database.pool.query<{ task_type: string; count: string }>(
-      `select task_type, count(*) from tasks where state = 'COMPLETED'
-       group by task_type order by task_type`,
+      `select task_type, count(*) from tasks where state = 'COMPLETED' group by task_type`,
     );
-    expect(idle.rows).toEqual([
-      { task_type: "STEP_TASK", count: "995" },
-      { task_type: "WORKFLOW_TASK", count: "995" },
-    ]);
+    expect(idle.rows).toEqual([{ task_type: "STEP_TASK", count: "995" }]);
   });
 
   it("renders a markdown row per namespace count", () => {
