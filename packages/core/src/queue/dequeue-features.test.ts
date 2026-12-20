@@ -127,4 +127,90 @@ describe("a dequeue built from the features in use", () => {
       "with l",
     ]);
   });
+
+  it("delivers the task of a paused namespace when pauses are off", async () => {
+    const queueName = nextQueue();
+    const { namespaceId, taskId } = await enqueue(queueName);
+    await database.pool.query("insert into pauses (scope, namespace_id) values ('namespace', $1)", [
+      namespaceId,
+    ]);
+
+    const served = await createTaskQueue(database.pool, { clock }).dequeue({
+      queueName,
+      visibilityTimeoutMs: 1_000,
+    });
+    const unserved = await createTaskQueue(database.pool, {
+      clock,
+      features: { pauses: false },
+    }).dequeue({ queueName, visibilityTimeoutMs: 1_000 });
+
+    expect(served).toEqual([]);
+    expect(unserved.map((task) => task.id)).toEqual([taskId]);
+  });
+
+  it("passes over a task with a concurrency key when concurrency keys are off", async () => {
+    const queueName = nextQueue();
+    const keyed = await enqueue(queueName);
+    const plain = await enqueue(queueName);
+    await database.pool.query(
+      "update tasks set concurrency_key = 'k', concurrency_limit = 5 where id = $1",
+      [keyed.taskId],
+    );
+    const queue = createTaskQueue(database.pool, { clock, features: { concurrencyKeys: false } });
+
+    const leased = await queue.dequeue({ queueName, visibilityTimeoutMs: 1_000, limit: 10 });
+
+    expect(leased.map((task) => task.id)).toEqual([plain.taskId]);
+    const left = await database.pool.query<{ state: string }>(
+      "select state from tasks where id = $1",
+      [keyed.taskId],
+    );
+    expect(left.rows[0]?.state).toBe("PENDING");
+  });
+
+  it("delivers a workflow task another worker holds a live sticky claim on when stickiness is off", async () => {
+    const queueName = nextQueue();
+    const { runId, taskId } = await enqueue(queueName, "WORKFLOW_TASK");
+    await database.pool.query(
+      "insert into run_stickiness (run_id, worker_id, expires_at) values ($1, 'worker-b', $2)",
+      [runId, new Date(now.getTime() + 60_000)],
+    );
+    const options = { queueName, visibilityTimeoutMs: 1_000, stickyFor: "worker-a" };
+
+    const sticky = await createTaskQueue(database.pool, { clock }).dequeue(options);
+    const free = await createTaskQueue(database.pool, {
+      clock,
+      features: { stickiness: false },
+    }).dequeue(options);
+
+    expect(sticky).toEqual([]);
+    expect(free.map((task) => task.id)).toEqual([taskId]);
+  });
+
+  async function olderAndUrgent(): Promise<{ queueName: string; older: string; urgent: string }> {
+    const queueName = nextQueue();
+    const older = await enqueue(queueName);
+    now = new Date(now.getTime() + 1_000);
+    const urgent = await enqueue(queueName);
+    await database.pool.query("update tasks set priority = 10 where id = $1", [urgent.taskId]);
+    now = new Date(now.getTime() + 1_000);
+    return { queueName, older: older.taskId, urgent: urgent.taskId };
+  }
+
+  it("takes the oldest lane first instead of the highest priority when priorities are off", async () => {
+    const withPriorities = await olderAndUrgent();
+    const withoutPriorities = await olderAndUrgent();
+
+    const [prioritized] = await createTaskQueue(database.pool, { clock }).dequeue({
+      queueName: withPriorities.queueName,
+      visibilityTimeoutMs: 1_000,
+    });
+    const [fair] = await createTaskQueue(database.pool, {
+      clock,
+      features: { priorities: false },
+    }).dequeue({ queueName: withoutPriorities.queueName, visibilityTimeoutMs: 1_000 });
+
+    expect(prioritized?.id).toBe(withPriorities.urgent);
+    expect(fair?.id).toBe(withoutPriorities.older);
+  });
 });
