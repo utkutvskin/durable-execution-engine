@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { DEFAULT_POISON_THRESHOLD } from "../recovery/janitor.ts";
 import type { ClockSource } from "../workflow/sources.ts";
+import { buildDequeueStatement, readHeldBack } from "./dequeue-statement.ts";
 import { enqueueWorkflowTaskOnClient, requeueTaskOnClient } from "./workflow-task-enqueue.ts";
 
 /**
@@ -185,44 +186,6 @@ function resolveTaskTypes(taskTypes: readonly TaskType[] | undefined): TaskType[
 }
 
 const DATABASE_NOW = "now()";
-const DEQUEUE_PARAMETERS = 9;
-
-interface HeldBack {
-  readonly laneFilter: string;
-  readonly runFilter: string;
-  readonly values: readonly string[][];
-}
-
-/**
- * Reads the pauses that concern a dequeue of `queueName` and turns them into
- * filters of the dequeue statement, numbered after its own parameters.
- * Without a pause both filters are empty and the statement is the one of an
- * engine without pauses: any extra predicate raises its estimated cost over
- * Postgres' default `jit_above_cost`, and JIT compilation then adds about
- * 100 ms to every poll.
- */
-async function readHeldBack(pool: Pool, queueName: string): Promise<HeldBack> {
-  const pauses = await pool.query<{ scope: string; namespace_id: string; run_id: string | null }>(
-    `select scope, namespace_id, run_id from pauses
-     where scope in ('namespace', 'run') or (scope = 'queue' and queue_name = $1)`,
-    [queueName],
-  );
-  const namespaces = pauses.rows
-    .filter((row) => row.scope !== "run")
-    .map((row) => row.namespace_id);
-  const runs = pauses.rows.flatMap((row) => (row.run_id === null ? [] : [row.run_id]));
-  const values: string[][] = [];
-  const placeholder = (ids: string[]): string => {
-    values.push(ids);
-    return `$${String(DEQUEUE_PARAMETERS + values.length)}::uuid[]`;
-  };
-  return {
-    laneFilter:
-      namespaces.length === 0 ? "" : `where lane.namespace_id <> all (${placeholder(namespaces)})`,
-    runFilter: runs.length === 0 ? "" : `and tasks.run_id <> all (${placeholder(runs)})`,
-    values,
-  };
-}
 
 function at(placeholder: string): string {
   return `coalesce(${placeholder}::timestamptz, ${DATABASE_NOW})`;
@@ -345,197 +308,21 @@ export function createTaskQueue(
       assertPositiveInteger("limit", limit);
       const taskTypes = resolveTaskTypes(dequeueOptions.taskTypes);
       const held = await readHeldBack(pool, dequeueOptions.queueName);
-      const result = await pool.query<TaskRow>(
-        `with lanes as (
-           select lane.namespace_id, lane.task_type,
-                  coalesce((
-                    select max(served.lease_seq) from tasks served
-                    where served.queue_name = $1 and served.namespace_id = lane.namespace_id
-                      and served.task_type = lane.task_type and served.lease_seq is not null
-                  ), 0) as turn
-           from open_dequeue_lanes($1, $9::text[]) as lane
-           ${held.laneFilter}
-         ),
-         candidates as (
-           select lane_task.*, lanes.turn,
-                  row_number() over (
-                    partition by lane_task.namespace_id, lane_task.priority
-                    order by lane_task.visible_at, lane_task.created_at, lane_task.id
-                  ) as lane_rank
-           from lanes cross join lateral (
-             select id, namespace_id, run_id, priority, visible_at, created_at,
-                    concurrency_key, concurrency_limit, step_concurrency_key,
-                    step_concurrency_limit,
-                    state = 'LEASED' as reclaimed,
-                    state = 'LEASED' and reclaim_count + 1 >= $8 as poisoned,
-                    concurrency_key is not null and exists (
-                      select 1 from concurrency_slots held
-                      where held.scope = 'run' and held.run_id = tasks.run_id
-                    ) as run_holds
-             from tasks
-             where queue_name = $1 and namespace_id = lanes.namespace_id
-               and task_type = lanes.task_type
-               and state in ('PENDING', 'LEASED') and visible_at <= ${at("$2")}
-               and (state = 'PENDING' or lease_extended_until is null
-                    or lease_extended_until <= ${at("$2")})
-               ${held.runFilter}
-               and ($7::text is null or task_type <> 'WORKFLOW_TASK' or not exists (
-                 select 1 from run_stickiness sticky
-                 where sticky.run_id = tasks.run_id
-                   and sticky.worker_id <> $7
-                   and sticky.expires_at > ${at("$2")}
-                   and not exists (
-                     select 1 from worker_heartbeats beat
-                     where beat.worker_id = sticky.worker_id
-                       and beat.expires_at <= ${at("$2")}
-                   )
-               ))
-               and (concurrency_key is null or exists (
-                 select 1 from concurrency_slots held
-                 where held.scope = 'run' and held.run_id = tasks.run_id
-               ) or (
-                 select count(*) from concurrency_slots held
-                 where held.namespace_id = tasks.namespace_id and held.scope = 'run'
-                   and held.concurrency_key = tasks.concurrency_key
-               ) < concurrency_limit)
-               and (step_concurrency_key is null or (
-                 select count(*) from concurrency_slots held
-                 where held.namespace_id = tasks.namespace_id and held.scope = 'step'
-                   and held.concurrency_key = tasks.step_concurrency_key
-                   and held.expires_at > ${at("$2")}
-               ) < step_concurrency_limit)
-             order by priority desc, visible_at, created_at, id
-             limit $4
-             for update skip locked
-           ) lane_task
-         ),
-         next as (
-           select id, namespace_id, run_id, reclaimed, poisoned, run_holds, concurrency_key,
-                  concurrency_limit, step_concurrency_key, step_concurrency_limit,
-                  gen_random_uuid() as lease_token,
-                  row_number() over (
-                    order by priority desc, lane_rank, turn, visible_at, created_at, id
-                  ) as position
-           from candidates
-           order by position
-           limit $4
-         ),
-         run_requests as (
-           select distinct on (namespace_id, run_id)
-                  namespace_id, run_id, concurrency_key, concurrency_limit, position
-           from next
-           where not poisoned and concurrency_key is not null and not run_holds
-           order by namespace_id, run_id, position
-         ),
-         requests as (
-           select 'run' as scope, namespace_id, concurrency_key, concurrency_limit as slot_limit,
-                  run_id, null::uuid as task_id, null::uuid as lease_token,
-                  null::timestamptz as expires_at,
-                  row_number() over (
-                    partition by namespace_id, concurrency_key order by position
-                  ) as wanted
-           from run_requests
-           union all
-           select 'step', namespace_id, step_concurrency_key, step_concurrency_limit,
-                  run_id, id, lease_token,
-                  ${at("$2")} + $3 * interval '1 millisecond',
-                  row_number() over (
-                    partition by namespace_id, step_concurrency_key order by position
-                  )
-           from next
-           where not poisoned and step_concurrency_key is not null
-         ),
-         free_slots as (
-           select pools.scope, pools.namespace_id, pools.concurrency_key, free.slot,
-                  row_number() over (
-                    partition by pools.scope, pools.namespace_id, pools.concurrency_key
-                    order by free.slot
-                  ) as free_rank
-           from (
-             select scope, namespace_id, concurrency_key, max(slot_limit) as slot_limit
-             from requests group by scope, namespace_id, concurrency_key
-           ) pools
-           cross join lateral generate_series(0, pools.slot_limit - 1) as free (slot)
-           where not exists (
-             select 1 from concurrency_slots held
-             where held.namespace_id = pools.namespace_id and held.scope = pools.scope
-               and held.concurrency_key = pools.concurrency_key and held.slot = free.slot
-               and (held.expires_at is null or held.expires_at > ${at("$2")})
-           )
-         ),
-         acquired as (
-           insert into concurrency_slots
-             (namespace_id, scope, concurrency_key, slot, slot_limit, run_id, task_id,
-              lease_token, expires_at, acquired_at)
-           select requests.namespace_id, requests.scope, requests.concurrency_key,
-                  free_slots.slot, requests.slot_limit, requests.run_id, requests.task_id,
-                  requests.lease_token, requests.expires_at, ${at("$2")}
-           from requests
-           join free_slots on free_slots.scope = requests.scope
-             and free_slots.namespace_id = requests.namespace_id
-             and free_slots.concurrency_key = requests.concurrency_key
-             and free_slots.free_rank = requests.wanted
-           where free_slots.slot < requests.slot_limit
-           on conflict (namespace_id, scope, concurrency_key, slot) do update
-           set slot_limit = excluded.slot_limit, run_id = excluded.run_id,
-               task_id = excluded.task_id, lease_token = excluded.lease_token,
-               expires_at = excluded.expires_at, acquired_at = excluded.acquired_at
-           where concurrency_slots.expires_at <= ${at("$2")}
-           returning scope, run_id, task_id
-         ),
-         parked as (
-           update tasks
-           set state = 'QUARANTINED', lease_token = null, leased_by = null,
-               leased_by_version = null, leased_at = null,
-               reclaim_count = tasks.reclaim_count + 1, quarantined_at = ${at("$2")},
-               quarantine_reason = 'lease lost ' || (tasks.reclaim_count + 1)::text || ' times',
-               updated_at = ${at("$2")}
-           from next
-           where tasks.id = next.id and next.poisoned
-           returning tasks.id
-         ),
-         leased as (
-           update tasks
-           set state = 'LEASED',
-               lease_token = next.lease_token,
-               lease_seq = nextval('task_lease_seq'),
-               attempts = tasks.attempts + 1,
-               reclaim_count = tasks.reclaim_count + case when next.reclaimed then 1 else 0 end,
-               leased_by = $5,
-               leased_by_version = $6,
-               leased_at = ${at("$2")},
-               visible_at = ${at("$2")} + $3 * interval '1 millisecond',
-               lease_extended_until = null,
-               updated_at = ${at("$2")}
-           from next
-           where tasks.id = next.id and not next.poisoned
-             and (next.concurrency_key is null or next.run_holds or next.run_id in (
-               select run_id from acquired where scope = 'run'
-             ))
-             and (next.step_concurrency_key is null or next.id in (
-               select task_id from acquired where scope = 'step'
-             ))
-           returning tasks.id, tasks.namespace_id, tasks.run_id, queue_name, task_type, payload,
-                     attempts, tasks.lease_token, visible_at, priority, tasks.concurrency_key,
-                     tasks.step_concurrency_key, next.position
-         )
-         select id, namespace_id, run_id, queue_name, task_type, payload,
-                attempts, lease_token, visible_at, priority, concurrency_key,
-                step_concurrency_key
-         from leased order by position`,
-        [
-          dequeueOptions.queueName,
-          instant(),
-          dequeueOptions.visibilityTimeoutMs,
+      const statement = buildDequeueStatement(
+        {
+          queueName: dequeueOptions.queueName,
+          now: instant(),
+          visibilityTimeoutMs: dequeueOptions.visibilityTimeoutMs,
           limit,
-          dequeueOptions.workerId ?? null,
-          dequeueOptions.workerVersion ?? null,
-          dequeueOptions.stickyFor ?? null,
+          workerId: dequeueOptions.workerId ?? null,
+          workerVersion: dequeueOptions.workerVersion ?? null,
+          stickyFor: dequeueOptions.stickyFor ?? null,
           poisonThreshold,
           taskTypes,
-          ...held.values,
-        ],
+        },
+        held,
       );
+      const result = await pool.query<TaskRow>(statement.text, [...statement.values]);
       return result.rows.map(toLeasedTask);
     },
 
