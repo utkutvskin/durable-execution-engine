@@ -163,6 +163,8 @@ export type { StepContext, StepHandler, StepRegistry } from "./workflow/step-reg
 export { createWorkflowRegistry } from "./workflow/workflow-registry.ts";
 export type { WorkflowDefinition, WorkflowRegistry } from "./workflow/workflow-registry.ts";
 export { TASK_TYPES, createTaskQueue, taskQueueName } from "./queue/task-queue.ts";
+export { ALL_DEQUEUE_FEATURES } from "./queue/dequeue-statement.ts";
+export type { DequeueFeatures } from "./queue/dequeue-statement.ts";
 export type {
   LeaseRef,
   DequeueOptions,

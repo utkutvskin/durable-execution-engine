@@ -1,7 +1,12 @@
 import type { Pool } from "pg";
 import { DEFAULT_POISON_THRESHOLD } from "../recovery/janitor.ts";
 import type { ClockSource } from "../workflow/sources.ts";
-import { buildDequeueStatement, readHeldBack } from "./dequeue-statement.ts";
+import {
+  ALL_DEQUEUE_FEATURES,
+  buildDequeueStatement,
+  readHeldBack,
+  type DequeueFeatures,
+} from "./dequeue-statement.ts";
 import { enqueueWorkflowTaskOnClient, requeueTaskOnClient } from "./workflow-task-enqueue.ts";
 
 /**
@@ -192,7 +197,9 @@ function at(placeholder: string): string {
 }
 
 /**
- * Creates a `TaskQueue` over `pool`. Without `clock`, every lease, visibility
+ * Creates a `TaskQueue` over `pool`. `features` names the flow control
+ * features its dequeue serves (default all of them, see `DequeueFeatures`);
+ * a deployment that leaves one off pays for none of its joins. Without `clock`, every lease, visibility
  * and extend decision uses the database's time, so hosts whose own clocks
  * disagree still agree on who holds a lease. A `clock` replaces it, which is
  * how tests move time without waiting; production code leaves it out.
@@ -209,9 +216,14 @@ function at(placeholder: string): string {
  */
 export function createTaskQueue(
   pool: Pool,
-  options: { readonly clock?: ClockSource; readonly poisonThreshold?: number } = {},
+  options: {
+    readonly clock?: ClockSource;
+    readonly poisonThreshold?: number;
+    readonly features?: Partial<DequeueFeatures>;
+  } = {},
 ): TaskQueue {
   const clock = options.clock;
+  const features: DequeueFeatures = { ...ALL_DEQUEUE_FEATURES, ...options.features };
   const instant = (): Date | null => clock?.now() ?? null;
   const poisonThreshold = options.poisonThreshold ?? DEFAULT_POISON_THRESHOLD;
   assertPositiveInteger("poisonThreshold", poisonThreshold);
@@ -307,7 +319,7 @@ export function createTaskQueue(
       assertPositiveInteger("visibilityTimeoutMs", dequeueOptions.visibilityTimeoutMs);
       assertPositiveInteger("limit", limit);
       const taskTypes = resolveTaskTypes(dequeueOptions.taskTypes);
-      const held = await readHeldBack(pool, dequeueOptions.queueName);
+      const held = features.pauses ? await readHeldBack(pool, dequeueOptions.queueName) : undefined;
       const statement = buildDequeueStatement(
         {
           queueName: dequeueOptions.queueName,
@@ -321,6 +333,7 @@ export function createTaskQueue(
           taskTypes,
         },
         held,
+        features,
       );
       const result = await pool.query<TaskRow>(statement.text, [...statement.values]);
       return result.rows.map(toLeasedTask);

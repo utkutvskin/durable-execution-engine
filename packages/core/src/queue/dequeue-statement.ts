@@ -32,6 +32,34 @@ export interface DequeueStatement {
   readonly values: readonly unknown[];
 }
 
+/**
+ * The flow control features a dequeue serves. A feature that is off costs
+ * the dequeue nothing: its joins, filters and orderings are left out of the
+ * statement. `priorities` off takes tasks across namespaces by fairness
+ * alone (each lane still hands out its own tasks in priority order, which is
+ * the order of its index). `concurrencyKeys` off passes over every task that
+ * carries a run or step concurrency key, so such a task waits for a queue
+ * that serves the feature instead of running past its limit. `stickiness`
+ * off ignores sticky claims and `DequeueOptions.stickyFor`. `pauses` off
+ * reads no pause and skips none.
+ */
+export interface DequeueFeatures {
+  readonly priorities: boolean;
+  readonly concurrencyKeys: boolean;
+  readonly stickiness: boolean;
+  readonly pauses: boolean;
+}
+
+/**
+ * Every dequeue feature on, the default of `createTaskQueue`.
+ */
+export const ALL_DEQUEUE_FEATURES: DequeueFeatures = Object.freeze({
+  priorities: true,
+  concurrencyKeys: true,
+  stickiness: true,
+  pauses: true,
+});
+
 const NOTHING_HELD_BACK: HeldBack = { namespaceIds: [], runIds: [] };
 
 /**
@@ -75,68 +103,8 @@ function createParameters(input: DequeueStatementInput): Parameters {
   };
 }
 
-/**
- * Builds the dequeue statement for `input`. Without a pause the lane and run
- * filters are left out, so the statement is the one of an engine without
- * pauses: any extra predicate raises its estimated cost over Postgres'
- * default `jit_above_cost`, and JIT compilation then adds about 100 ms to
- * every poll.
- */
-export function buildDequeueStatement(
-  input: DequeueStatementInput,
-  held: HeldBack = NOTHING_HELD_BACK,
-): DequeueStatement {
-  const parameters = createParameters(input);
-  const queue = parameters.named("queueName");
-  const nowSlot = parameters.named("now");
-  const visibility = parameters.named("visibilityTimeoutMs");
-  const limit = parameters.named("limit");
-  const workerId = parameters.named("workerId");
-  const workerVersion = parameters.named("workerVersion");
-  const stickyFor = parameters.named("stickyFor");
-  const poison = parameters.named("poisonThreshold");
-  const taskTypes = parameters.named("taskTypes");
-  const laneFilter =
-    held.namespaceIds.length === 0
-      ? ""
-      : `where lane.namespace_id <> all (${parameters.uuids(held.namespaceIds)})`;
-  const runFilter =
-    held.runIds.length === 0 ? "" : `and tasks.run_id <> all (${parameters.uuids(held.runIds)})`;
-  const now = `coalesce(${nowSlot}::timestamptz, now())`;
-  const text = `with lanes as (
-           select lane.namespace_id, lane.task_type,
-                  coalesce((
-                    select max(served.lease_seq) from tasks served
-                    where served.queue_name = ${queue} and served.namespace_id = lane.namespace_id
-                      and served.task_type = lane.task_type and served.lease_seq is not null
-                  ), 0) as turn
-           from open_dequeue_lanes(${queue}, ${taskTypes}::text[]) as lane
-           ${laneFilter}
-         ),
-         candidates as (
-           select lane_task.*, lanes.turn,
-                  row_number() over (
-                    partition by lane_task.namespace_id, lane_task.priority
-                    order by lane_task.visible_at, lane_task.created_at, lane_task.id
-                  ) as lane_rank
-           from lanes cross join lateral (
-             select id, namespace_id, run_id, priority, visible_at, created_at,
-                    concurrency_key, concurrency_limit, step_concurrency_key,
-                    step_concurrency_limit,
-                    state = 'LEASED' as reclaimed,
-                    state = 'LEASED' and reclaim_count + 1 >= ${poison} as poisoned,
-                    concurrency_key is not null and exists (
-                      select 1 from concurrency_slots held
-                      where held.scope = 'run' and held.run_id = tasks.run_id
-                    ) as run_holds
-             from tasks
-             where queue_name = ${queue} and namespace_id = lanes.namespace_id
-               and task_type = lanes.task_type
-               and state in ('PENDING', 'LEASED') and visible_at <= ${now}
-               and (state = 'PENDING' or lease_extended_until is null
-                    or lease_extended_until <= ${now})
-               ${runFilter}
-               and (${stickyFor}::text is null or task_type <> 'WORKFLOW_TASK' or not exists (
+function stickinessFilter(stickyFor: string, now: string): string {
+  return `and (${stickyFor}::text is null or task_type <> 'WORKFLOW_TASK' or not exists (
                  select 1 from run_stickiness sticky
                  where sticky.run_id = tasks.run_id
                    and sticky.worker_id <> ${stickyFor}
@@ -146,8 +114,11 @@ export function buildDequeueStatement(
                      where beat.worker_id = sticky.worker_id
                        and beat.expires_at <= ${now}
                    )
-               ))
-               and (concurrency_key is null or exists (
+               ))`;
+}
+
+function concurrencyFilter(now: string): string {
+  return `and (concurrency_key is null or exists (
                  select 1 from concurrency_slots held
                  where held.scope = 'run' and held.run_id = tasks.run_id
                ) or (
@@ -160,24 +131,11 @@ export function buildDequeueStatement(
                  where held.namespace_id = tasks.namespace_id and held.scope = 'step'
                    and held.concurrency_key = tasks.step_concurrency_key
                    and held.expires_at > ${now}
-               ) < step_concurrency_limit)
-             order by priority desc, visible_at, created_at, id
-             limit ${limit}
-             for update skip locked
-           ) lane_task
-         ),
-         next as (
-           select id, namespace_id, run_id, reclaimed, poisoned, run_holds, concurrency_key,
-                  concurrency_limit, step_concurrency_key, step_concurrency_limit,
-                  gen_random_uuid() as lease_token,
-                  row_number() over (
-                    order by priority desc, lane_rank, turn, visible_at, created_at, id
-                  ) as position
-           from candidates
-           order by position
-           limit ${limit}
-         ),
-         run_requests as (
+               ) < step_concurrency_limit)`;
+}
+
+function slotAcquisition(now: string, visibility: string): string {
+  return `run_requests as (
            select distinct on (namespace_id, run_id)
                   namespace_id, run_id, concurrency_key, concurrency_limit, position
            from next
@@ -239,7 +197,110 @@ export function buildDequeueStatement(
                expires_at = excluded.expires_at, acquired_at = excluded.acquired_at
            where concurrency_slots.expires_at <= ${now}
            returning scope, run_id, task_id
+         ),`;
+}
+
+const SLOT_COLUMNS = `concurrency_key, concurrency_limit, step_concurrency_key,
+                    step_concurrency_limit,`;
+
+const RUN_HOLDS_COLUMN = `,
+                    concurrency_key is not null and exists (
+                      select 1 from concurrency_slots held
+                      where held.scope = 'run' and held.run_id = tasks.run_id
+                    ) as run_holds`;
+
+const SLOTS_ACQUIRED = `
+             and (next.concurrency_key is null or next.run_holds or next.run_id in (
+               select run_id from acquired where scope = 'run'
+             ))
+             and (next.step_concurrency_key is null or next.id in (
+               select task_id from acquired where scope = 'step'
+             ))`;
+
+const WITHOUT_CONCURRENCY_KEYS = "and concurrency_key is null and step_concurrency_key is null";
+
+/**
+ * Builds the dequeue statement for `input`, with the joins, filters and
+ * orderings of the features in `features` only. Without a pause the lane and
+ * run filters are left out too, so the statement is the one of an engine
+ * without pauses: any extra predicate raises its estimated cost over
+ * Postgres' default `jit_above_cost`, and JIT compilation then adds about
+ * 100 ms to every poll.
+ */
+export function buildDequeueStatement(
+  input: DequeueStatementInput,
+  held: HeldBack = NOTHING_HELD_BACK,
+  features: DequeueFeatures = ALL_DEQUEUE_FEATURES,
+): DequeueStatement {
+  const parameters = createParameters(input);
+  const queue = parameters.named("queueName");
+  const nowSlot = parameters.named("now");
+  const visibility = parameters.named("visibilityTimeoutMs");
+  const limit = parameters.named("limit");
+  const workerId = parameters.named("workerId");
+  const workerVersion = parameters.named("workerVersion");
+  const poison = parameters.named("poisonThreshold");
+  const taskTypes = parameters.named("taskTypes");
+  const now = `coalesce(${nowSlot}::timestamptz, now())`;
+  const slots = features.concurrencyKeys;
+  const laneFilter =
+    held.namespaceIds.length === 0
+      ? ""
+      : `where lane.namespace_id <> all (${parameters.uuids(held.namespaceIds)})`;
+  const runFilter =
+    held.runIds.length === 0 ? "" : `and tasks.run_id <> all (${parameters.uuids(held.runIds)})`;
+  const stickyFilter = features.stickiness
+    ? stickinessFilter(parameters.named("stickyFor"), now)
+    : "";
+  const priorityPartition = features.priorities ? ", lane_task.priority" : "";
+  const priorityOrder = features.priorities ? "priority desc, " : "";
+  const text = `with lanes as (
+           select lane.namespace_id, lane.task_type,
+                  coalesce((
+                    select max(served.lease_seq) from tasks served
+                    where served.queue_name = ${queue} and served.namespace_id = lane.namespace_id
+                      and served.task_type = lane.task_type and served.lease_seq is not null
+                  ), 0) as turn
+           from open_dequeue_lanes(${queue}, ${taskTypes}::text[]) as lane
+           ${laneFilter}
          ),
+         candidates as (
+           select lane_task.*, lanes.turn,
+                  row_number() over (
+                    partition by lane_task.namespace_id${priorityPartition}
+                    order by lane_task.visible_at, lane_task.created_at, lane_task.id
+                  ) as lane_rank
+           from lanes cross join lateral (
+             select id, namespace_id, run_id, priority, visible_at, created_at,
+                    ${slots ? SLOT_COLUMNS : ""}
+                    state = 'LEASED' as reclaimed,
+                    state = 'LEASED' and reclaim_count + 1 >= ${poison} as poisoned${slots ? RUN_HOLDS_COLUMN : ""}
+             from tasks
+             where queue_name = ${queue} and namespace_id = lanes.namespace_id
+               and task_type = lanes.task_type
+               and state in ('PENDING', 'LEASED') and visible_at <= ${now}
+               and (state = 'PENDING' or lease_extended_until is null
+                    or lease_extended_until <= ${now})
+               ${runFilter}
+               ${stickyFilter}
+               ${slots ? concurrencyFilter(now) : WITHOUT_CONCURRENCY_KEYS}
+             order by priority desc, visible_at, created_at, id
+             limit ${limit}
+             for update skip locked
+           ) lane_task
+         ),
+         next as (
+           select id, namespace_id, run_id, reclaimed, poisoned,
+                  ${slots ? "run_holds, " + SLOT_COLUMNS : ""}
+                  gen_random_uuid() as lease_token,
+                  row_number() over (
+                    order by ${priorityOrder}lane_rank, turn, visible_at, created_at, id
+                  ) as position
+           from candidates
+           order by position
+           limit ${limit}
+         ),
+         ${slots ? slotAcquisition(now, visibility) : ""}
          parked as (
            update tasks
            set state = 'QUARANTINED', lease_token = null, leased_by = null,
@@ -265,13 +326,7 @@ export function buildDequeueStatement(
                lease_extended_until = null,
                updated_at = ${now}
            from next
-           where tasks.id = next.id and not next.poisoned
-             and (next.concurrency_key is null or next.run_holds or next.run_id in (
-               select run_id from acquired where scope = 'run'
-             ))
-             and (next.step_concurrency_key is null or next.id in (
-               select task_id from acquired where scope = 'step'
-             ))
+           where tasks.id = next.id and not next.poisoned${slots ? SLOTS_ACQUIRED : ""}
            returning tasks.id, tasks.namespace_id, tasks.run_id, queue_name, task_type, payload,
                      attempts, tasks.lease_token, visible_at, priority, tasks.concurrency_key,
                      tasks.step_concurrency_key, next.position
