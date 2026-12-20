@@ -20,14 +20,76 @@ const SLOW_WRITE_MS = 80;
 const BACKOFF_SHIFT_MS = 200;
 const MAX_CLOCK_SHIFTS = 20;
 
-async function waitUntil(condition: () => Promise<boolean>, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 3000; attempt += 1) {
+const WAIT_DEADLINE_MS = 20_000;
+
+async function waitUntil(
+  condition: () => Promise<boolean>,
+  what: string,
+  explain: () => Promise<string> = () => Promise.resolve("no further detail"),
+): Promise<void> {
+  const deadline = performance.now() + WAIT_DEADLINE_MS;
+  while (performance.now() < deadline) {
     if (await condition()) {
       return;
     }
     await new Promise<void>((resolve) => setTimeout(resolve, 10));
   }
-  throw new Error(`timed out waiting for ${what}`);
+  throw new Error(
+    `timed out after ${String(WAIT_DEADLINE_MS)} ms waiting for ${what}: ${await explain()}`,
+  );
+}
+
+interface OpenTaskRow {
+  run_id: string;
+  workflow_type: string;
+  run_status: string;
+  task_type: string | null;
+  state: string | null;
+  attempts: number | null;
+  reclaim_count: number | null;
+  leased_by: string | null;
+  visible_in_ms: number | null;
+}
+
+async function describeSchedulePath(test: TestEnvironment, clock: ShiftableClock): Promise<string> {
+  const now = clock.now();
+  const schedules = await test.database.pool.query<{
+    name: string;
+    state: string;
+    next_in_ms: number | null;
+    last_fired_at: Date | null;
+  }>(
+    `select name, state, last_fired_at,
+            round(extract(epoch from (next_fire_at - $1::timestamptz)) * 1000)::float8 as next_in_ms
+       from schedules order by name`,
+    [now],
+  );
+  const tasks = await test.database.pool.query<OpenTaskRow>(
+    `select r.id as run_id, r.workflow_type, r.status as run_status,
+            t.task_type, t.state, t.attempts, t.reclaim_count, t.leased_by,
+            round(extract(epoch from (t.visible_at - $1::timestamptz)) * 1000)::float8
+              as visible_in_ms
+       from workflow_runs r
+       left join tasks t on t.run_id = r.id and t.state <> 'COMPLETED'
+      order by r.created_at, r.id, t.created_at, t.id`,
+    [now],
+  );
+  const scheduleLines = schedules.rows.map(
+    (row) =>
+      `schedule ${row.name} ${row.state}, next fire in ${String(row.next_in_ms)} ms, last fired ${row.last_fired_at?.toISOString() ?? "never"}`,
+  );
+  const taskLines = tasks.rows.map((row) =>
+    row.state === null
+      ? `run ${row.run_id} ${row.workflow_type} ${row.run_status} with no open task`
+      : `run ${row.run_id} ${row.workflow_type} ${row.run_status}: ${String(row.task_type)} task ${row.state}, attempts ${String(row.attempts)}, reclaims ${String(row.reclaim_count)}, held by ${String(row.leased_by)}, visible in ${String(row.visible_in_ms)} ms`,
+  );
+  const lines = [
+    `clock at ${now.toISOString()}`,
+    ...scheduleLines,
+    ...(taskLines.length === 0 ? ["no run"] : taskLines),
+    ...test.errors.map((error) => `engine error: ${String(error)}`),
+  ];
+  return lines.join("; ");
 }
 
 describe("etl pipeline", () => {
@@ -153,7 +215,8 @@ describe("etl pipeline", () => {
   it("runs the nightly schedule when the clock reaches two o'clock", async () => {
     const warehouse = createWarehouse();
     const clock = createShiftableClock();
-    const { environment } = await boot(warehouse, clock);
+    const test = await boot(warehouse, clock);
+    const { environment } = test;
     await scheduleNightlyEtl(environment);
     const now = clock.now();
     const nextTwo = new Date(now);
@@ -162,10 +225,14 @@ describe("etl pipeline", () => {
       nextTwo.setUTCDate(nextTwo.getUTCDate() + 1);
     }
     clock.shift(nextTwo.getTime() - now.getTime());
-    await waitUntil(async () => {
-      const page = await environment.client.listRuns({ workflowType: ETL_PIPELINE });
-      return page.runs.some((run) => run.status === "COMPLETED");
-    }, "the scheduled run to complete");
+    await waitUntil(
+      async () => {
+        const page = await environment.client.listRuns({ workflowType: ETL_PIPELINE });
+        return page.runs.some((run) => run.status === "COMPLETED");
+      },
+      "the scheduled run to complete",
+      () => describeSchedulePath(test, clock),
+    );
     const page = await environment.client.listRuns({ workflowType: ETL_PIPELINE });
     expect(page.runs.filter((run) => run.status === "COMPLETED").length).toBeGreaterThanOrEqual(1);
     expect(warehouse.summaries().size).toBe(1);
