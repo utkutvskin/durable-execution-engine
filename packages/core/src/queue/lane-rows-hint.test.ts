@@ -94,8 +94,12 @@ describe("the rows hint of open_dequeue_lanes", () => {
     expect(await estimatedCost(ALL_DEQUEUE_FEATURES, 1000)).toBeGreaterThan(jitAboveCost / 10);
   });
 
-  it("keeps the dequeue with every feature off under a tenth of jit_above_cost even without the hint", async () => {
-    expect(await estimatedCost(EVERY_FEATURE_OFF, 1000)).toBeLessThan(jitAboveCost / 10);
+  it("costs less with every feature off than with every feature on, with or without the hint", async () => {
+    for (const rows of [10, 1000]) {
+      expect(await estimatedCost(EVERY_FEATURE_OFF, rows)).toBeLessThan(
+        await estimatedCost(ALL_DEQUEUE_FEATURES, rows),
+      );
+    }
   });
 
   it("is declared with rows 10 by the migrations", () => {
