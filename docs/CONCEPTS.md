@@ -140,6 +140,10 @@ A run holds its slot while it has an open task, pending or leased, and a trigger
 
 Every acquisition and release is written to `concurrency_slot_history` in the order of one sequence, and the invariant checker's `concurrency-limit-held` reads it to prove that no key ever had more holders than its limit. `dee_concurrency_slots_held` and `dee_concurrency_queued_tasks` report each key, and the run page shows a run that waits for a slot.
 
+## Features a deployment does not use
+
+Priorities, concurrency keys, sticky routing and pauses each add work to every poll. `startEngine` takes `dequeueFeatures`, and `createTaskQueue` takes `features`, to say which of them a deployment serves; each is on unless turned off. A feature that is off costs nothing: its joins and filters are not in the dequeue statement, and without pauses the poll does not read the `pauses` table at all. Turning one off changes behavior, not just cost. Without pauses a paused namespace keeps running. Without concurrency keys a task that carries one is passed over, so it waits for a worker that serves the feature instead of running past its limit. Without priorities, lanes are served by fairness alone. Without stickiness the engine also stops claiming runs for sticky routing.
+
 ## Shared rate limits, debounce and singleton starts
 
 A rate limit is a sliding window kept in Postgres: at most `limitPerPeriod` admissions in any `periodMs`. Each call is one statement that takes an advisory lock on the bucket, deletes the admissions that left the window, and records the call if the window has room, so every process on the database shares the limit and a bucket never holds more rows than its limit. The api uses it for each namespace's request rate. A step can carry one, per key when it has a key function:
