@@ -7,6 +7,7 @@
 import type { CatchUpReport } from '@dee/core';
 import { ClockSource } from '@dee/core';
 import type { CompactionReport } from '@dee/core';
+import { DequeueFeatures } from '@dee/core';
 import { EngineMetrics } from '@dee/core';
 import { HealthChecks } from '@dee/core';
 import type { HistoryCompactor } from '@dee/core';
@@ -174,6 +175,7 @@ export interface EngineOptions {
     readonly compaction?: CompactionOptions;
     // (undocumented)
     readonly concurrency?: number;
+    readonly dequeueFeatures?: Partial<DequeueFeatures>;
     // (undocumented)
     readonly hostClock?: ClockSource;
     // (undocumented)
@@ -752,62 +754,62 @@ export class ZombieAttemptError extends Error {
 // dist/compactor-loop.d.ts:12:5 - (ae-undocumented) Missing documentation for "timers".
 // dist/compactor-loop.d.ts:13:5 - (ae-undocumented) Missing documentation for "onSweep".
 // dist/compactor-loop.d.ts:14:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/engine/runtime.d.ts:79:5 - (ae-undocumented) Missing documentation for "pool".
-// dist/engine/runtime.d.ts:85:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/engine/runtime.d.ts:86:5 - (ae-undocumented) Missing documentation for "workflows".
-// dist/engine/runtime.d.ts:87:5 - (ae-undocumented) Missing documentation for "steps".
-// dist/engine/runtime.d.ts:88:5 - (ae-undocumented) Missing documentation for "buildId".
-// dist/engine/runtime.d.ts:89:5 - (ae-undocumented) Missing documentation for "maxCachedRuns".
-// dist/engine/runtime.d.ts:90:5 - (ae-undocumented) Missing documentation for "stickyTimeoutMs".
-// dist/engine/runtime.d.ts:91:5 - (ae-undocumented) Missing documentation for "concurrency".
-// dist/engine/runtime.d.ts:92:5 - (ae-undocumented) Missing documentation for "workflowConcurrency".
-// dist/engine/runtime.d.ts:93:5 - (ae-undocumented) Missing documentation for "stepConcurrency".
-// dist/engine/runtime.d.ts:94:5 - (ae-undocumented) Missing documentation for "queueRateLimit".
-// dist/engine/runtime.d.ts:95:5 - (ae-undocumented) Missing documentation for "pollIntervalMs".
-// dist/engine/runtime.d.ts:96:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
-// dist/engine/runtime.d.ts:97:5 - (ae-undocumented) Missing documentation for "loopIntervalMs".
-// dist/engine/runtime.d.ts:98:5 - (ae-undocumented) Missing documentation for "stalledRunGraceMs".
-// dist/engine/runtime.d.ts:99:5 - (ae-undocumented) Missing documentation for "waitingRunSweepEvery".
-// dist/engine/runtime.d.ts:100:5 - (ae-undocumented) Missing documentation for "shutdownTimeoutMs".
-// dist/engine/runtime.d.ts:101:5 - (ae-undocumented) Missing documentation for "nackBackoff".
-// dist/engine/runtime.d.ts:102:5 - (ae-undocumented) Missing documentation for "maxHandlerAttempts".
-// dist/engine/runtime.d.ts:103:5 - (ae-undocumented) Missing documentation for "poisonThreshold".
-// dist/engine/runtime.d.ts:104:5 - (ae-undocumented) Missing documentation for "stickyRouting".
-// dist/engine/runtime.d.ts:105:5 - (ae-undocumented) Missing documentation for "workerHeartbeatMs".
-// dist/engine/runtime.d.ts:106:5 - (ae-undocumented) Missing documentation for "compaction".
-// dist/engine/runtime.d.ts:107:5 - (ae-undocumented) Missing documentation for "retention".
-// dist/engine/runtime.d.ts:108:5 - (ae-undocumented) Missing documentation for "partitions".
-// dist/engine/runtime.d.ts:115:5 - (ae-undocumented) Missing documentation for "leaderElection".
-// dist/engine/runtime.d.ts:116:5 - (ae-undocumented) Missing documentation for "leaderLeaseMs".
-// dist/engine/runtime.d.ts:117:5 - (ae-undocumented) Missing documentation for "wakeups".
-// dist/engine/runtime.d.ts:118:5 - (ae-undocumented) Missing documentation for "sessionConnectionString".
-// dist/engine/runtime.d.ts:119:5 - (ae-undocumented) Missing documentation for "manual".
-// dist/engine/runtime.d.ts:120:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/engine/runtime.d.ts:121:5 - (ae-undocumented) Missing documentation for "hostClock".
-// dist/engine/runtime.d.ts:122:5 - (ae-undocumented) Missing documentation for "random".
-// dist/engine/runtime.d.ts:123:5 - (ae-undocumented) Missing documentation for "tracing".
-// dist/engine/runtime.d.ts:124:5 - (ae-undocumented) Missing documentation for "onDecision".
-// dist/engine/runtime.d.ts:125:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/engine/runtime.d.ts:133:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/engine/runtime.d.ts:134:5 - (ae-undocumented) Missing documentation for "finishedTaskGraceMs".
-// dist/engine/runtime.d.ts:135:5 - (ae-undocumented) Missing documentation for "closedRunRetentionMs".
-// dist/engine/runtime.d.ts:136:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/engine/runtime.d.ts:145:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/engine/runtime.d.ts:146:5 - (ae-undocumented) Missing documentation for "aheadDays".
-// dist/engine/runtime.d.ts:147:5 - (ae-undocumented) Missing documentation for "settleMs".
-// dist/engine/runtime.d.ts:148:5 - (ae-undocumented) Missing documentation for "archive".
-// dist/engine/runtime.d.ts:149:5 - (ae-undocumented) Missing documentation for "archiveDirectory".
-// dist/engine/runtime.d.ts:155:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/engine/runtime.d.ts:156:5 - (ae-undocumented) Missing documentation for "policy".
-// dist/engine/runtime.d.ts:157:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/engine/runtime.d.ts:164:5 - (ae-undocumented) Missing documentation for "cache".
-// dist/engine/runtime.d.ts:165:5 - (ae-undocumented) Missing documentation for "replay".
-// dist/engine/runtime.d.ts:179:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/engine/runtime.d.ts:180:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/engine/runtime.d.ts:181:5 - (ae-undocumented) Missing documentation for "schedules".
-// dist/engine/runtime.d.ts:182:5 - (ae-undocumented) Missing documentation for "metrics".
-// dist/engine/runtime.d.ts:183:5 - (ae-undocumented) Missing documentation for "recovery".
-// dist/engine/runtime.d.ts:186:5 - (ae-undocumented) Missing documentation for "decisionTotals".
+// dist/engine/runtime.d.ts:80:5 - (ae-undocumented) Missing documentation for "pool".
+// dist/engine/runtime.d.ts:86:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/engine/runtime.d.ts:87:5 - (ae-undocumented) Missing documentation for "workflows".
+// dist/engine/runtime.d.ts:88:5 - (ae-undocumented) Missing documentation for "steps".
+// dist/engine/runtime.d.ts:89:5 - (ae-undocumented) Missing documentation for "buildId".
+// dist/engine/runtime.d.ts:90:5 - (ae-undocumented) Missing documentation for "maxCachedRuns".
+// dist/engine/runtime.d.ts:91:5 - (ae-undocumented) Missing documentation for "stickyTimeoutMs".
+// dist/engine/runtime.d.ts:92:5 - (ae-undocumented) Missing documentation for "concurrency".
+// dist/engine/runtime.d.ts:93:5 - (ae-undocumented) Missing documentation for "workflowConcurrency".
+// dist/engine/runtime.d.ts:94:5 - (ae-undocumented) Missing documentation for "stepConcurrency".
+// dist/engine/runtime.d.ts:95:5 - (ae-undocumented) Missing documentation for "queueRateLimit".
+// dist/engine/runtime.d.ts:96:5 - (ae-undocumented) Missing documentation for "pollIntervalMs".
+// dist/engine/runtime.d.ts:97:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
+// dist/engine/runtime.d.ts:98:5 - (ae-undocumented) Missing documentation for "loopIntervalMs".
+// dist/engine/runtime.d.ts:99:5 - (ae-undocumented) Missing documentation for "stalledRunGraceMs".
+// dist/engine/runtime.d.ts:100:5 - (ae-undocumented) Missing documentation for "waitingRunSweepEvery".
+// dist/engine/runtime.d.ts:101:5 - (ae-undocumented) Missing documentation for "shutdownTimeoutMs".
+// dist/engine/runtime.d.ts:102:5 - (ae-undocumented) Missing documentation for "nackBackoff".
+// dist/engine/runtime.d.ts:103:5 - (ae-undocumented) Missing documentation for "maxHandlerAttempts".
+// dist/engine/runtime.d.ts:104:5 - (ae-undocumented) Missing documentation for "poisonThreshold".
+// dist/engine/runtime.d.ts:105:5 - (ae-undocumented) Missing documentation for "stickyRouting".
+// dist/engine/runtime.d.ts:113:5 - (ae-undocumented) Missing documentation for "workerHeartbeatMs".
+// dist/engine/runtime.d.ts:114:5 - (ae-undocumented) Missing documentation for "compaction".
+// dist/engine/runtime.d.ts:115:5 - (ae-undocumented) Missing documentation for "retention".
+// dist/engine/runtime.d.ts:116:5 - (ae-undocumented) Missing documentation for "partitions".
+// dist/engine/runtime.d.ts:123:5 - (ae-undocumented) Missing documentation for "leaderElection".
+// dist/engine/runtime.d.ts:124:5 - (ae-undocumented) Missing documentation for "leaderLeaseMs".
+// dist/engine/runtime.d.ts:125:5 - (ae-undocumented) Missing documentation for "wakeups".
+// dist/engine/runtime.d.ts:126:5 - (ae-undocumented) Missing documentation for "sessionConnectionString".
+// dist/engine/runtime.d.ts:127:5 - (ae-undocumented) Missing documentation for "manual".
+// dist/engine/runtime.d.ts:128:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/engine/runtime.d.ts:129:5 - (ae-undocumented) Missing documentation for "hostClock".
+// dist/engine/runtime.d.ts:130:5 - (ae-undocumented) Missing documentation for "random".
+// dist/engine/runtime.d.ts:131:5 - (ae-undocumented) Missing documentation for "tracing".
+// dist/engine/runtime.d.ts:132:5 - (ae-undocumented) Missing documentation for "onDecision".
+// dist/engine/runtime.d.ts:133:5 - (ae-undocumented) Missing documentation for "onError".
+// dist/engine/runtime.d.ts:141:5 - (ae-undocumented) Missing documentation for "intervalMs".
+// dist/engine/runtime.d.ts:142:5 - (ae-undocumented) Missing documentation for "finishedTaskGraceMs".
+// dist/engine/runtime.d.ts:143:5 - (ae-undocumented) Missing documentation for "closedRunRetentionMs".
+// dist/engine/runtime.d.ts:144:5 - (ae-undocumented) Missing documentation for "batchSize".
+// dist/engine/runtime.d.ts:153:5 - (ae-undocumented) Missing documentation for "intervalMs".
+// dist/engine/runtime.d.ts:154:5 - (ae-undocumented) Missing documentation for "aheadDays".
+// dist/engine/runtime.d.ts:155:5 - (ae-undocumented) Missing documentation for "settleMs".
+// dist/engine/runtime.d.ts:156:5 - (ae-undocumented) Missing documentation for "archive".
+// dist/engine/runtime.d.ts:157:5 - (ae-undocumented) Missing documentation for "archiveDirectory".
+// dist/engine/runtime.d.ts:163:5 - (ae-undocumented) Missing documentation for "intervalMs".
+// dist/engine/runtime.d.ts:164:5 - (ae-undocumented) Missing documentation for "policy".
+// dist/engine/runtime.d.ts:165:5 - (ae-undocumented) Missing documentation for "batchSize".
+// dist/engine/runtime.d.ts:172:5 - (ae-undocumented) Missing documentation for "cache".
+// dist/engine/runtime.d.ts:173:5 - (ae-undocumented) Missing documentation for "replay".
+// dist/engine/runtime.d.ts:187:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/engine/runtime.d.ts:188:5 - (ae-undocumented) Missing documentation for "workerId".
+// dist/engine/runtime.d.ts:189:5 - (ae-undocumented) Missing documentation for "schedules".
+// dist/engine/runtime.d.ts:190:5 - (ae-undocumented) Missing documentation for "metrics".
+// dist/engine/runtime.d.ts:191:5 - (ae-undocumented) Missing documentation for "recovery".
+// dist/engine/runtime.d.ts:194:5 - (ae-undocumented) Missing documentation for "decisionTotals".
 // dist/engine/task-handler.d.ts:33:5 - (ae-undocumented) Missing documentation for "pool".
 // dist/engine/task-handler.d.ts:34:5 - (ae-undocumented) Missing documentation for "queue".
 // dist/engine/task-handler.d.ts:35:5 - (ae-undocumented) Missing documentation for "queueName".

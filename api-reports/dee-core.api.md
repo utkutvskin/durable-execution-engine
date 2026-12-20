@@ -39,6 +39,9 @@ export interface AddDeadLetterInput {
 export function admitStartOnClient(client: PoolClient, request: StartRequest, policies: StartPolicies, now: Date, codec?: Codec): Promise<StartAdmission>;
 
 // @public
+export const ALL_DEQUEUE_FEATURES: DequeueFeatures;
+
+// @public
 export function appendEventsOnClient(client: PoolClient, codec: Codec, runId: string, expectedSeq: number, events: readonly WorkflowEvent[]): Promise<StoredEvent[]>;
 
 // @public
@@ -733,6 +736,7 @@ export function createStickyRouter(pool: Pool, options?: {
 export function createTaskQueue(pool: Pool, options?: {
     readonly clock?: ClockSource;
     readonly poisonThreshold?: number;
+    readonly features?: Partial<DequeueFeatures>;
 }): TaskQueue;
 
 // @public
@@ -1072,6 +1076,18 @@ export interface DemoRunSnapshot {
     readonly status: string;
     // (undocumented)
     readonly workflowType: string;
+}
+
+// @public
+export interface DequeueFeatures {
+    // (undocumented)
+    readonly concurrencyKeys: boolean;
+    // (undocumented)
+    readonly pauses: boolean;
+    // (undocumented)
+    readonly priorities: boolean;
+    // (undocumented)
+    readonly stickiness: boolean;
 }
 
 // @public
@@ -4816,6 +4832,10 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/queue/concurrency-keys.d.ts:97:5 - (ae-undocumented) Missing documentation for "key".
 // dist/queue/concurrency-keys.d.ts:98:5 - (ae-undocumented) Missing documentation for "held".
 // dist/queue/concurrency-keys.d.ts:99:5 - (ae-undocumented) Missing documentation for "queued".
+// dist/queue/dequeue-statement.d.ts:43:5 - (ae-undocumented) Missing documentation for "priorities".
+// dist/queue/dequeue-statement.d.ts:44:5 - (ae-undocumented) Missing documentation for "concurrencyKeys".
+// dist/queue/dequeue-statement.d.ts:45:5 - (ae-undocumented) Missing documentation for "stickiness".
+// dist/queue/dequeue-statement.d.ts:46:5 - (ae-undocumented) Missing documentation for "pauses".
 // dist/queue/step-task-enqueue.d.ts:7:5 - (ae-undocumented) Missing documentation for "namespaceId".
 // dist/queue/step-task-enqueue.d.ts:8:5 - (ae-undocumented) Missing documentation for "runId".
 // dist/queue/step-task-enqueue.d.ts:9:5 - (ae-undocumented) Missing documentation for "queueName".
@@ -4823,39 +4843,39 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/queue/step-task-enqueue.d.ts:11:5 - (ae-undocumented) Missing documentation for "stepType".
 // dist/queue/step-task-enqueue.d.ts:12:5 - (ae-undocumented) Missing documentation for "input".
 // dist/queue/step-task-enqueue.d.ts:13:5 - (ae-undocumented) Missing documentation for "now".
-// dist/queue/task-queue.d.ts:18:5 - (ae-undocumented) Missing documentation for "id".
-// dist/queue/task-queue.d.ts:19:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/queue/task-queue.d.ts:20:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/queue/task-queue.d.ts:21:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/queue/task-queue.d.ts:22:5 - (ae-undocumented) Missing documentation for "taskType".
-// dist/queue/task-queue.d.ts:23:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/queue/task-queue.d.ts:24:5 - (ae-undocumented) Missing documentation for "attempts".
-// dist/queue/task-queue.d.ts:25:5 - (ae-undocumented) Missing documentation for "leaseToken".
-// dist/queue/task-queue.d.ts:26:5 - (ae-undocumented) Missing documentation for "visibleAt".
-// dist/queue/task-queue.d.ts:27:5 - (ae-undocumented) Missing documentation for "priority".
-// dist/queue/task-queue.d.ts:28:5 - (ae-undocumented) Missing documentation for "concurrencyKey".
-// dist/queue/task-queue.d.ts:29:5 - (ae-undocumented) Missing documentation for "stepConcurrencyKey".
-// dist/queue/task-queue.d.ts:36:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/queue/task-queue.d.ts:37:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/queue/task-queue.d.ts:38:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/queue/task-queue.d.ts:39:5 - (ae-undocumented) Missing documentation for "taskType".
-// dist/queue/task-queue.d.ts:40:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/queue/task-queue.d.ts:41:5 - (ae-undocumented) Missing documentation for "delayMs".
-// dist/queue/task-queue.d.ts:73:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/queue/task-queue.d.ts:74:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
-// dist/queue/task-queue.d.ts:75:5 - (ae-undocumented) Missing documentation for "limit".
-// dist/queue/task-queue.d.ts:76:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/queue/task-queue.d.ts:77:5 - (ae-undocumented) Missing documentation for "workerVersion".
-// dist/queue/task-queue.d.ts:78:5 - (ae-undocumented) Missing documentation for "stickyFor".
-// dist/queue/task-queue.d.ts:79:5 - (ae-undocumented) Missing documentation for "taskTypes".
-// dist/queue/task-queue.d.ts:93:5 - (ae-undocumented) Missing documentation for "enqueue".
-// dist/queue/task-queue.d.ts:94:5 - (ae-undocumented) Missing documentation for "dequeue".
-// dist/queue/task-queue.d.ts:95:5 - (ae-undocumented) Missing documentation for "ack".
-// dist/queue/task-queue.d.ts:100:5 - (ae-undocumented) Missing documentation for "nack".
-// dist/queue/task-queue.d.ts:101:5 - (ae-undocumented) Missing documentation for "quarantine".
-// dist/queue/task-queue.d.ts:102:5 - (ae-undocumented) Missing documentation for "extend".
-// dist/queue/task-queue.d.ts:109:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/queue/task-queue.d.ts:110:5 - (ae-undocumented) Missing documentation for "leaseToken".
+// dist/queue/task-queue.d.ts:19:5 - (ae-undocumented) Missing documentation for "id".
+// dist/queue/task-queue.d.ts:20:5 - (ae-undocumented) Missing documentation for "namespaceId".
+// dist/queue/task-queue.d.ts:21:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/queue/task-queue.d.ts:22:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/queue/task-queue.d.ts:23:5 - (ae-undocumented) Missing documentation for "taskType".
+// dist/queue/task-queue.d.ts:24:5 - (ae-undocumented) Missing documentation for "payload".
+// dist/queue/task-queue.d.ts:25:5 - (ae-undocumented) Missing documentation for "attempts".
+// dist/queue/task-queue.d.ts:26:5 - (ae-undocumented) Missing documentation for "leaseToken".
+// dist/queue/task-queue.d.ts:27:5 - (ae-undocumented) Missing documentation for "visibleAt".
+// dist/queue/task-queue.d.ts:28:5 - (ae-undocumented) Missing documentation for "priority".
+// dist/queue/task-queue.d.ts:29:5 - (ae-undocumented) Missing documentation for "concurrencyKey".
+// dist/queue/task-queue.d.ts:30:5 - (ae-undocumented) Missing documentation for "stepConcurrencyKey".
+// dist/queue/task-queue.d.ts:37:5 - (ae-undocumented) Missing documentation for "namespaceId".
+// dist/queue/task-queue.d.ts:38:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/queue/task-queue.d.ts:39:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/queue/task-queue.d.ts:40:5 - (ae-undocumented) Missing documentation for "taskType".
+// dist/queue/task-queue.d.ts:41:5 - (ae-undocumented) Missing documentation for "payload".
+// dist/queue/task-queue.d.ts:42:5 - (ae-undocumented) Missing documentation for "delayMs".
+// dist/queue/task-queue.d.ts:74:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/queue/task-queue.d.ts:75:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
+// dist/queue/task-queue.d.ts:76:5 - (ae-undocumented) Missing documentation for "limit".
+// dist/queue/task-queue.d.ts:77:5 - (ae-undocumented) Missing documentation for "workerId".
+// dist/queue/task-queue.d.ts:78:5 - (ae-undocumented) Missing documentation for "workerVersion".
+// dist/queue/task-queue.d.ts:79:5 - (ae-undocumented) Missing documentation for "stickyFor".
+// dist/queue/task-queue.d.ts:80:5 - (ae-undocumented) Missing documentation for "taskTypes".
+// dist/queue/task-queue.d.ts:94:5 - (ae-undocumented) Missing documentation for "enqueue".
+// dist/queue/task-queue.d.ts:95:5 - (ae-undocumented) Missing documentation for "dequeue".
+// dist/queue/task-queue.d.ts:96:5 - (ae-undocumented) Missing documentation for "ack".
+// dist/queue/task-queue.d.ts:101:5 - (ae-undocumented) Missing documentation for "nack".
+// dist/queue/task-queue.d.ts:102:5 - (ae-undocumented) Missing documentation for "quarantine".
+// dist/queue/task-queue.d.ts:103:5 - (ae-undocumented) Missing documentation for "extend".
+// dist/queue/task-queue.d.ts:110:5 - (ae-undocumented) Missing documentation for "taskId".
+// dist/queue/task-queue.d.ts:111:5 - (ae-undocumented) Missing documentation for "leaseToken".
 // dist/quota/quota-store.d.ts:6:5 - (ae-undocumented) Missing documentation for "maxConcurrentRuns".
 // dist/quota/quota-store.d.ts:7:5 - (ae-undocumented) Missing documentation for "maxPendingTasks".
 // dist/quota/quota-store.d.ts:8:5 - (ae-undocumented) Missing documentation for "ratePerSecond".
