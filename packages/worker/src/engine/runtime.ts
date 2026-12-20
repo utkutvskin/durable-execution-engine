@@ -16,6 +16,7 @@ import {
   createTimerScheduler,
   systemClock,
   type ClockSource,
+  type DequeueFeatures,
   type EngineMetrics,
   type Pool,
   type RandomSource,
@@ -78,7 +79,8 @@ import {
  * `workerHeartbeatMs` (default `DEFAULT_WORKER_HEARTBEAT_MS`); the janitor
  * releases the claims of a worker that stopped beating, so the runs of a
  * crashed worker move to a live one within a few beats instead of after
- * `stickyTimeoutMs`. `compaction` adds a loop that compacts closed runs
+ * `stickyTimeoutMs`. Sticky routing off also takes stickiness out of the
+ * engine's dequeue (`dequeueFeatures`). `compaction` adds a loop that compacts closed runs
  * every `intervalMs` under `policy` (`batchSize` runs per sweep).
  * `retention` (on by default, `false` turns it off) runs a retention sweep
  * every `intervalMs` (default `loopIntervalMs`): completed tasks older than
@@ -160,6 +162,13 @@ export interface EngineOptions {
   readonly maxHandlerAttempts?: number;
   readonly poisonThreshold?: number;
   readonly stickyRouting?: boolean;
+  /**
+   * The flow control features the engine's dequeue serves (see
+   * `DequeueFeatures`); each defaults to on. A feature left off costs the
+   * dequeue none of its joins. `stickiness` follows `stickyRouting` when only
+   * one of them is given, and the two must agree when both are.
+   */
+  readonly dequeueFeatures?: Partial<DequeueFeatures>;
   readonly workerHeartbeatMs?: number;
   readonly compaction?: CompactionOptions;
   readonly retention?: EngineRetentionOptions | false;
@@ -286,6 +295,20 @@ const manualTimers: Timers = {
  */
 export const DEFAULT_QUEUE_NAME = "default";
 
+function resolveStickyRouting(options: EngineOptions): boolean {
+  const stickiness = options.dequeueFeatures?.stickiness;
+  if (
+    options.stickyRouting !== undefined &&
+    stickiness !== undefined &&
+    options.stickyRouting !== stickiness
+  ) {
+    throw new RangeError(
+      `stickyRouting (${String(options.stickyRouting)}) and dequeueFeatures.stickiness (${String(stickiness)}) disagree`,
+    );
+  }
+  return options.stickyRouting ?? stickiness ?? true;
+}
+
 /**
  * Starts everything a process needs to run workflows: a worker that decides
  * workflow tasks and runs steps (see `createEngineTaskHandler`), the timer
@@ -302,10 +325,14 @@ export function startEngine(options: EngineOptions): Engine {
   const poisonOption =
     options.poisonThreshold === undefined ? {} : { poisonThreshold: options.poisonThreshold };
   const identity = createWorkerIdentity({ version: options.buildId ?? "dev" });
-  const stickyRouting = options.stickyRouting ?? true;
+  const stickyRouting = resolveStickyRouting(options);
   const router = stickyRouting ? createStickyRouter(options.pool, clockOption) : undefined;
   const totals = { cache: 0, replay: 0 };
-  const queue = createTaskQueue(options.pool, { ...clockOption, ...poisonOption });
+  const queue = createTaskQueue(options.pool, {
+    ...clockOption,
+    ...poisonOption,
+    features: { ...options.dequeueFeatures, stickiness: stickyRouting },
+  });
   const schedules = createScheduleManager(options.pool, {
     queueName,
     ...clockOption,
