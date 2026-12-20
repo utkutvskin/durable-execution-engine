@@ -107,6 +107,34 @@ async function explainBuffers(pool: Pool, statement: Statement): Promise<number>
   }
 }
 
+/**
+ * Vacuums `tasks` until the visibility map marks every page of it
+ * all-visible, at most `attempts` times (default 100) with `pauseMs`
+ * (default 100) between them, and resolves whether it got there. The lane
+ * walk of the dequeue reads `tasks` through index-only scans, which visit
+ * the heap for every page the map does not cover, and a vacuum cannot mark
+ * a page while another session holds a snapshot older than its rows.
+ */
+export async function vacuumUntilAllVisible(
+  pool: Pool,
+  options: { readonly attempts?: number; readonly pauseMs?: number } = {},
+): Promise<boolean> {
+  const attempts = options.attempts ?? 100;
+  const pauseMs = options.pauseMs ?? 100;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    await pool.query("vacuum analyze tasks");
+    const visibility = await pool.query<{ relpages: number; relallvisible: number }>(
+      "select relpages, relallvisible from pg_class where oid = 'tasks'::regclass",
+    );
+    const row = visibility.rows[0];
+    if (row !== undefined && row.relallvisible >= row.relpages) {
+      return true;
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, pauseMs));
+  }
+  return false;
+}
+
 async function countNamespaces(pool: Pool): Promise<number> {
   const result = await pool.query<{ count: string }>("select count(*) from namespaces");
   return Number(result.rows[0]?.count ?? "0");
@@ -116,7 +144,8 @@ async function countNamespaces(pool: Pool): Promise<number> {
  * Measures an empty poll of `queueName` at each of `namespaceCounts`, in
  * ascending order, growing one set of namespaces between them. Counts below
  * the namespaces already present are measured as they stand. The table is
- * vacuumed and analyzed before each count, so every count starts from fresh
+ * vacuumed and analyzed before each count until every page is all-visible
+ * (see `vacuumUntilAllVisible`), so every count starts from fresh
  * statistics and visibility.
  */
 export async function measureEmptyPolls(options: EmptyPollOptions): Promise<EmptyPollRow[]> {
@@ -141,7 +170,7 @@ export async function measureEmptyPolls(options: EmptyPollOptions): Promise<Empt
       target - present,
       false,
     );
-    await options.pool.query("vacuum analyze tasks");
+    await vacuumUntilAllVisible(options.pool);
     const samples: number[] = [];
     for (let index = 0; index < warmup + polls; index += 1) {
       statements.length = 0;
