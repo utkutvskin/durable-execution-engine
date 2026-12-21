@@ -2,18 +2,13 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolveDatabaseUrl } from "../db/env.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../db/test-harness.ts";
-import { withTransaction } from "../db/transaction.ts";
-import { jsonCodec } from "../event-store/codec.ts";
-import { insertRunOnClient } from "./insert-run.ts";
+import { startRun, type StartRunOutcome } from "./start-run.ts";
 import {
   InvalidStartPolicyError,
   SingletonRunOpenError,
-  admitStartOnClient,
   createPendingStartFirer,
-  liveIdempotencyKeyCondition,
   readPendingStart,
   validateStartPolicies,
-  type PendingStart,
   type StartPolicies,
 } from "./start-policies.ts";
 
@@ -28,10 +23,7 @@ function movableClock(): { now(): Date; advance(ms: number): void } {
   };
 }
 
-type Outcome =
-  | { readonly kind: "created"; readonly runId: string }
-  | { readonly kind: "existing"; readonly runId: string }
-  | { readonly kind: "pending"; readonly pending: PendingStart };
+type Outcome = StartRunOutcome;
 
 describe("start policies", () => {
   let database: IsolatedSchema;
@@ -57,39 +49,12 @@ describe("start policies", () => {
     input: unknown,
     policies: StartPolicies,
     workflowType = "order",
-  ): Promise<Outcome> {
-    validateStartPolicies(policies);
-    if (policies.idempotencyKey !== undefined) {
-      const earlier = await pool.query<{ id: string }>(
-        `select id from workflow_runs where namespace_id = $1 and idempotency_key = $2
-         and ${liveIdempotencyKeyCondition(3)}`,
-        [namespaceId, policies.idempotencyKey, now],
-      );
-      const id = earlier.rows[0]?.id;
-      if (id !== undefined) {
-        return { kind: "existing", runId: id };
-      }
-    }
-    return withTransaction(pool, async (client) => {
-      const request = { namespaceId, workflowType, input, queueName: "default", options: {} };
-      const admission = await admitStartOnClient(client, request, policies, now);
-      if (admission.kind === "pending") {
-        return { kind: "pending", pending: admission.pending };
-      }
-      const runId = await insertRunOnClient(client, jsonCodec, {
-        ...request,
-        idempotencyKey: policies.idempotencyKey,
-        idempotencyExpiresAt:
-          policies.idempotencyTtlMs === undefined
-            ? undefined
-            : new Date(now.getTime() + policies.idempotencyTtlMs),
-        singletonKey: admission.singletonKey,
-      });
-      if (runId === undefined) {
-        throw new Error("the idempotency key raced");
-      }
-      return { kind: "created", runId };
-    });
+  ): Promise<StartRunOutcome> {
+    return startRun(
+      pool,
+      { namespaceId, workflowType, input, queueName: "default", ...policies },
+      { now },
+    );
   }
 
   async function runsOf(workflowType: string): Promise<{ id: string; input: unknown }[]> {

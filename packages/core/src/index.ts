@@ -527,11 +527,8 @@ export {
   InvalidStartPolicyError,
   MAX_START_KEY_LENGTH,
   SingletonRunOpenError,
-  admitStartOnClient,
   createPendingStartFirer,
-  liveIdempotencyKeyCondition,
   readPendingStart,
-  releaseExpiredIdempotencyKeyOnClient,
   validateStartPolicies,
 } from "./run/start-policies.ts";
 export type {
@@ -543,9 +540,7 @@ export type {
   PendingStartReport,
   SingletonStart,
   SingletonWhenOpen,
-  StartAdmission,
   StartPolicies,
-  StartRequest,
 } from "./run/start-policies.ts";
 
 export {
