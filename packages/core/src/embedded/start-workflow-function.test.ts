@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { CURRENT_EVENT_VERSION } from "../event-store/event-version.ts";
 import {
   createIsolatedDatabase,
   createIsolatedSchema,
@@ -88,5 +89,51 @@ describe("the start_workflow SQL function", () => {
       /already started run/,
     );
     await expect(app.pool.query(call, ["", "null", null])).rejects.toThrow(/must not be empty/);
+  });
+
+  it("raises invalid_parameter_value for every malformed start option", async () => {
+    const call = `select "${engine.schema}".start_workflow('bad', idempotency_key => $1,
+      idempotency_ttl_ms => $2, debounce_key => $3, debounce_window_ms => $4,
+      singleton_key => $5, singleton_when_open => $6, priority => $7) as id`;
+    const malformed: unknown[][] = [
+      [null, 1000, null, null, null, null, 0],
+      ["k", 0, null, null, null, null, 0],
+      [null, null, "d", null, null, null, 0],
+      [null, null, "d", 0, null, null, 0],
+      [null, null, "d", 10, "s", null, 0],
+      ["k", null, "d", 10, null, null, 0],
+      ["k", null, null, null, "s", "queue", 0],
+      [null, null, null, null, "s", "later", 0],
+      [null, null, null, null, "x".repeat(257), null, 0],
+      [null, null, null, null, null, null, 1001],
+    ];
+    for (const values of malformed) {
+      await expect(app.pool.query(call, values)).rejects.toMatchObject({ code: "22023" });
+    }
+    const runs = await engine.pool.query("select 1 from workflow_runs where workflow_type = 'bad'");
+    expect(runs.rowCount).toBe(0);
+  });
+
+  it("raises DEE02 with the open run as its detail for a refusing singleton key", async () => {
+    const call = `select "${engine.schema}".start_workflow('nightly', singleton_key => 'n') as id`;
+    const first = await app.pool.query<{ id: string }>(call);
+    const refused = await app.pool.query(call).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ code: "DEE02", detail: first.rows[0]?.id });
+  });
+
+  it("writes run_started at the event version the engine writes", async () => {
+    const started = await app.pool.query<{ id: string }>(
+      `select "${engine.schema}".start_workflow('versioned', priority => 4) as id`,
+    );
+    const event = await engine.pool.query<{ event_version: number }>(
+      "select event_version from run_events where run_id = $1 and sequence_number = 1",
+      [started.rows[0]?.id],
+    );
+    expect(event.rows).toEqual([{ event_version: CURRENT_EVENT_VERSION }]);
+    const task = await engine.pool.query<{ priority: number }>(
+      "select priority from tasks where run_id = $1",
+      [started.rows[0]?.id],
+    );
+    expect(task.rows).toEqual([{ priority: 4 }]);
   });
 });
