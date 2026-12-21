@@ -64,11 +64,13 @@ try {
 }
 ```
 
-- `startWorkflow(client, input)` takes `workflowType`, `input`, `idempotencyKey`, `namespace` (a name, default `default`, created when missing), `queueName` (default `default`), `runTimeoutMs` and `executionTimeoutMs`. It returns `{ runId, created }`; `created` is false when the idempotency key had already started a run with the same type and input. The same key with a different type or input rejects with `IdempotencyKeyConflictError`.
+- `startWorkflow(client, input)` takes `workflowType`, `input`, `idempotencyKey`, `namespace` (a name, default `default`, created when missing), `queueName` (default `default`), `runTimeoutMs`, `executionTimeoutMs`, `searchAttributes`, `memo` and `priority`, and the start policies of the API: `idempotencyTtlMs`, `debounce` and `singleton`. `payloadCodec` encodes the input before it is stored, and `clock` is the "now" of key expiry and debounce windows. It returns `{ runId, created }`; `created` is false when the idempotency key had already started a run with the same type and input. A debounced or queued singleton start returns `{ runId, created: false, pending }`, where `runId` is the id the run will get. The same key with a different type or input rejects with `IdempotencyKeyConflictError`, a refused singleton start with `SingletonRunOpenError`.
 - `signalWorkflow(client, { runId, signalName, payload })` records `signal_received` and the task that delivers it. It rejects with `RunNotFoundError` or `RunNotOpenError`.
 - `cancelWorkflow(client, { runId, reason })` records `cancel_requested` and its task, or writes nothing when a request is already pending. It rejects with `RunNotFoundError` or `RunAlreadyClosedError`.
 
 All three accept `schema` and `codec`. `codec` must be the one the engine reads history with; the default is the plain JSON codec.
+
+`startWorkflow`, the API and the SQL function below start a run the same way: each calls the database function `start_run`, which applies the idempotency key, the debounce window or the singleton key and writes the run, so the same request gets the same answer from all three (ADR-0090). A debounce or singleton key stays locked until your transaction ends.
 
 Each call runs inside a savepoint. A call that rejects rolls back to its savepoint, so your transaction is still usable and holds none of the engine's writes; you decide whether to commit the rest. A client without an open transaction is refused with `NoOpenTransactionError` before anything is written. `schema` is used only for the engine's own statements: the `search_path` of your transaction is the same after the call as before it.
 
@@ -84,11 +86,18 @@ dee.start_workflow(
   input jsonb default 'null',
   idempotency_key text default null,
   namespace text default 'default',
-  queue_name text default 'default'
+  queue_name text default 'default',
+  idempotency_ttl_ms bigint default null,
+  debounce_key text default null,
+  debounce_window_ms bigint default null,
+  singleton_key text default null,
+  singleton_when_open text default null,
+  priority integer default 0,
+  start_time timestamptz default clock_timestamp()
 ) returns uuid
 ```
 
-It writes the same rows as `startWorkflow`, in the calling transaction, and returns the run id. A repeated idempotency key returns the first run, a different request under the same key raises an error. The function keeps the `search_path` it was created with, so it finds the engine tables wherever it is called from. That makes it usable from a trigger, a stored procedure, `psql` or a service in any language:
+It writes the same rows as `startWorkflow`, in the calling transaction, and returns the run id; for a debounced or queued singleton start it returns the id the run will get. A repeated idempotency key returns the first run, a different request under the same key raises `23505`. A refused singleton start raises `DEE02` with the open run id as the detail, and a malformed option raises `22023`. `start_time` is the "now" of key expiry and debounce windows. The input is stored as given, so a deployment with a payload codec passes the encoded input. The function keeps the `search_path` it was created with, so it finds the engine tables wherever it is called from. That makes it usable from a trigger, a stored procedure, `psql` or a service in any language:
 
 ```sql
 create function orders_start_fulfilment() returns trigger language plpgsql as $$
@@ -106,7 +115,7 @@ create trigger orders_start_fulfilment
   after insert on orders for each row execute function orders_start_fulfilment();
 ```
 
-The function does not set run timeouts and always writes plain JSON; a deployment with a compressing codec starts runs from Node instead.
+The function does not set run timeouts, search attributes or a memo, and writes its event as plain JSON; a deployment that needs those starts runs from Node instead.
 
 ## The example
 
