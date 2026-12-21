@@ -1,9 +1,10 @@
 import type { SearchAttributes } from "../visibility/search-attributes.ts";
-import { isDeepStrictEqual } from "node:util";
 import type { PoolClient } from "pg";
 import { jsonCodec, type Codec } from "../event-store/codec.ts";
-import { insertRunOnClient } from "../run/insert-run.ts";
-import { IdempotencyKeyConflictError } from "../run/start-run.ts";
+import type { PayloadCodec } from "../codec/payload-codec.ts";
+import type { DebounceStart, PendingStart, SingletonStart } from "../run/start-policies.ts";
+import { startRun } from "../run/start-run.ts";
+import { systemClock, type ClockSource } from "../workflow/sources.ts";
 import { signalRunOnClient, type SignalReceipt } from "../signals/signal-service.ts";
 import { cancelRunOnClient, type CancelReceipt } from "../cancellation/run-control.ts";
 
@@ -53,7 +54,13 @@ export interface EmbeddedOptions {
  * What `startWorkflow` starts. `namespace` is a namespace name, created when
  * it does not exist yet (default `"default"`). `queueName` is the queue the
  * first workflow task goes to (default `"default"`). A repeated
- * `idempotencyKey` in the same namespace returns the run it started.
+ * `idempotencyKey` in the same namespace returns the run it started, for
+ * `idempotencyTtlMs` when one is given. `debounce` and a queueing
+ * `singleton` record the start and create the run later. `payloadCodec`
+ * encodes the input before it is stored (default `identityPayloadCodec`)
+ * and `clock` is "now" for key expiry and debounce windows (default the
+ * system clock). The options mean what they mean for the API (see
+ * `startRun`).
  */
 export interface StartWorkflowInput extends EmbeddedOptions {
   readonly workflowType: string;
@@ -61,6 +68,12 @@ export interface StartWorkflowInput extends EmbeddedOptions {
   readonly namespace?: string | undefined;
   readonly queueName?: string | undefined;
   readonly idempotencyKey?: string | undefined;
+  /** How long `idempotencyKey` keeps mapping to the run it started. */
+  readonly idempotencyTtlMs?: number | undefined;
+  /** Folds the starts of one key in a window into one run (see `DebounceStart`). */
+  readonly debounce?: DebounceStart | undefined;
+  /** Allows one open run per key (see `SingletonStart`). */
+  readonly singleton?: SingletonStart | undefined;
   readonly runTimeoutMs?: number | undefined;
   readonly executionTimeoutMs?: number | undefined;
   /** The search attributes the run starts with (see `validateSearchAttributes`). */
@@ -69,15 +82,22 @@ export interface StartWorkflowInput extends EmbeddedOptions {
   readonly memo?: unknown;
   /** The run's priority, inherited by its tasks and children (see `validatePriority`). */
   readonly priority?: number | undefined;
+  /** Encodes the input before it is stored. */
+  readonly payloadCodec?: PayloadCodec | undefined;
+  /** "Now" for idempotency key expiry and debounce windows. */
+  readonly clock?: ClockSource | undefined;
 }
 
 /**
  * What `startWorkflow` returns. `created` is false when the idempotency key
- * had already started `runId`.
+ * had already started `runId`, and when the start was recorded to create
+ * its run later: `pending` describes it then, and `runId` is the id the run
+ * will get.
  */
 export interface StartWorkflowResult {
   readonly runId: string;
   readonly created: boolean;
+  readonly pending?: PendingStart;
 }
 
 /**
@@ -97,12 +117,6 @@ export interface SignalWorkflowInput extends EmbeddedOptions {
 export interface CancelWorkflowInput extends EmbeddedOptions {
   readonly runId: string;
   readonly reason?: string | undefined;
-}
-
-interface ExistingRunRow {
-  id: string;
-  workflow_type: string;
-  input: unknown;
 }
 
 function quoteSchema(schema: string): string {
@@ -187,39 +201,21 @@ async function resolveNamespace(client: PoolClient, name: string): Promise<strin
   return id;
 }
 
-async function findByKey(
-  client: PoolClient,
-  namespaceId: string,
-  input: StartWorkflowInput,
-  idempotencyKey: string,
-): Promise<StartWorkflowResult> {
-  const existing = await client.query<ExistingRunRow>(
-    `select id, workflow_type, input from workflow_runs
-     where namespace_id = $1 and idempotency_key = $2`,
-    [namespaceId, idempotencyKey],
-  );
-  const row = existing.rows[0];
-  if (row === undefined) {
-    throw new Error(`idempotency key "${idempotencyKey}" was taken but no run holds it`);
-  }
-  const sameRequest =
-    row.workflow_type === input.workflowType && isDeepStrictEqual(row.input, input.input ?? null);
-  if (!sameRequest) {
-    throw new IdempotencyKeyConflictError(idempotencyKey, row.id);
-  }
-  return { runId: row.id, created: false };
-}
-
 /**
  * Starts a workflow run inside the caller's open transaction on `client`:
  * the run row, its `run_started` event, its timeout timers and its first
  * workflow task are written there and commit or roll back together with the
  * caller's own writes. Nothing runs before the caller commits, because a
  * worker cannot see the task until then. The caller owns `begin`, `commit`
- * and `rollback`. Rejects with `NoOpenTransactionError` outside a
- * transaction, `IdempotencyKeyConflictError` for a key reused with another
- * request, `InvalidSearchAttributesError` for bad search attributes or memo,
- * and `RangeError` for an empty workflow type or a bad timeout.
+ * and `rollback`. It starts through `startRun`, the same path as the API
+ * and the `start_workflow` SQL function; a debounce or singleton key stays
+ * locked until the caller's transaction ends. Rejects with
+ * `NoOpenTransactionError` outside a transaction,
+ * `IdempotencyKeyConflictError` for a key reused with another request,
+ * `SingletonRunOpenError` when a refusing singleton start finds its key
+ * open, `InvalidStartPolicyError` for malformed policies,
+ * `InvalidSearchAttributesError` for bad search attributes or memo, and
+ * `RangeError` for an empty workflow type or a bad timeout.
  */
 export async function startWorkflow(
   client: PoolClient,
@@ -228,29 +224,35 @@ export async function startWorkflow(
   if (input.workflowType.length === 0) {
     throw new RangeError("workflowType must not be empty");
   }
-  const codec = input.codec ?? jsonCodec;
-  const queueName = input.queueName ?? DEFAULT_EMBEDDED_QUEUE;
+  const now = (input.clock ?? systemClock).now();
   return inEmbeddedTransaction(client, input, async () => {
     const namespaceId = await resolveNamespace(
       client,
       input.namespace ?? DEFAULT_EMBEDDED_NAMESPACE,
     );
-    const created = await insertRunOnClient(client, codec, {
-      namespaceId,
-      workflowType: input.workflowType,
-      input: input.input ?? null,
-      idempotencyKey: input.idempotencyKey,
-      queueName,
-      runTimeoutMs: input.runTimeoutMs,
-      executionTimeoutMs: input.executionTimeoutMs,
-      searchAttributes: input.searchAttributes,
-      memo: input.memo,
-      priority: input.priority,
-    });
-    if (created === undefined) {
-      return findByKey(client, namespaceId, input, input.idempotencyKey ?? "");
+    const outcome = await startRun(
+      client,
+      {
+        namespaceId,
+        workflowType: input.workflowType,
+        input: input.input ?? null,
+        queueName: input.queueName ?? DEFAULT_EMBEDDED_QUEUE,
+        idempotencyKey: input.idempotencyKey,
+        idempotencyTtlMs: input.idempotencyTtlMs,
+        debounce: input.debounce,
+        singleton: input.singleton,
+        runTimeoutMs: input.runTimeoutMs,
+        executionTimeoutMs: input.executionTimeoutMs,
+        searchAttributes: input.searchAttributes,
+        memo: input.memo,
+        priority: input.priority,
+      },
+      { now, codec: input.codec ?? jsonCodec, payloadCodec: input.payloadCodec },
+    );
+    if (outcome.kind === "pending") {
+      return { runId: outcome.pending.runId, created: false, pending: outcome.pending };
     }
-    return { runId: created, created: true };
+    return { runId: outcome.runId, created: outcome.kind === "created" };
   });
 }
 
