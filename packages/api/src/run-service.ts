@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
 import {
   createRunReset,
   listBatchOperations,
@@ -20,8 +19,6 @@ import {
   noopTracing,
   type Tracing,
   RunNotFoundError,
-  applyRunTimeoutsOnClient,
-  insertRunStatement,
   createPostgresEventStore,
   type EventStore,
   createRunControl,
@@ -40,12 +37,8 @@ import {
   type UpdateWaitOptions,
   type WorkflowEvent,
   createEventService,
-  rollbackQuietly,
   compileVisibilityQuery,
-  validateMemo,
   readRunConcurrency,
-  validatePriority,
-  validateSearchAttributes,
   type SearchAttributes,
   type CreateEventTriggerInput,
   type EventTrigger,
@@ -54,14 +47,15 @@ import {
   type SignalReceipt,
   type SignalWithStartReceipt,
   InvalidStartPolicyError,
-  admitStartOnClient,
-  liveIdempotencyKeyCondition,
+  IdempotencyKeyConflictError,
+  findStartedRun,
+  startRun,
   validateStartPolicies,
+  type StartRunOutcome,
   type ClockSource,
   type DebounceStart,
   type PendingStart,
   type SingletonStart,
-  type InsertedRunRow,
   identityPayloadCodec,
   isEncodedPayload,
   maskSensitiveFields,
@@ -859,145 +853,17 @@ export function createRunService(pool: Pool, options: RunServiceOptions): RunSer
     return row;
   }
 
-  async function findByKey(
-    namespaceId: string,
-    input: StartRunInput,
-    now: Date,
-  ): Promise<StartRunResult | undefined> {
-    if (input.idempotencyKey === undefined) {
-      return undefined;
+  function asApiConflict(error: unknown): never {
+    if (error instanceof IdempotencyKeyConflictError) {
+      throw new IdempotencyConflictError(error.idempotencyKey, error.runId);
     }
-    const existing = await pool.query<RunRow>(
-      `select ${RUN_COLUMNS} from workflow_runs
-       where namespace_id = $1 and idempotency_key = $2 and ${liveIdempotencyKeyCondition(3)}`,
-      [namespaceId, input.idempotencyKey, now],
-    );
-    const row = existing.rows[0];
-    if (row === undefined) {
-      return undefined;
-    }
-    const sameRequest =
-      row.workflow_type === input.workflowType &&
-      isDeepStrictEqual(payloadCodec.decode(row.input), payloadCodec.decode(input.input ?? null));
-    if (!sameRequest) {
-      throw new IdempotencyConflictError(input.idempotencyKey, row.id);
-    }
-    return { created: false, run: toDescription(row) };
-  }
-
-  function isPlainStart(input: StartRunInput): boolean {
-    return (
-      input.idempotencyKey === undefined &&
-      input.debounce === undefined &&
-      input.singleton === undefined &&
-      input.runTimeoutMs === undefined &&
-      input.executionTimeoutMs === undefined
-    );
-  }
-
-  async function insertRun(
-    namespaceId: string,
-    input: StartRunInput,
-    now: Date,
-  ): Promise<{ readonly runId: string } | { readonly pending: PendingStart } | undefined> {
-    const searchAttributes =
-      input.searchAttributes === undefined ? {} : validateSearchAttributes(input.searchAttributes);
-    const memo = input.memo === undefined ? undefined : validateMemo(input.memo);
-    const priority = validatePriority(input.priority);
-    const span = tracing.startSpan("workflow.start", {
-      parent: input.traceparent,
-      kind: "server",
-      attributes: { "dee.workflow.type": input.workflowType, "dee.namespace.id": namespaceId },
-    });
-    const statementFor = (singletonKey: string | undefined): [string, unknown[]] =>
-      insertRunStatement(jsonCodec, {
-        namespaceId,
-        workflowType: input.workflowType,
-        input: input.input ?? null,
-        queueName: options.queueName,
-        idempotencyKey: input.idempotencyKey,
-        searchAttributes,
-        memo,
-        priority,
-        traceparent: span.traceparent ?? null,
-        singletonKey,
-        idempotencyExpiresAt:
-          input.idempotencyTtlMs === undefined
-            ? undefined
-            : new Date(now.getTime() + input.idempotencyTtlMs),
-      });
-    if (isPlainStart(input)) {
-      try {
-        const inserted = await pool.query<InsertedRunRow>(...statementFor(undefined));
-        const runId = inserted.rows[0]?.id ?? "";
-        span.setAttributes({ "dee.run.id": runId });
-        span.end();
-        return { runId };
-      } catch (error) {
-        span.recordError(error);
-        span.end();
-        throw error;
-      }
-    }
-    const client = await pool.connect();
-    let broken = false;
-    try {
-      await client.query("begin");
-      const admission = await admitStartOnClient(
-        client,
-        {
-          namespaceId,
-          workflowType: input.workflowType,
-          input: input.input ?? null,
-          queueName: options.queueName,
-          options: {
-            runTimeoutMs: input.runTimeoutMs,
-            executionTimeoutMs: input.executionTimeoutMs,
-            searchAttributes: input.searchAttributes,
-            memo: input.memo,
-            priority: input.priority,
-          },
-        },
-        input,
-        now,
-      );
-      if (admission.kind === "pending") {
-        await client.query("commit");
-        span.setAttributes({ "dee.start.pending": admission.pending.kind });
-        span.end();
-        return { pending: admission.pending };
-      }
-      const inserted = await client.query<InsertedRunRow>(...statementFor(admission.singletonKey));
-      const runId = inserted.rows[0]?.id;
-      if (runId === undefined) {
-        await client.query("rollback");
-        span.setAttributes({ "dee.start.duplicate": true });
-        span.end();
-        return undefined;
-      }
-      await applyRunTimeoutsOnClient(client, runId, now, {
-        runTimeoutMs: input.runTimeoutMs,
-        executionTimeoutMs: input.executionTimeoutMs,
-      });
-      await client.query("commit");
-      span.setAttributes({ "dee.run.id": runId });
-      span.end();
-      return { runId };
-    } catch (error) {
-      broken = !(await rollbackQuietly(client));
-      span.recordError(error);
-      span.end();
-      throw error;
-    } finally {
-      client.release(broken);
-    }
+    throw error;
   }
 
   async function requestStart(
     namespaceId: string,
-    request: StartRunInput,
+    input: StartRunInput,
   ): Promise<StartRunResult | PendingStartResult> {
-    const input: StartRunInput = { ...request, input: payloadCodec.encode(request.input ?? null) };
     if (
       options.workflows !== undefined &&
       options.workflows.get(input.workflowType) === undefined
@@ -1005,24 +871,52 @@ export function createRunService(pool: Pool, options: RunServiceOptions): RunSer
       throw new UnknownWorkflowTypeError(input.workflowType);
     }
     validateStartPolicies(input);
-    const now = clock.now();
-    const earlier = await findByKey(namespaceId, input, now);
-    if (earlier !== undefined) {
-      return earlier;
+    const request = {
+      ...input,
+      namespaceId,
+      input: input.input ?? null,
+      queueName: options.queueName,
+    };
+    const context = { now: clock.now(), codec: jsonCodec, payloadCodec };
+    const earlier = await findStartedRun(pool, request, context).catch(asApiConflict);
+    if (earlier?.kind === "existing") {
+      return { created: false, run: toDescription(await readRun(namespaceId, earlier.runId)) };
     }
-    const inserted = await insertRun(namespaceId, input, now);
-    if (inserted !== undefined && "pending" in inserted) {
-      return { created: false, pending: toPendingDescription(inserted.pending) };
+    const span = tracing.startSpan("workflow.start", {
+      parent: input.traceparent,
+      kind: "server",
+      attributes: { "dee.workflow.type": input.workflowType, "dee.namespace.id": namespaceId },
+    });
+    let outcome: StartRunOutcome;
+    try {
+      outcome = await startRun(
+        pool,
+        { ...request, traceparent: span.traceparent ?? null },
+        context,
+      );
+    } catch (error) {
+      span.recordError(error);
+      span.end();
+      return asApiConflict(error);
     }
-    if (inserted !== undefined) {
-      remember(runKey(inserted.runId), namespaceKey(namespaceId));
-      return { created: true, run: toDescription(await readRun(namespaceId, inserted.runId)) };
+    if (outcome.kind === "pending") {
+      span.setAttributes({ "dee.start.pending": outcome.pending.kind });
+      span.end();
+      return { created: false, pending: toPendingDescription(outcome.pending) };
     }
-    const raced = await findByKey(namespaceId, input, now);
-    if (raced === undefined) {
-      throw new Error("a start request was rejected as a duplicate but no run holds its key");
+    span.setAttributes(
+      outcome.kind === "created"
+        ? { "dee.run.id": outcome.runId }
+        : { "dee.start.duplicate": true },
+    );
+    span.end();
+    if (outcome.kind === "created") {
+      remember(runKey(outcome.runId), namespaceKey(namespaceId));
     }
-    return raced;
+    return {
+      created: outcome.kind === "created",
+      run: toDescription(await readRun(namespaceId, outcome.runId)),
+    };
   }
 
   return {
