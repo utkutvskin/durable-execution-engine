@@ -55,20 +55,36 @@ export interface InsertRunFields extends InsertRunInput {
 }
 
 /**
+ * The `run_started` event of a run: its search attributes only when there
+ * are any, its memo only when one was given.
+ */
+export function runStartedEvent(
+  workflowType: string,
+  input: unknown,
+  searchAttributes: SearchAttributes,
+  memo: unknown,
+): WorkflowEvent {
+  return {
+    type: "run_started",
+    workflowType,
+    input: input ?? null,
+    ...(Object.keys(searchAttributes).length === 0 ? {} : { searchAttributes }),
+    ...(memo === undefined ? {} : { memo }),
+  };
+}
+
+/**
  * Builds the one statement that writes a run row, its `run_started` event
  * and its first workflow task (`insert_run`). It returns no row when
  * `idempotencyKey` already holds a run in the namespace.
  */
 export function insertRunStatement(codec: Codec, fields: InsertRunFields): [string, unknown[]] {
-  const started: WorkflowEvent = {
-    type: "run_started",
-    workflowType: fields.workflowType,
-    input: fields.input ?? null,
-    ...(Object.keys(fields.searchAttributes).length === 0
-      ? {}
-      : { searchAttributes: fields.searchAttributes }),
-    ...(fields.memo === undefined ? {} : { memo: fields.memo }),
-  };
+  const started = runStartedEvent(
+    fields.workflowType,
+    fields.input,
+    fields.searchAttributes,
+    fields.memo,
+  );
   return [
     `select id, started_at from insert_run(
        $1, $2, $3::jsonb, $4, $5, $6::jsonb, $7::jsonb, $8, $9::uuid, $10, $11, $12, $13, $14::jsonb,
