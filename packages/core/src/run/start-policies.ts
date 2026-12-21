@@ -4,7 +4,8 @@ import { jsonCodec } from "../event-store/codec.ts";
 import { withTransaction } from "../db/transaction.ts";
 import { systemClock, type ClockSource } from "../workflow/sources.ts";
 import type { SearchAttributes } from "../visibility/search-attributes.ts";
-import { insertRunOnClient } from "./insert-run.ts";
+import { CURRENT_EVENT_VERSION } from "../event-store/event-version.ts";
+import { runStartedEvent } from "./insert-run.ts";
 
 /**
  * Debounces starts that share `key` in a namespace: the first start opens a
@@ -250,24 +251,20 @@ async function firePendingOnClient(
   row: PendingRow,
   singletonKey: string | undefined,
 ): Promise<string> {
-  const runId = await insertRunOnClient(client, codec, {
-    runId: row.id,
-    namespaceId: row.namespace_id,
-    workflowType: row.workflow_type,
-    input: row.input,
-    queueName: row.queue_name,
-    taskReason: row.kind,
-    runTimeoutMs: row.options.runTimeoutMs,
-    executionTimeoutMs: row.options.executionTimeoutMs,
-    searchAttributes: row.options.searchAttributes,
-    memo: row.options.memo,
-    priority: row.options.priority,
-    singletonKey,
-  });
-  if (runId === undefined) {
+  const started = runStartedEvent(
+    row.workflow_type,
+    row.input,
+    row.options.searchAttributes ?? {},
+    row.options.memo,
+  );
+  const fired = await client.query<{ run_id: string | null }>(
+    "select fire_pending_start($1, $2, $3, $4) as run_id",
+    [row.id, singletonKey ?? null, codec.encode(started), CURRENT_EVENT_VERSION],
+  );
+  const runId = fired.rows[0]?.run_id;
+  if (runId === undefined || runId === null) {
     throw new Error(`pending start ${row.id} could not insert its run`);
   }
-  await client.query("delete from pending_starts where id = $1", [row.id]);
   return runId;
 }
 
