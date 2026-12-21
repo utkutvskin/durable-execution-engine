@@ -47,7 +47,7 @@ Rules for changing the format:
 
 Reading is forward-compatible. An engine that reads an event written by a newer version drops the fields it does not know and keeps working. Only an event type it does not know at all is refused, with `UnsupportedEventError` naming the type and the version and telling you to upgrade the engine, instead of a schema error. In practice: during a rolling upgrade old and new workers can share a database as long as the new release did not add an event type; when it did, upgrade every worker before the new event type gets written (the release notes say when this applies).
 
-The engine writes the version explicitly. The SQL function `start_workflow` relies on the column default (1), so a release that raises `CURRENT_EVENT_VERSION` also ships a migration that moves the default.
+The engine writes the version explicitly. The SQL functions `start_run` and `fire_pending_start` default it to 1 when the caller passes none, as `start_workflow` does, so a release that raises `CURRENT_EVENT_VERSION` also ships a migration that moves those defaults.
 
 ## Deprecation
 
