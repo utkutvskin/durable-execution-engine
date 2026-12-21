@@ -109,6 +109,26 @@ function isSingletonRunOpen(error: unknown): error is { readonly detail?: string
   );
 }
 
+function existingRun(
+  runId: string,
+  storedWorkflowType: string | null,
+  storedInput: unknown,
+  request: StartRunRequest,
+  storedJson: string,
+  payloadCodec: PayloadCodec,
+): StartRunOutcome {
+  const sameRequest =
+    storedWorkflowType === request.workflowType &&
+    isDeepStrictEqual(
+      payloadCodec.decode(storedInput),
+      payloadCodec.decode(JSON.parse(storedJson)),
+    );
+  if (!sameRequest) {
+    throw new IdempotencyKeyConflictError(request.idempotencyKey ?? "", runId);
+  }
+  return { kind: "existing", runId };
+}
+
 function toOutcome(
   row: StartRunRow,
   request: StartRunRequest,
@@ -129,18 +149,47 @@ function toOutcome(
     };
   }
   if (row.outcome === "existing") {
-    const sameRequest =
-      row.stored_workflow_type === request.workflowType &&
-      isDeepStrictEqual(
-        payloadCodec.decode(row.stored_input),
-        payloadCodec.decode(JSON.parse(storedJson)),
-      );
-    if (!sameRequest) {
-      throw new IdempotencyKeyConflictError(request.idempotencyKey ?? "", row.run_id);
-    }
-    return { kind: "existing", runId: row.run_id };
+    return existingRun(
+      row.run_id,
+      row.stored_workflow_type,
+      row.stored_input,
+      request,
+      storedJson,
+      payloadCodec,
+    );
   }
   return { kind: "created", runId: row.run_id };
+}
+
+/**
+ * Reads the run `request.idempotencyKey` still maps to at `context.now`,
+ * checked the way `startRun` checks it, without writing anything: an
+ * `existing` outcome, or `undefined` when the request has no key or the key
+ * holds no live run. Rejects with `IdempotencyKeyConflictError` when the run
+ * was started by another request. A caller that must not do anything else
+ * for a repeated start (open a span, for example) asks this first.
+ */
+export async function findStartedRun(
+  db: StartRunExecutor,
+  request: StartRunRequest,
+  context: StartRunContext,
+): Promise<StartRunOutcome | undefined> {
+  if (request.idempotencyKey === undefined) {
+    return undefined;
+  }
+  const payloadCodec = context.payloadCodec ?? identityPayloadCodec;
+  const storedJson = JSON.stringify(payloadCodec.encode(request.input ?? null) ?? null);
+  const found = await db.query<{ id: string; workflow_type: string; input: unknown }>(
+    `select id, workflow_type, input from workflow_runs
+     where namespace_id = $1 and idempotency_key = $2
+       and (idempotency_expires_at is null or idempotency_expires_at > $3)`,
+    [request.namespaceId, request.idempotencyKey, context.now],
+  );
+  const row = found.rows[0];
+  if (row === undefined) {
+    return undefined;
+  }
+  return existingRun(row.id, row.workflow_type, row.input, request, storedJson, payloadCodec);
 }
 
 /**

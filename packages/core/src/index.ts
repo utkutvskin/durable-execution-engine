@@ -551,6 +551,7 @@ export type {
 export {
   IdempotencyKeyConflictError,
   SINGLETON_RUN_OPEN_SQLSTATE,
+  findStartedRun,
   startRun,
 } from "./run/start-run.ts";
 export type {

@@ -8,6 +8,7 @@ import { InvalidPriorityError } from "./priority.ts";
 import { InvalidStartPolicyError, SingletonRunOpenError } from "./start-policies.ts";
 import {
   IdempotencyKeyConflictError,
+  findStartedRun,
   startRun,
   type StartRunExecutor,
   type StartRunRequest,
@@ -190,5 +191,27 @@ describe("startRun", () => {
        union all select 1 from pending_starts where workflow_type = 'rolled-back'`,
     );
     expect(left.rowCount).toBe(0);
+  });
+
+  it("finds the run a live idempotency key maps to without writing, and none after its TTL", async () => {
+    const keyed = request({
+      workflowType: "lookup",
+      idempotencyKey: "look-1",
+      idempotencyTtlMs: 1000,
+    });
+    expect(await findStartedRun(database.pool, keyed, { now: NOW })).toBeUndefined();
+    const first = await startRun(database.pool, keyed, { now: NOW });
+    const { executor, statements } = counting();
+    expect(await findStartedRun(executor, keyed, { now: NOW })).toEqual({
+      kind: "existing",
+      runId: first.kind === "created" ? first.runId : "",
+    });
+    expect(statements.every((text) => text.trimStart().startsWith("select"))).toBe(true);
+    await expect(
+      findStartedRun(database.pool, { ...keyed, input: { n: 2 } }, { now: NOW }),
+    ).rejects.toBeInstanceOf(IdempotencyKeyConflictError);
+    const later = new Date(NOW.getTime() + 1000);
+    expect(await findStartedRun(database.pool, keyed, { now: later })).toBeUndefined();
+    expect(await findStartedRun(database.pool, request({}), { now: NOW })).toBeUndefined();
   });
 });
