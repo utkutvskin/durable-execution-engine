@@ -7,6 +7,8 @@
 import { Attributes } from '@opentelemetry/api';
 import { Pool } from 'pg';
 import { PoolClient } from 'pg';
+import type { QueryResult } from 'pg';
+import type { QueryResultRow } from 'pg';
 import { SpanExporter } from '@opentelemetry/sdk-trace-base';
 import { SpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { Tracer } from '@opentelemetry/api';
@@ -34,9 +36,6 @@ export interface AddDeadLetterInput {
     // (undocumented)
     readonly stepId: string;
 }
-
-// @public
-export function admitStartOnClient(client: PoolClient, request: StartRequest, policies: StartPolicies, now: Date, codec?: Codec): Promise<StartAdmission>;
 
 // @public
 export const ALL_DEQUEUE_FEATURES: DequeueFeatures;
@@ -1309,6 +1308,9 @@ export interface FailRunCommand {
 export function findCurrentRun(pool: Pool, firstRunId: string): Promise<ChainRun | undefined>;
 
 // @public
+export function findStartedRun(db: StartRunExecutor, request: StartRunRequest, context: StartRunContext): Promise<StartRunOutcome | undefined>;
+
+// @public
 export interface FiredTimer {
     // (undocumented)
     readonly fireAt: Date;
@@ -1776,9 +1778,6 @@ export type LiveAdvance = {
 } | {
     readonly status: "diverged";
 };
-
-// @public
-export function liveIdempotencyKeyCondition(nowParameter: number): string;
 
 // @public
 export interface LiveSession {
@@ -2562,9 +2561,6 @@ export interface ReleasedWorkerClaims {
     // (undocumented)
     readonly workerId: string;
 }
-
-// @public
-export function releaseExpiredIdempotencyKeyOnClient(client: PoolClient, namespaceId: string, idempotencyKey: string, now: Date): Promise<void>;
 
 // @public
 export interface ReplayableWorkflow {
@@ -3457,6 +3453,9 @@ export interface SignalWorkflowInput extends EmbeddedOptions {
 export const silentLogger: Logger;
 
 // @public
+export const SINGLETON_RUN_OPEN_SQLSTATE = "DEE02";
+
+// @public
 export class SingletonRunOpenError extends Error {
     constructor(key: string, runId: string | undefined);
     // (undocumented)
@@ -3493,15 +3492,6 @@ export interface StalledRunOptions {
     // (undocumented)
     readonly queueName: string;
 }
-
-// @public
-export type StartAdmission = {
-    readonly kind: "start";
-    readonly singletonKey?: string;
-} | {
-    readonly kind: "pending";
-    readonly pending: PendingStart;
-};
 
 // @public
 export interface StartBatchInput {
@@ -3559,15 +3549,46 @@ export interface StartPolicies {
 }
 
 // @public
-export interface StartRequest {
+export function startRun(db: StartRunExecutor, request: StartRunRequest, context: StartRunContext): Promise<StartRunOutcome>;
+
+// @public
+export interface StartRunContext {
     // (undocumented)
-    readonly input: unknown;
+    readonly codec?: Codec | undefined;
+    // (undocumented)
+    readonly now: Date;
+    // (undocumented)
+    readonly payloadCodec?: PayloadCodec | undefined;
+}
+
+// @public
+export interface StartRunExecutor {
+    // (undocumented)
+    query<Row extends QueryResultRow>(text: string, values: unknown[]): Promise<QueryResult<Row>>;
+}
+
+// @public
+export type StartRunOutcome = {
+    readonly kind: "created";
+    readonly runId: string;
+} | {
+    readonly kind: "existing";
+    readonly runId: string;
+} | {
+    readonly kind: "pending";
+    readonly pending: PendingStart;
+};
+
+// @public
+export interface StartRunRequest extends StartPolicies, PendingRunOptions {
+    // (undocumented)
+    readonly input?: unknown;
     // (undocumented)
     readonly namespaceId: string;
     // (undocumented)
-    readonly options: PendingRunOptions;
-    // (undocumented)
     readonly queueName: string;
+    // (undocumented)
+    readonly traceparent?: string | null | undefined;
     // (undocumented)
     readonly workflowType: string;
 }
@@ -3601,21 +3622,26 @@ export function startWorkflow(client: PoolClient, input: StartWorkflowInput): Pr
 
 // @public
 export interface StartWorkflowInput extends EmbeddedOptions {
+    readonly clock?: ClockSource | undefined;
+    readonly debounce?: DebounceStart | undefined;
     // (undocumented)
     readonly executionTimeoutMs?: number | undefined;
     // (undocumented)
     readonly idempotencyKey?: string | undefined;
+    readonly idempotencyTtlMs?: number | undefined;
     // (undocumented)
     readonly input?: unknown;
     readonly memo?: unknown;
     // (undocumented)
     readonly namespace?: string | undefined;
+    readonly payloadCodec?: PayloadCodec | undefined;
     readonly priority?: number | undefined;
     // (undocumented)
     readonly queueName?: string | undefined;
     // (undocumented)
     readonly runTimeoutMs?: number | undefined;
     readonly searchAttributes?: SearchAttributes | undefined;
+    readonly singleton?: SingletonStart | undefined;
     // (undocumented)
     readonly workflowType: string;
 }
@@ -3624,6 +3650,8 @@ export interface StartWorkflowInput extends EmbeddedOptions {
 export interface StartWorkflowResult {
     // (undocumented)
     readonly created: boolean;
+    // (undocumented)
+    readonly pending?: PendingStart;
     // (undocumented)
     readonly runId: string;
 }
@@ -4650,25 +4678,24 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/demo/demo-types.d.ts:39:5 - (ae-undocumented) Missing documentation for "log".
 // dist/demo/demo-types.d.ts:46:5 - (ae-undocumented) Missing documentation for "ok".
 // dist/demo/demo-types.d.ts:47:5 - (ae-undocumented) Missing documentation for "problem".
-// dist/embedded/transactional.d.ts:28:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
-// dist/embedded/transactional.d.ts:29:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/embedded/transactional.d.ts:41:5 - (ae-undocumented) Missing documentation for "schema".
-// dist/embedded/transactional.d.ts:42:5 - (ae-undocumented) Missing documentation for "codec".
+// dist/embedded/transactional.d.ts:35:5 - (ae-undocumented) Missing documentation for "schema".
+// dist/embedded/transactional.d.ts:36:5 - (ae-undocumented) Missing documentation for "codec".
 // dist/embedded/transactional.d.ts:51:5 - (ae-undocumented) Missing documentation for "workflowType".
 // dist/embedded/transactional.d.ts:52:5 - (ae-undocumented) Missing documentation for "input".
 // dist/embedded/transactional.d.ts:53:5 - (ae-undocumented) Missing documentation for "namespace".
 // dist/embedded/transactional.d.ts:54:5 - (ae-undocumented) Missing documentation for "queueName".
 // dist/embedded/transactional.d.ts:55:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
-// dist/embedded/transactional.d.ts:56:5 - (ae-undocumented) Missing documentation for "runTimeoutMs".
-// dist/embedded/transactional.d.ts:57:5 - (ae-undocumented) Missing documentation for "executionTimeoutMs".
-// dist/embedded/transactional.d.ts:70:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/embedded/transactional.d.ts:71:5 - (ae-undocumented) Missing documentation for "created".
-// dist/embedded/transactional.d.ts:78:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/embedded/transactional.d.ts:79:5 - (ae-undocumented) Missing documentation for "signalName".
-// dist/embedded/transactional.d.ts:80:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/embedded/transactional.d.ts:81:5 - (ae-undocumented) Missing documentation for "signalId".
-// dist/embedded/transactional.d.ts:87:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/embedded/transactional.d.ts:88:5 - (ae-undocumented) Missing documentation for "reason".
+// dist/embedded/transactional.d.ts:62:5 - (ae-undocumented) Missing documentation for "runTimeoutMs".
+// dist/embedded/transactional.d.ts:63:5 - (ae-undocumented) Missing documentation for "executionTimeoutMs".
+// dist/embedded/transactional.d.ts:82:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/embedded/transactional.d.ts:83:5 - (ae-undocumented) Missing documentation for "created".
+// dist/embedded/transactional.d.ts:84:5 - (ae-undocumented) Missing documentation for "pending".
+// dist/embedded/transactional.d.ts:91:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/embedded/transactional.d.ts:92:5 - (ae-undocumented) Missing documentation for "signalName".
+// dist/embedded/transactional.d.ts:93:5 - (ae-undocumented) Missing documentation for "payload".
+// dist/embedded/transactional.d.ts:94:5 - (ae-undocumented) Missing documentation for "signalId".
+// dist/embedded/transactional.d.ts:100:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/embedded/transactional.d.ts:101:5 - (ae-undocumented) Missing documentation for "reason".
 // dist/event-store/codec.d.ts:9:5 - (ae-undocumented) Missing documentation for "encode".
 // dist/event-store/codec.d.ts:10:5 - (ae-undocumented) Missing documentation for "decode".
 // dist/event-store/errors.d.ts:8:5 - (ae-undocumented) Missing documentation for "runId".
@@ -5122,22 +5149,22 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/retry/timeout.d.ts:50:5 - (ae-undocumented) Missing documentation for "heartbeat".
 // dist/run/errors.d.ts:9:5 - (ae-undocumented) Missing documentation for "from".
 // dist/run/errors.d.ts:10:5 - (ae-undocumented) Missing documentation for "attempted".
-// dist/run/insert-run.d.ts:10:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/run/insert-run.d.ts:11:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/run/insert-run.d.ts:12:5 - (ae-undocumented) Missing documentation for "input".
-// dist/run/insert-run.d.ts:13:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/run/insert-run.d.ts:14:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
-// dist/run/insert-run.d.ts:15:5 - (ae-undocumented) Missing documentation for "runTimeoutMs".
-// dist/run/insert-run.d.ts:16:5 - (ae-undocumented) Missing documentation for "executionTimeoutMs".
-// dist/run/insert-run.d.ts:17:5 - (ae-undocumented) Missing documentation for "taskReason".
-// dist/run/insert-run.d.ts:18:5 - (ae-undocumented) Missing documentation for "searchAttributes".
-// dist/run/insert-run.d.ts:19:5 - (ae-undocumented) Missing documentation for "memo".
-// dist/run/insert-run.d.ts:20:5 - (ae-undocumented) Missing documentation for "priority".
-// dist/run/insert-run.d.ts:32:5 - (ae-undocumented) Missing documentation for "id".
-// dist/run/insert-run.d.ts:33:5 - (ae-undocumented) Missing documentation for "started_at".
-// dist/run/insert-run.d.ts:41:5 - (ae-undocumented) Missing documentation for "searchAttributes".
-// dist/run/insert-run.d.ts:42:5 - (ae-undocumented) Missing documentation for "priority".
-// dist/run/insert-run.d.ts:43:5 - (ae-undocumented) Missing documentation for "traceparent".
+// dist/run/insert-run.d.ts:11:5 - (ae-undocumented) Missing documentation for "namespaceId".
+// dist/run/insert-run.d.ts:12:5 - (ae-undocumented) Missing documentation for "workflowType".
+// dist/run/insert-run.d.ts:13:5 - (ae-undocumented) Missing documentation for "input".
+// dist/run/insert-run.d.ts:14:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/run/insert-run.d.ts:15:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
+// dist/run/insert-run.d.ts:16:5 - (ae-undocumented) Missing documentation for "runTimeoutMs".
+// dist/run/insert-run.d.ts:17:5 - (ae-undocumented) Missing documentation for "executionTimeoutMs".
+// dist/run/insert-run.d.ts:18:5 - (ae-undocumented) Missing documentation for "taskReason".
+// dist/run/insert-run.d.ts:19:5 - (ae-undocumented) Missing documentation for "searchAttributes".
+// dist/run/insert-run.d.ts:20:5 - (ae-undocumented) Missing documentation for "memo".
+// dist/run/insert-run.d.ts:21:5 - (ae-undocumented) Missing documentation for "priority".
+// dist/run/insert-run.d.ts:33:5 - (ae-undocumented) Missing documentation for "id".
+// dist/run/insert-run.d.ts:34:5 - (ae-undocumented) Missing documentation for "started_at".
+// dist/run/insert-run.d.ts:42:5 - (ae-undocumented) Missing documentation for "searchAttributes".
+// dist/run/insert-run.d.ts:43:5 - (ae-undocumented) Missing documentation for "priority".
+// dist/run/insert-run.d.ts:44:5 - (ae-undocumented) Missing documentation for "traceparent".
 // dist/run/priority.d.ts:17:5 - (ae-undocumented) Missing documentation for "priority".
 // dist/run/projection.d.ts:7:5 - (ae-undocumented) Missing documentation for "state".
 // dist/run/projection.d.ts:8:5 - (ae-undocumented) Missing documentation for "input".
@@ -5166,16 +5193,22 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/run/start-policies.d.ts:65:5 - (ae-undocumented) Missing documentation for "startCount".
 // dist/run/start-policies.d.ts:84:5 - (ae-undocumented) Missing documentation for "key".
 // dist/run/start-policies.d.ts:85:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/run/start-policies.d.ts:108:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/run/start-policies.d.ts:109:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/run/start-policies.d.ts:110:5 - (ae-undocumented) Missing documentation for "input".
-// dist/run/start-policies.d.ts:111:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/run/start-policies.d.ts:112:5 - (ae-undocumented) Missing documentation for "options".
-// dist/run/start-policies.d.ts:142:5 - (ae-undocumented) Missing documentation for "debounced".
-// dist/run/start-policies.d.ts:143:5 - (ae-undocumented) Missing documentation for "singletons".
-// dist/run/start-policies.d.ts:150:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/run/start-policies.d.ts:151:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/run/start-policies.d.ts:152:5 - (ae-undocumented) Missing documentation for "batchSize".
+// dist/run/start-policies.d.ts:98:5 - (ae-undocumented) Missing documentation for "debounced".
+// dist/run/start-policies.d.ts:99:5 - (ae-undocumented) Missing documentation for "singletons".
+// dist/run/start-policies.d.ts:106:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/run/start-policies.d.ts:107:5 - (ae-undocumented) Missing documentation for "codec".
+// dist/run/start-policies.d.ts:108:5 - (ae-undocumented) Missing documentation for "batchSize".
+// dist/run/start-run.d.ts:15:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
+// dist/run/start-run.d.ts:16:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/run/start-run.d.ts:24:5 - (ae-undocumented) Missing documentation for "query".
+// dist/run/start-run.d.ts:33:5 - (ae-undocumented) Missing documentation for "namespaceId".
+// dist/run/start-run.d.ts:34:5 - (ae-undocumented) Missing documentation for "workflowType".
+// dist/run/start-run.d.ts:35:5 - (ae-undocumented) Missing documentation for "input".
+// dist/run/start-run.d.ts:36:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/run/start-run.d.ts:37:5 - (ae-undocumented) Missing documentation for "traceparent".
+// dist/run/start-run.d.ts:46:5 - (ae-undocumented) Missing documentation for "now".
+// dist/run/start-run.d.ts:47:5 - (ae-undocumented) Missing documentation for "codec".
+// dist/run/start-run.d.ts:48:5 - (ae-undocumented) Missing documentation for "payloadCodec".
 // dist/schedules/cron.d.ts:12:5 - (ae-undocumented) Missing documentation for "expression".
 // dist/schedules/cron.d.ts:13:5 - (ae-undocumented) Missing documentation for "timeZone".
 // dist/schedules/cron.d.ts:14:5 - (ae-undocumented) Missing documentation for "minutes".
