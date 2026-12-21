@@ -548,6 +548,18 @@ export type {
   StartRequest,
 } from "./run/start-policies.ts";
 
+export {
+  IdempotencyKeyConflictError,
+  SINGLETON_RUN_OPEN_SQLSTATE,
+  startRun,
+} from "./run/start-run.ts";
+export type {
+  StartRunContext,
+  StartRunExecutor,
+  StartRunOutcome,
+  StartRunRequest,
+} from "./run/start-run.ts";
+
 export type { NamespaceQuota, NamespaceUsage, QuotaStore } from "./quota/quota-store.ts";
 
 export {
@@ -614,7 +626,6 @@ export type { MigrateOptions, Migration } from "./db/migrator.ts";
 export {
   DEFAULT_EMBEDDED_NAMESPACE,
   DEFAULT_EMBEDDED_QUEUE,
-  IdempotencyKeyConflictError,
   NoOpenTransactionError,
   cancelWorkflow,
   signalWorkflow,

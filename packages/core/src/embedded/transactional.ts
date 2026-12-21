@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { PoolClient } from "pg";
 import { jsonCodec, type Codec } from "../event-store/codec.ts";
 import { insertRunOnClient } from "../run/insert-run.ts";
+import { IdempotencyKeyConflictError } from "../run/start-run.ts";
 import { signalRunOnClient, type SignalReceipt } from "../signals/signal-service.ts";
 import { cancelRunOnClient, type CancelReceipt } from "../cancellation/run-control.ts";
 
@@ -32,24 +33,6 @@ export class NoOpenTransactionError extends Error {
       "the client has no open transaction: call `begin` before starting, signalling or cancelling a workflow on it",
     );
     this.name = "NoOpenTransactionError";
-  }
-}
-
-/**
- * Raised when `startWorkflow` reuses an idempotency key that already
- * started a run of a different workflow type or with a different input.
- */
-export class IdempotencyKeyConflictError extends Error {
-  readonly idempotencyKey: string;
-  readonly runId: string;
-
-  constructor(idempotencyKey: string, runId: string) {
-    super(
-      `idempotency key "${idempotencyKey}" already started run "${runId}" with a different workflow type or input`,
-    );
-    this.name = "IdempotencyKeyConflictError";
-    this.idempotencyKey = idempotencyKey;
-    this.runId = runId;
   }
 }
 

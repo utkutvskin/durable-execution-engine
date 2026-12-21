@@ -7,8 +7,8 @@ import {
 } from "../db/test-harness.ts";
 import { RunNotFoundError, RunNotOpenError } from "../signals/signal-service.ts";
 import { RunAlreadyClosedError } from "../cancellation/run-control.ts";
+import { IdempotencyKeyConflictError } from "../run/start-run.ts";
 import {
-  IdempotencyKeyConflictError,
   NoOpenTransactionError,
   cancelWorkflow,
   signalWorkflow,
