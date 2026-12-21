@@ -211,6 +211,62 @@ describe("start policies", () => {
     );
   });
 
+  it("fires a debounced start with the priority, search attributes, memo and timeouts it was recorded with", async () => {
+    const clock = movableClock();
+    const firer = createPendingStartFirer(database.pool, { clock });
+    const recorded = await startRun(
+      database.pool,
+      {
+        namespaceId,
+        workflowType: "deb-options",
+        input: { n: 1 },
+        queueName: "default",
+        debounce: { key: "options-1", windowMs: 1000 },
+        priority: -3,
+        searchAttributes: { customerId: "c-9" },
+        memo: null,
+        runTimeoutMs: 5000,
+      },
+      { now: clock.now() },
+    );
+    const runId = recorded.kind === "pending" ? recorded.pending.runId : "";
+    clock.advance(1000);
+    expect((await firer.fireDue()).debounced).toEqual([runId]);
+    const run = await database.pool.query<{
+      priority: number;
+      search_attributes: unknown;
+      memo: unknown;
+      run_timeout_ms: string;
+    }>(
+      "select priority, search_attributes, memo, run_timeout_ms from workflow_runs where id = $1",
+      [runId],
+    );
+    expect(run.rows).toEqual([
+      {
+        priority: -3,
+        search_attributes: { customerId: "c-9" },
+        memo: null,
+        run_timeout_ms: "5000",
+      },
+    ]);
+    const started = await database.pool.query<{ payload: unknown }>(
+      "select payload from run_events where run_id = $1 and sequence_number = 1",
+      [runId],
+    );
+    expect(started.rows[0]?.payload).toEqual({
+      type: "run_started",
+      workflowType: "deb-options",
+      input: { n: 1 },
+      searchAttributes: { customerId: "c-9" },
+      memo: null,
+    });
+    const timers = await database.pool.query<{ timer_id: string }>(
+      "select timer_id from timers where run_id = $1",
+      [runId],
+    );
+    expect(timers.rows).toEqual([{ timer_id: "run-timeout" }]);
+  });
+
   it("refuses malformed and unsupported combinations of policies", () => {
     const invalid: StartPolicies[] = [
       { idempotencyTtlMs: 1000 },
