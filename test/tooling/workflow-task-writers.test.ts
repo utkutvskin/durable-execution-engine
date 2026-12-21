@@ -13,7 +13,7 @@ const FRESH_RUN_CREATORS = [
   "packages/core/src/schedules/schedule-manager.ts",
 ];
 
-const FRESH_RUN_FUNCTIONS = ["insert_run", "start_workflow"];
+const FRESH_RUN_FUNCTIONS = ["insert_run"];
 
 const ENQUEUE_FUNCTIONS = new Set(["enqueue_workflow_task", "requeue_task"]);
 

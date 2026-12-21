@@ -48,6 +48,7 @@ describe("converting run_events to a partitioned table", () => {
     pool = database.pool;
     expect(await migrateDown(pool, undefined, 13)).toEqual([
       "0049_drop_dequeue_lane_namespaces",
+      "0050_start_run",
       "0048_open_dequeue_lanes",
       "0047_read_step_start",
       "0046_drop_pending_workflow_task_trigger",
@@ -149,6 +150,7 @@ describe("converting run_events to a partitioned table", () => {
       "0047_read_step_start",
       "0048_open_dequeue_lanes",
       "0049_drop_dequeue_lane_namespaces",
+      "0050_start_run",
     ]);
 
     expect(await count("select count(*) from run_events")).toBe(eventsBefore);
