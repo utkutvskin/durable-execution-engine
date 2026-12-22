@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { createPool, defineStep, defineWorkflow, type Pool } from "@dee/core";
+import { createPool, defineStep, defineWorkflow, type DatabaseUrlEnv, type Pool } from "@dee/core";
 import { createRunService } from "../../../api/src/index.ts";
 import { createCountingPool } from "../../../core/src/db/statement-counter.ts";
 import { createIsolatedDatabase } from "../../../core/src/db/test-harness.ts";
@@ -203,15 +203,16 @@ async function measure(
 
 /**
  * Runs the engine path benchmark against a fresh, migrated schema on the
- * database `DATABASE_URL` points at, and drops the schema afterwards. Every
+ * database `env` names (`process.env` unless given), and drops the schema afterwards. Every
  * run goes through what a deployment runs: `createRunService().startRun`,
  * then `startEngine` deciding and executing its steps.
  */
 export async function runEngineBenchmark(
   config: EngineBenchmarkConfig = DEFAULT_ENGINE_BENCHMARK_CONFIG,
+  env: DatabaseUrlEnv = process.env,
 ): Promise<EngineBenchmarkResult> {
-  const database = await createIsolatedDatabase();
-  const pool = createPool(process.env, {
+  const database = await createIsolatedDatabase(env);
+  const pool = createPool(env, {
     schema: database.schema,
     max: config.poolSize,
     idleTimeoutMillis: 0,
