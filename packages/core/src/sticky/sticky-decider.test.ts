@@ -282,3 +282,84 @@ describe("sticky decider", () => {
     });
   });
 });
+
+describe("a cached session whose last decision was recorded differently by another worker", () => {
+  async function decideOnRecording(
+    handler: WorkflowHandler<null>,
+    recorded: readonly WorkflowEvent[],
+  ): Promise<{ readonly cached: unknown; readonly cold: unknown }> {
+    const decider = newDecider();
+    const history: WorkflowEvent[] = [started("w", null)];
+    await decider.decide(RUN, handler, null, history);
+    history.push(...recorded);
+    const refusal = (error: unknown): unknown =>
+      error instanceof Error ? { name: error.name, message: error.message } : error;
+    const cached = await decider
+      .decide(RUN, handler, null, history)
+      .then(({ decision }) => decision, refusal);
+    const cold = await runDecisionLoop(handler, null, history, options).catch(refusal);
+    return { cached, cold };
+  }
+
+  it.fails("refuses a step recorded with another type", async () => {
+    const { cached, cold } = await decideOnRecording(
+      async (ctx) => ctx.step("charge", { amount: 1 }),
+      [{ type: "step_scheduled", stepId: "step-1", stepType: "refund", input: { amount: 1 } }],
+    );
+    expect(cold).toMatchObject({ name: "NonDeterminismError" });
+    expect(cached).toEqual(cold);
+  });
+
+  it.fails("refuses a step recorded with another input", async () => {
+    const { cached, cold } = await decideOnRecording(
+      async (ctx) => ctx.step("charge", { amount: 1 }),
+      [{ type: "step_scheduled", stepId: "step-1", stepType: "charge", input: { amount: 2 } }],
+    );
+    expect(cold).toMatchObject({ name: "NonDeterminismError" });
+    expect(cached).toEqual(cold);
+  });
+
+  it.fails("refuses commands recorded in another order", async () => {
+    const { cached, cold } = await decideOnRecording(
+      async (ctx) => Promise.all([ctx.step("charge", null), ctx.sleep(5)]),
+      [
+        { type: "timer_started", timerId: "timer-1", fireAt: "2026-01-01T00:00:00.005Z" },
+        { type: "step_scheduled", stepId: "step-1", stepType: "charge", input: null },
+      ],
+    );
+    expect(cold).toMatchObject({ name: "NonDeterminismError" });
+    expect(cached).toEqual(cold);
+  });
+
+  it.fails("answers ctx.now() with the time that was recorded, not the one it gave out", async () => {
+    const recordedAt = "2026-01-01T00:00:07.000Z";
+    const { cached, cold } = await decideOnRecording(
+      async (ctx) => {
+        const now = ctx.now().toISOString();
+        await ctx.waitForSignal("go");
+        return now;
+      },
+      [
+        { type: "time_recorded", time: recordedAt },
+        { type: "signal_received", signalName: "go", payload: null },
+      ],
+    );
+    expect(cold).toMatchObject({ outcome: "completed", result: recordedAt });
+    expect(cached).toEqual(cold);
+  });
+
+  it("keeps a session whose step input was recorded as canonical JSON", async () => {
+    const decider = newDecider();
+    const handler: WorkflowHandler<null> = async (ctx) =>
+      ctx.step("charge", { note: undefined, at: new Date("2026-01-01T00:00:00.000Z"), amount: 1 });
+    const history: WorkflowEvent[] = [started("w", null)];
+    await decider.decide(RUN, handler, null, history);
+    history.push({
+      type: "step_scheduled",
+      stepId: "step-1",
+      stepType: "charge",
+      input: { amount: 1, at: "2026-01-01T00:00:00.000Z" },
+    });
+    expect((await decider.decide(RUN, handler, null, history)).source).toBe("cache");
+  });
+});
