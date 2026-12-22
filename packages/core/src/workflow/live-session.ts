@@ -13,7 +13,13 @@ import {
 import { queryNameOf, signalNameOf, stepTypeOf } from "./define-signal.ts";
 import { toRecordedError } from "./error-serialization.ts";
 import { StepFailedError, sleepDurationError } from "./errors.ts";
-import { createCommandMatcher, recordedCommandOf } from "./command-matcher.ts";
+import { commandToEvent } from "./command-events.ts";
+import {
+  createCommandMatcher,
+  recordedCommandOf,
+  sameCommand,
+  type CommandShape,
+} from "./command-matcher.ts";
 import { createContextValues } from "./context-values.ts";
 import { guardAgainstForbiddenApis, runUnguarded } from "./sandbox.ts";
 
@@ -71,6 +77,14 @@ function isSupportedEvent(event: WorkflowEvent): boolean {
     default:
       return false;
   }
+}
+
+function commandShapesOf(events: readonly WorkflowEvent[]): CommandShape[] {
+  return events.flatMap((event) => recordedCommandOf(event) ?? []);
+}
+
+function timesOf(events: readonly WorkflowEvent[]): string[] {
+  return events.flatMap((event) => (event.type === "time_recorded" ? [event.time] : []));
 }
 
 /**
@@ -286,24 +300,15 @@ export function createLiveSession<TInput, TResult>(
   };
 
   function emittedAreRecorded(slice: readonly WorkflowEvent[]): boolean {
-    const emittedTimes = emitted.filter((command) => command.type === "record_time").length;
-    const recordedNow = slice.filter((event) => event.type === "time_recorded").length;
-    if (recordedNow < emittedTimes) {
-      return false;
-    }
-    return emitted.every((command) => {
-      if (command.type === "schedule_step") {
-        return slice.some(
-          (event) => event.type === "step_scheduled" && event.stepId === command.stepId,
-        );
-      }
-      if (command.type === "start_timer") {
-        return slice.some(
-          (event) => event.type === "timer_started" && event.timerId === command.timerId,
-        );
-      }
-      return true;
-    });
+    const emittedEvents = emitted.map(commandToEvent);
+    const recordedShapes = commandShapesOf(slice);
+    const recordedTimesNow = timesOf(slice);
+    return (
+      commandShapesOf(emittedEvents).every((shape, position) => {
+        const recorded = recordedShapes[position];
+        return recorded !== undefined && sameCommand(recorded, shape);
+      }) && timesOf(emittedEvents).every((time, position) => recordedTimesNow[position] === time)
+    );
   }
 
   function buildDecision(): DecisionResult {

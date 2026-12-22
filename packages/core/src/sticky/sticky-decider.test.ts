@@ -301,7 +301,7 @@ describe("a cached session whose last decision was recorded differently by anoth
     return { cached, cold };
   }
 
-  it.fails("refuses a step recorded with another type", async () => {
+  it("refuses a step recorded with another type", async () => {
     const { cached, cold } = await decideOnRecording(
       async (ctx) => ctx.step("charge", { amount: 1 }),
       [{ type: "step_scheduled", stepId: "step-1", stepType: "refund", input: { amount: 1 } }],
@@ -310,7 +310,7 @@ describe("a cached session whose last decision was recorded differently by anoth
     expect(cached).toEqual(cold);
   });
 
-  it.fails("refuses a step recorded with another input", async () => {
+  it("refuses a step recorded with another input", async () => {
     const { cached, cold } = await decideOnRecording(
       async (ctx) => ctx.step("charge", { amount: 1 }),
       [{ type: "step_scheduled", stepId: "step-1", stepType: "charge", input: { amount: 2 } }],
@@ -319,7 +319,7 @@ describe("a cached session whose last decision was recorded differently by anoth
     expect(cached).toEqual(cold);
   });
 
-  it.fails("refuses commands recorded in another order", async () => {
+  it("refuses commands recorded in another order", async () => {
     const { cached, cold } = await decideOnRecording(
       async (ctx) => Promise.all([ctx.step("charge", null), ctx.sleep(5)]),
       [
@@ -331,7 +331,7 @@ describe("a cached session whose last decision was recorded differently by anoth
     expect(cached).toEqual(cold);
   });
 
-  it.fails("answers ctx.now() with the time that was recorded, not the one it gave out", async () => {
+  it("answers ctx.now() with the time that was recorded, not the one it gave out", async () => {
     const recordedAt = "2026-01-01T00:00:07.000Z";
     const { cached, cold } = await decideOnRecording(
       async (ctx) => {
