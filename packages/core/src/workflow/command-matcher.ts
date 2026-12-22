@@ -71,7 +71,12 @@ function describe(shape: CommandShape): { readonly stepType: string; readonly in
   }
 }
 
-function sameCommand(recorded: CommandShape, issued: CommandShape): boolean {
+/**
+ * Whether the command `issued` by the workflow code is the one the history
+ * `recorded`: the same kind and id, and the same type, input, duration or
+ * event key. Inputs are compared as the event log stores them.
+ */
+export function sameCommand(recorded: CommandShape, issued: CommandShape): boolean {
   if (recorded.kind !== issued.kind || recorded.id !== issued.id) {
     return false;
   }
