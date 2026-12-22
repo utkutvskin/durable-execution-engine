@@ -1,0 +1,223 @@
+{
+  "format": "dee.history",
+  "formatVersion": 1,
+  "runId": "f2e2c59d-2336-4464-87bd-44456a0eccd5",
+  "workflowType": "gate-live",
+  "exportedAt": "2026-12-22T09:06:26.513Z",
+  "events": [
+    {
+      "sequenceNumber": 1,
+      "createdAt": "2026-12-22T09:06:25.859Z",
+      "version": 1,
+      "event": {
+        "type": "run_started",
+        "workflowType": "gate-live",
+        "input": {
+          "orderId": "order-4"
+        }
+      }
+    },
+    {
+      "sequenceNumber": 2,
+      "createdAt": "2026-12-22T09:06:25.909Z",
+      "version": 1,
+      "event": {
+        "type": "step_scheduled",
+        "stepId": "step-1",
+        "stepType": "gate.label",
+        "input": {
+          "orderId": "order-4"
+        }
+      }
+    },
+    {
+      "sequenceNumber": 3,
+      "createdAt": "2026-12-22T09:06:25.909Z",
+      "version": 1,
+      "event": {
+        "type": "step_scheduled",
+        "stepId": "step-2",
+        "stepType": "gate.count",
+        "input": {
+          "round": 2
+        }
+      }
+    },
+    {
+      "sequenceNumber": 4,
+      "createdAt": "2026-12-22T09:06:25.927Z",
+      "version": 1,
+      "event": {
+        "type": "step_completed",
+        "stepId": "step-1",
+        "result": "label-order-4"
+      }
+    },
+    {
+      "sequenceNumber": 5,
+      "createdAt": "2026-12-22T09:06:25.928Z",
+      "version": 1,
+      "event": {
+        "type": "step_completed",
+        "stepId": "step-2",
+        "result": 2
+      }
+    },
+    {
+      "sequenceNumber": 6,
+      "createdAt": "2026-12-22T09:06:25.950Z",
+      "version": 1,
+      "event": {
+        "type": "time_recorded",
+        "time": "2026-12-22T09:06:25.928Z"
+      }
+    },
+    {
+      "sequenceNumber": 7,
+      "createdAt": "2026-12-22T09:06:25.950Z",
+      "version": 1,
+      "event": {
+        "type": "step_scheduled",
+        "stepId": "step-3",
+        "stepType": "gate.flaky",
+        "input": {
+          "token": "63af6ec9-f522-4c92-b86c-b360aac1c4a7",
+          "labelledAt": "2026-12-22T09:06:25.928Z"
+        }
+      }
+    },
+    {
+      "sequenceNumber": 8,
+      "createdAt": "2026-12-22T09:06:25.966Z",
+      "version": 1,
+      "event": {
+        "type": "step_attempt_failed",
+        "stepId": "step-3",
+        "attempt": 1,
+        "error": {
+          "name": "Error",
+          "message": "the carrier is down"
+        },
+        "retryAt": "2026-12-22T09:06:25.975Z"
+      }
+    },
+    {
+      "sequenceNumber": 9,
+      "createdAt": "2026-12-22T09:06:26.003Z",
+      "version": 1,
+      "event": {
+        "type": "step_attempt_failed",
+        "stepId": "step-3",
+        "attempt": 2,
+        "error": {
+          "name": "Error",
+          "message": "the carrier is down"
+        },
+        "retryAt": null
+      }
+    },
+    {
+      "sequenceNumber": 10,
+      "createdAt": "2026-12-22T09:06:26.010Z",
+      "version": 1,
+      "event": {
+        "type": "step_failed",
+        "stepId": "step-3",
+        "error": {
+          "name": "Error",
+          "message": "the carrier is down"
+        },
+        "exhausted": true
+      }
+    },
+    {
+      "sequenceNumber": 11,
+      "createdAt": "2026-12-22T09:06:26.027Z",
+      "version": 1,
+      "event": {
+        "type": "timer_started",
+        "timerId": "timer-1",
+        "fireAt": "2026-12-22T09:06:26.047Z",
+        "durationMs": 20
+      }
+    },
+    {
+      "sequenceNumber": 12,
+      "createdAt": "2026-12-22T09:06:26.053Z",
+      "version": 1,
+      "event": {
+        "type": "timer_fired",
+        "timerId": "timer-1"
+      }
+    },
+    {
+      "sequenceNumber": 13,
+      "createdAt": "2026-12-22T09:06:26.365Z",
+      "version": 1,
+      "event": {
+        "type": "signal_received",
+        "signalName": "note",
+        "payload": "leave it at the door"
+      }
+    },
+    {
+      "sequenceNumber": 14,
+      "createdAt": "2026-12-22T09:06:26.368Z",
+      "version": 1,
+      "event": {
+        "type": "signal_received",
+        "signalName": "close",
+        "payload": "grace"
+      }
+    },
+    {
+      "sequenceNumber": 15,
+      "createdAt": "2026-12-22T09:06:26.379Z",
+      "version": 1,
+      "event": {
+        "type": "step_scheduled",
+        "stepId": "step-4",
+        "stepType": "gate.ship",
+        "input": {
+          "count": 2,
+          "label": "label-order-4",
+          "notes": ["leave it at the door"],
+          "refusal": "StepFailedError",
+          "closedBy": "grace"
+        }
+      }
+    },
+    {
+      "sequenceNumber": 16,
+      "createdAt": "2026-12-22T09:06:26.446Z",
+      "version": 1,
+      "event": {
+        "type": "step_completed",
+        "stepId": "step-4",
+        "result": "shipped"
+      }
+    },
+    {
+      "sequenceNumber": 17,
+      "createdAt": "2026-12-22T09:06:26.470Z",
+      "version": 1,
+      "event": {
+        "type": "time_recorded",
+        "time": "2026-12-22T09:06:26.446Z"
+      }
+    },
+    {
+      "sequenceNumber": 18,
+      "createdAt": "2026-12-22T09:06:26.470Z",
+      "version": 1,
+      "event": {
+        "type": "run_completed",
+        "result": {
+          "draw": 0.0918422702282129,
+          "shipped": "shipped",
+          "closedAt": "2026-12-22T09:06:26.446Z"
+        }
+      }
+    }
+  ]
+}

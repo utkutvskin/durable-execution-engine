@@ -107,6 +107,8 @@ async function main(): Promise<void> {
       memo: { note: "recorded for the history gate" },
     });
 
+    const live = await start("gate-live", { orderId: "order-4" });
+
     await waitFor(order, "time_recorded");
     await service.signalRun(namespaceId, order, "approve", { by: "ada" });
     await waitFor(cancel, "run_started");
@@ -116,6 +118,9 @@ async function main(): Promise<void> {
     await interactions.updateRun(updated, "gate.note", "first", { waitMs: 10_000 });
     await interactions.updateRun(updated, "gate.refuse", null, { waitMs: 10_000 });
     await service.signalRun(namespaceId, updated, "close", null);
+    await service.signalRun(namespaceId, live, "note", "leave it at the door");
+    await waitFor(live, "timer_fired");
+    await service.signalRun(namespaceId, live, "close", "grace");
 
     for (let attempt = 0; attempt < 1000; attempt += 1) {
       const open = await pool.query(

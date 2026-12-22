@@ -4,7 +4,8 @@ import { defineWorkflow } from "../../../packages/core/src/workflow/define-workf
 
 /**
  * The workflows the history gate fixtures were recorded with. Between them
- * they write every event type. A fixture history stays valid only as long
+ * they write every event type, and `gate-live` uses every call a live session
+ * resumes without a replay. A fixture history stays valid only as long
  * as these handlers make the same calls in the same order: changing one on
  * purpose means recording the fixtures again (see `record.ts`).
  */
@@ -91,6 +92,27 @@ export const workflows = [
     }
     ctx.upsertSearchAttributes({ stage: "done", customerId: null });
     return input.round;
+  }),
+  defineWorkflow("gate-live", async (ctx, input: { readonly orderId: string }) => {
+    const notes: string[] = [];
+    void ctx.waitForSignal<string>("note").then((note) => {
+      notes.push(note);
+    });
+    const [label, count] = await Promise.all([
+      ctx.step<string>("gate.label", input),
+      ctx.step<number>("gate.count", { round: 2 }),
+    ]);
+    const labelledAt = ctx.now().toISOString();
+    let refusal = "";
+    try {
+      await ctx.step("gate.flaky", { token: ctx.uuid(), labelledAt });
+    } catch (error) {
+      refusal = error instanceof Error ? error.name : String(error);
+    }
+    await ctx.sleep(20);
+    const closedBy = await ctx.waitForSignal<string>("close");
+    const shipped = await ctx.step<string>("gate.ship", { label, count, refusal, notes, closedBy });
+    return { shipped, draw: ctx.random(), closedAt: ctx.now().toISOString() };
   }),
 ];
 
