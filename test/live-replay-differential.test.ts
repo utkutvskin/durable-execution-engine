@@ -108,6 +108,39 @@ describe("live and replay decide the same", () => {
   });
 });
 
+function recordedOtherwise(event: WorkflowEvent): WorkflowEvent | undefined {
+  switch (event.type) {
+    case "step_scheduled":
+      return { ...event, stepType: `${event.stepType}-changed` };
+    case "timer_started":
+      return { ...event, durationMs: 1 };
+    case "time_recorded":
+      return { ...event, time: "2030-01-01T00:00:00.000Z" };
+    default:
+      return undefined;
+  }
+}
+
+describe("a history another worker recorded differently", () => {
+  it("is refused or followed alike, whichever recorded command of a fixture is changed", async () => {
+    const changed = cases.flatMap((subject) =>
+      subject.history.flatMap((event, index) => {
+        const other = recordedOtherwise(event);
+        return other === undefined
+          ? []
+          : [
+              {
+                ...subject,
+                history: subject.history.map((kept, at) => (at === index ? other : kept)),
+              },
+            ];
+      }),
+    );
+    expect(changed.length).toBeGreaterThan(30);
+    expect(await divergencesOf(changed)).toEqual([]);
+  });
+});
+
 describe("a planted divergence", () => {
   it("is found when a live session loses a step result", async () => {
     const losesResults = sessionWith((history) =>
