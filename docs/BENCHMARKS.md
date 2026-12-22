@@ -349,9 +349,34 @@ The first version of `open_dequeue_lanes` was an SQL function. Postgres 16 plans
 
 The engine benchmark has one namespace, where the walk makes three index probes against the one row of `namespaces` the old list read. Two series of 4 alternating runs each gave 92.1 runs per second before and 90.7 after (the SQL version; ranges 92.0 to 99.9 and 90.0 to 91.8), then 88.7 before and 84.3 after (plpgsql; ranges 86.5 to 89.4 and 84.0 to 91.7). The ranges overlap, but both medians are lower, so the change may cost the one-namespace engine path a few percent; see the next section. Statements per run without polls stayed between 35.3 and 35.5 on both trees.
 
+## A remote Postgres
+
+Every section above measures a database without a network in between. `pnpm run bench:latency` (`packages/worker/src/bench/latency-bench.ts`) runs the engine benchmark (400 runs of 3 steps, two engines with a concurrency of 8, one pool of 20 connections) against the Postgres `DATABASE_URL` names, once directly and once per distance through a TCP proxy that holds every chunk for a fixed delay in each direction. The proxy runs on a thread of its own, so it does not wait for the event loop of the engines, and a burst is delayed once, not once per chunk. For the figures here Postgres ran in a container of its own with the default configuration:
+
+```sh
+docker run -d --name dee-bench-pg -e POSTGRES_USER=dee -e POSTGRES_PASSWORD=dee -e POSTGRES_DB=dee -p 5433:5432 postgres:16
+DATABASE_URL=postgres://dee:dee@localhost:5433/dee pnpm run bench:latency
+```
+
+`BENCH_LATENCY_DELAYS_MS` (`0,1,2,5`), `BENCH_LATENCY_REPETITIONS` (5), `BENCH_RUNS` and `BENCH_POOL_SIZE` change the settings. The distances take turns, so a drift of the machine reaches all of them. Each figure is the median of 5 repetitions with nothing else running. The round trip is the measured p50 of a `select 1` on an idle connection: the delays are timers, so it is a little more than twice the delay, and it is the column to compare with a real network.
+
+| Added delay, each way | Round trip p50 (ms) | Runs/s |          Range | Statements per run | Start p50 (ms) | End to end p50 (ms) | End to end p95 (ms) |
+| --------------------- | ------------------: | -----: | -------------: | -----------------: | -------------: | ------------------: | ------------------: |
+| none (direct)         |                0.09 |  129.2 | 113.7 to 142.5 |               35.5 |           14.0 |               2,579 |               2,730 |
+| 0 ms (proxy only)     |                0.14 |  126.1 | 122.8 to 134.1 |               35.5 |           14.5 |               2,675 |               2,771 |
+| 1 ms                  |                2.44 |   87.9 |   83.3 to 90.0 |               35.7 |           18.1 |               3,787 |               4,020 |
+| 2 ms                  |                4.47 |   64.9 |   63.0 to 65.6 |               35.7 |           23.2 |               5,139 |               5,510 |
+| 5 ms                  |               10.62 |   32.3 |   32.2 to 32.5 |               36.1 |           41.9 |              10,201 |              11,134 |
+
+The proxy itself costs nothing that shows above the spread. A round trip of 2.4 ms costs 32% of the direct throughput, 4.5 ms half of it and 10.6 ms three quarters. The statements per run (without polls) stay the same, so what grows is the price of each one. The end-to-end figures are again the drain time of a saturated queue, not the latency of a single run.
+
+More connections do not buy it back. The same benchmark with a pool of 60 (`BENCH_POOL_SIZE=60 BENCH_LATENCY_DELAYS_MS=1,5`) completed 126.8 runs per second directly, 84.6 at 1 ms and 32.8 at 5 ms; only the start call got faster (25.8 ms against 41.9 at 5 ms), because it no longer waits for a connection. At 10.6 ms, 32.3 runs per second of 36 statements are about 12 statements in flight on average, fewer than the 20 connections, so the pool was not the limit there. That leaves the statements a task sends one after another, times the tasks in flight, as the likely limit; a higher engine concurrency was not measured.
+
+This is one machine with a delay added: it has no packet loss, no jitter and no bandwidth limit, and the benchmark, the proxy and Postgres share 4 cores.
+
 ## What to try next
 
 - The engine's three-step run costs 36 statements in `run-statements.integration.test.ts` and 35.3 per run under load without the polls, against 14 for the recorder path. Each decision still reads the run row in a statement of its own before its history (`E57.1`), and each workflow task is acked by a statement of its own after the transaction that recorded its decision (`E57.2`): eight statements of a three-step run.
 - The engine path completes about 89 runs per second where the recorder path completes 304, a gap the statement count explains only in part. A CPU profile of the benchmark process would show how much of the rest is replay and workflow code.
 - The dequeue's lane walk (day 78) measured 2 to 5 percent below day 77 in two series of the one-namespace engine benchmark, with overlapping ranges. A longer series, or a count of the index entries each poll steps over while tasks churn, would show whether the walk's extra probes over entries of completed tasks cost the busy path, and whether a lane with only invisible tasks should be skipped by the walk.
-- The numbers here have one process and a local database. A run with workers on separate machines and a remote Postgres would show whether the round trip count or the database becomes the limit first.
+- At a round trip of 10 ms the engine path keeps a quarter of its throughput and more connections do not help. Repeating the remote benchmark with a higher engine concurrency would show whether more tasks in flight do, and running the workers on separate machines whether the single benchmark process matters.
