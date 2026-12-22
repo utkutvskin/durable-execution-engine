@@ -100,7 +100,7 @@ Cancelling a run records `cancel_requested`. The workflow sees it at its next wa
 
 ## Long-running workflows
 
-History grows with every event, and replay cost grows with history. `ctx.continueAsNew(input)` closes the run and starts the next run of the same chain with fresh history, so a loop can run for years. The engine warns when history passes a threshold. The sticky decider keeps a live workflow in the memory of the worker that handled the previous task, so most tasks of a long run continue incrementally and replay from the beginning only on a cache miss. A history compactor can replace the events of closed runs with a snapshot.
+History grows with every event, and replay cost grows with history. `ctx.continueAsNew(input)` closes the run and starts the next run of the same chain with fresh history, so a loop can run for years. The engine warns when history passes a threshold. The sticky decider keeps a live workflow in the memory of the worker that handled the previous task, so most tasks of a long run continue incrementally and replay from the beginning only on a cache miss. A cached workflow continues only when the history recorded exactly the commands and times it last decided; if another worker recorded that decision differently, it is dropped and the run is replayed, so the cache can never hide a `NonDeterminismError`. A history compactor can replace the events of closed runs with a snapshot.
 
 ## Versioning
 
