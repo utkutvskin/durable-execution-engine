@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { defineStep, defineWorkflow, type Pool } from "@dee/core";
-import { createRunService } from "../../../api/src/index.ts";
+import { createRunService } from "../../../api/src/internal.ts";
 import { startEngine } from "../engine/runtime.ts";
 import { summarizeLatencies, type LatencySummary } from "./stats.ts";
 

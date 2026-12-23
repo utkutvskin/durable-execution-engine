@@ -5,7 +5,7 @@ import {
   createResultRecorder,
   createTaskQueue,
 } from "@dee/core/internal";
-import { createRunService } from "../../../api/src/index.ts";
+import { createRunService } from "../../../api/src/internal.ts";
 import { createCountingPool, type CountingPool } from "../../../core/src/db/statement-counter.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { startEngine } from "../engine/runtime.ts";

@@ -7,7 +7,7 @@ import {
   type LeasedTask,
   type TaskQueue,
 } from "@dee/core/internal";
-import { createRunService, type RunService } from "../../../api/src/index.ts";
+import { createRunService, type RunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { startEngine } from "./runtime.ts";
 import { createEngineTaskHandler } from "./task-handler.ts";

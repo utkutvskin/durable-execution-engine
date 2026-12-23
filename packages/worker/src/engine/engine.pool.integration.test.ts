@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPool, defineStep, defineWorkflow, type Pool } from "@dee/core";
-import { createRunService } from "../../../api/src/index.ts";
+import { createRunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { startEngine } from "./runtime.ts";
 

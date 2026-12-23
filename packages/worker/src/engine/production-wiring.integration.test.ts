@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createHealthChecks, defineStep, defineWorkflow, type Pool } from "@dee/core";
 import { createTaskQueue, ENGINE_METRIC_NAMES } from "@dee/core/internal";
 import { parsePrometheusText } from "../../../core/src/observability/prometheus-text.ts";
-import { createRunService, type RunService } from "../../../api/src/index.ts";
+import { createRunService, type RunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { startOpsServer, type OpsServer } from "../ops-server.ts";
 import { waitFor } from "../test-support.ts";

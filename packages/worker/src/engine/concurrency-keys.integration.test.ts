@@ -6,7 +6,7 @@ import {
   readConcurrencyBacklog,
   readRunConcurrency,
 } from "@dee/core/internal";
-import { createRunService, type RunService } from "../../../api/src/index.ts";
+import { createRunService, type RunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createSeverablePool } from "../chaos/severable-pool.ts";
 import { createShiftableClock, type ShiftableClock } from "../chaos/world.ts";

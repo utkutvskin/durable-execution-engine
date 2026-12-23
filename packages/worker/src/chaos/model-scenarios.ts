@@ -1,4 +1,4 @@
-import { createRunService, type RunService } from "../../../api/src/index.ts";
+import { createRunService, type RunService } from "../../../api/src/internal.ts";
 import { createPool, type Pool } from "@dee/core";
 import { createJanitor, type ResetReceipt } from "@dee/core/internal";
 import { startEngineRuns, startEngines } from "./engine-kit.ts";

@@ -8,7 +8,8 @@ import {
   migrateUp,
   type Pool,
 } from "../../../packages/core/src/index.ts";
-import { createApiKeyStore, createRunService } from "../../../packages/api/src/index.ts";
+import { createApiKeyStore } from "../../../packages/api/src/index.ts";
+import { createRunService } from "../../../packages/api/src/internal.ts";
 import { startEngine } from "../../../packages/worker/src/index.ts";
 import { createUpgradeDefinitions, UPGRADE_WORKFLOW_TYPES } from "./workflows.ts";
 

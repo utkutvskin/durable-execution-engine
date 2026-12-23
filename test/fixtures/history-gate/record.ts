@@ -1,6 +1,6 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createRunService } from "../../../packages/api/src/index.ts";
+import { createRunService } from "../../../packages/api/src/internal.ts";
 import { createIsolatedDatabase } from "../../../packages/core/src/db/test-harness.ts";
 import { createEventService } from "../../../packages/core/src/events/external-events.ts";
 import { createPostgresEventStore } from "../../../packages/core/src/event-store/event-store.ts";

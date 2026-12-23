@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defineStep, defineWorkflow, replayHistories, type Pool } from "@dee/core";
 import { createPostgresEventStore, readRunEventArchive } from "@dee/core/internal";
-import { createRunService } from "../../../api/src/index.ts";
+import { createRunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createShiftableClock } from "../chaos/world.ts";
 import { startEngine } from "./runtime.ts";

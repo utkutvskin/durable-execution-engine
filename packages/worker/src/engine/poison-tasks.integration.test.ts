@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { defineStep, defineWorkflow, type Pool } from "@dee/core";
 import { createTaskQueue, type LeasedTask, type TaskQueue } from "@dee/core/internal";
-import { createRunService, type RunService } from "../../../api/src/index.ts";
+import { createRunService, type RunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createVirtualTime, waitFor, type VirtualTime } from "../test-support.ts";
 import { createWorker } from "../worker.ts";

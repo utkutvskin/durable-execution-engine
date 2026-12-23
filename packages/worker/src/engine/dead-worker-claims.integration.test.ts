@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "@dee/core";
-import { createRunService, type RunService } from "../../../api/src/index.ts";
+import { createRunService, type RunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createEngineFlow, ENGINE_RUN_RESULT } from "../chaos/engine-kit.ts";
 import { spawnChaosChild, type ChaosChild } from "../chaos/process-harness.ts";

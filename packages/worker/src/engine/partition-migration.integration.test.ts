@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defineStep, defineWorkflow, migrateDown, migrateUp, type Pool } from "@dee/core";
 import { createInvariantChecker, createPostgresEventStore } from "@dee/core/internal";
-import { createRunService } from "../../../api/src/index.ts";
+import { createRunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { startEngine } from "./runtime.ts";
 

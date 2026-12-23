@@ -15,7 +15,7 @@ const PACKAGES = [
   "packages/cli",
 ] as const;
 
-const WITH_INTERNAL_ENTRY: readonly string[] = ["packages/core", "packages/worker"];
+const WITH_INTERNAL_ENTRY: readonly string[] = ["packages/core", "packages/worker", "packages/api"];
 
 function entries(directory: string): readonly (readonly [string, string])[] {
   return WITH_INTERNAL_ENTRY.includes(directory)

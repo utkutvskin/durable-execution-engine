@@ -8,7 +8,7 @@ import {
   type PayloadCodec,
   type Pool,
 } from "@dee/core";
-import { createRunService, type RunService } from "../../../api/src/index.ts";
+import { createRunService, type RunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createWorkflowRegistry } from "../../../core/src/workflow/workflow-registry.ts";
 import { createShiftableClock } from "../chaos/world.ts";

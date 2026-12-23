@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { defineStep, defineWorkflow, type Pool, type WorkflowContext } from "@dee/core";
 import { createStickyRouter, createTaskQueue } from "@dee/core/internal";
-import { createRunService } from "../../../api/src/index.ts";
+import { createRunService } from "../../../api/src/internal.ts";
 import { createCountingPool } from "../../../core/src/db/statement-counter.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createEngineTaskHandler } from "../engine/task-handler.ts";

@@ -16,7 +16,8 @@ import {
   createPostgresEventStore,
   loadMigrations,
 } from "../../packages/core/src/internal.ts";
-import { createApiKeyStore, createRunService } from "../../packages/api/src/index.ts";
+import { createApiKeyStore } from "../../packages/api/src/index.ts";
+import { createRunService } from "../../packages/api/src/internal.ts";
 import { startEngine, type Engine } from "../../packages/worker/src/index.ts";
 import {
   createIsolatedSchema,

@@ -1,4 +1,4 @@
-import { createRunService, type RunService } from "../../../api/src/index.ts";
+import { createRunService, type RunService } from "../../../api/src/internal.ts";
 import { defineStep, defineWorkflow, type ClockSource, type Pool } from "@dee/core";
 import { startEngine, type Engine } from "../engine/runtime.ts";
 import type {
