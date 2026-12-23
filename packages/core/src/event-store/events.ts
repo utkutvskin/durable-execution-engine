@@ -204,12 +204,16 @@ export const signalReceivedEventSchema = z.object({
  * to cancel gracefully, `terminate` closes it at once and `abandon` leaves it
  * running on its own.
  */
-export const parentClosePolicySchema = z.enum(["cancel", "terminate", "abandon"]);
+export const parentClosePolicySchema = z.enum([
+  "cancel",
+  "terminate",
+  "abandon",
+]) satisfies z.ZodType<ParentClosePolicy>;
 
 /**
  * The close policy of a child workflow.
  */
-export type ParentClosePolicy = z.infer<typeof parentClosePolicySchema>;
+export type ParentClosePolicy = "cancel" | "terminate" | "abandon";
 
 /**
  * A child workflow was started by the run. `childId` is assigned from call
