@@ -87,11 +87,10 @@ export interface ReplayReport {
 
 /**
  * Options of `replayHistories`. `buildId` is reported by a version mismatch
- * as the replaying build; `reader` replaces this build's event schema.
+ * as the replaying build.
  */
 export interface ReplayHistoriesOptions {
   readonly buildId?: string;
-  readonly reader?: EventReader;
 }
 
 type IndexedEvent = ParsedHistory["events"][number];
@@ -180,14 +179,11 @@ async function replayOne(
   workflows: ReadonlyMap<string, ReplayableWorkflow>,
   target: HistoryToReplay,
   options: ReplayHistoriesOptions,
+  reader: EventReader,
 ): Promise<HistoryReplayResult> {
   let parsed: ParsedHistory;
   try {
-    parsed = parseHistoryExport(
-      target.history,
-      target.source,
-      options.reader ?? currentEventReader,
-    );
+    parsed = parseHistoryExport(target.history, target.source, reader);
   } catch (error) {
     const sequence =
       error instanceof InvalidHistoryExportError && error.sequenceNumber !== undefined
@@ -263,10 +259,23 @@ export async function replayHistories(
   histories: readonly HistoryToReplay[],
   options: ReplayHistoriesOptions = {},
 ): Promise<ReplayReport> {
+  return replayHistoriesWithReader(workflows, histories, currentEventReader, options);
+}
+
+/**
+ * `replayHistories` with `reader` in place of this build's event schema, to
+ * check how a changed schema treats stored histories.
+ */
+export async function replayHistoriesWithReader(
+  workflows: readonly ReplayableWorkflow[],
+  histories: readonly HistoryToReplay[],
+  reader: EventReader,
+  options: ReplayHistoriesOptions = {},
+): Promise<ReplayReport> {
   const byType = new Map(workflows.map((workflow) => [workflow.workflowType, workflow]));
   const results: HistoryReplayResult[] = [];
   for (const target of histories) {
-    results.push(await replayOne(byType, target, options));
+    results.push(await replayOne(byType, target, options, reader));
   }
   const passed = results.filter((result) => result.passed).length;
   return { results, passed, failed: results.length - passed };

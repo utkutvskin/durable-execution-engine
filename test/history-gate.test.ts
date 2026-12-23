@@ -15,7 +15,7 @@ import {
   workflowEventSchema,
   type WorkflowEvent,
 } from "../packages/core/src/event-store/events.ts";
-import { replayHistories } from "../packages/core/src/replay/replay-histories.ts";
+import { replayHistoriesWithReader } from "../packages/core/src/replay/replay-histories.ts";
 import { workflows } from "./fixtures/history-gate/workflows.ts";
 
 const gateDirectory = path.join(import.meta.dirname, "fixtures", "history-gate", "histories");
@@ -46,10 +46,10 @@ interface GateResult {
  */
 async function runGate(reader: EventReader = currentEventReader): Promise<GateResult> {
   const failures: string[] = [];
-  const report = await replayHistories(
+  const report = await replayHistoriesWithReader(
     workflows,
     gateFixtures.map(({ file, content }) => ({ source: file, history: content })),
-    { reader },
+    reader,
   );
   for (const result of report.results) {
     if (!result.passed) {

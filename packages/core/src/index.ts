@@ -55,7 +55,11 @@ export type {
   HistoryExportInputEvent,
   ParsedHistory,
 } from "./replay/history-export.ts";
-export { formatReplayResult, replayHistories } from "./replay/replay-histories.ts";
+export {
+  formatReplayResult,
+  replayHistories,
+  replayHistoriesWithReader,
+} from "./replay/replay-histories.ts";
 export type {
   HistoryReplayResult,
   HistoryToReplay,
