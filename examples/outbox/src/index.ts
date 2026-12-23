@@ -1,4 +1,4 @@
-import { defineStep, defineWorkflow, rollbackQuietly, startWorkflow, type Pool } from "@dee/core";
+import { defineStep, defineWorkflow, startWorkflow, withTransaction, type Pool } from "@dee/core";
 
 /**
  * One line of an order.
@@ -116,10 +116,7 @@ export async function placeOrder(
   order: Order,
   options: PlaceOrderOptions,
 ): Promise<string> {
-  const client = await pool.connect();
-  let broken = false;
-  try {
-    await client.query("begin");
+  return withTransaction(pool, async (client) => {
     await client.query("insert into orders (id, customer) values ($1, $2)", [
       order.id,
       order.customer,
@@ -137,14 +134,8 @@ export async function placeOrder(
         line.quantity,
       ]);
     }
-    await client.query("commit");
     return started.runId;
-  } catch (error) {
-    broken = !(await rollbackQuietly(client));
-    throw error;
-  } finally {
-    client.release(broken);
-  }
+  });
 }
 
 /**
