@@ -6,14 +6,21 @@ const root = path.resolve(import.meta.dirname, "..");
 const update = process.argv.includes("--update");
 
 let failed = 0;
+const total = { stable: 0, experimental: 0 };
 for (const directory of PACKAGE_DIRECTORIES) {
   const result = checkApiReport(path.join(root, directory), {
     reportFolder: path.join(root, "api-reports"),
     tempFolder: path.join(root, "node_modules", ".api-report", directory),
     update,
   });
+  const { stable, experimental } = result.declarations;
+  total.stable += stable;
+  total.experimental += experimental;
   if (result.ok) {
-    process.stdout.write(`${result.name}: ${result.changed ? "report updated" : "unchanged"}\n`);
+    process.stdout.write(
+      `${result.name}: ${result.changed ? "report updated" : "unchanged"}, ` +
+        `${String(stable)} stable, ${String(experimental)} experimental\n`,
+    );
     continue;
   }
   failed += 1;
@@ -24,4 +31,7 @@ for (const directory of PACKAGE_DIRECTORIES) {
       : `${result.name}: api-extractor reported ${String(result.errorCount)} errors\n`,
   );
 }
+process.stdout.write(
+  `all packages: ${String(total.stable)} stable, ${String(total.experimental)} experimental\n`,
+);
 process.exitCode = failed === 0 ? 0 : 1;

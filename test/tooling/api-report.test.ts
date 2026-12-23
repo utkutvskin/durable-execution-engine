@@ -3,7 +3,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkApiReport, reportFileName } from "../../scripts/api-report-lib.mjs";
+import {
+  checkApiReport,
+  countDeclarations,
+  reportFileName,
+} from "../../scripts/api-report-lib.mjs";
 import { PACKAGE_DIRECTORIES } from "../../scripts/package-directories.mjs";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
@@ -79,6 +83,32 @@ describe("api reports", () => {
     expect(check(false)).toMatchObject({ ok: false, changed: true });
     await declare("/** a */\nexport declare function a(): number;\n");
     expect(check(false)).toMatchObject({ ok: false, changed: true });
+  });
+
+  it("counts a declaration tagged experimental apart from the stable ones", async () => {
+    await declare(
+      "/** a */\nexport declare function a(): number;\n" +
+        "/**\n * b\n *\n * @experimental\n */\nexport declare const b: string;\n" +
+        "/** c */\nexport interface C {\n  /**\n   * d\n   *\n   * @experimental\n   */\n  readonly d: string;\n}\n",
+    );
+    await mkdir(path.join(directory, "reports"));
+    expect(check(true).declarations).toEqual({ stable: 2, experimental: 1 });
+    const report = await readFile(path.join(directory, "reports", "dee-probe.api.md"), "utf8");
+    expect(report).toContain("// @public @experimental\nexport const b: string;");
+    expect(report).toContain("    // @experimental\n    readonly d: string;");
+    expect(countDeclarations(report)).toEqual({ stable: 2, experimental: 1 });
+  });
+
+  it("fails when a declaration stops being experimental without a new report", async () => {
+    await declare("/**\n * b\n *\n * @experimental\n */\nexport declare const b: string;\n");
+    await mkdir(path.join(directory, "reports"));
+    check(true);
+    await declare("/** b */\nexport declare const b: string;\n");
+    expect(check(false)).toMatchObject({
+      ok: false,
+      changed: true,
+      declarations: { stable: 1, experimental: 0 },
+    });
   });
 
   it("runs in the packages job of ci after the build", () => {
