@@ -127,7 +127,7 @@ import { createApiServer } from "@dee/api";
 import { startEngine } from "@dee/worker";
 ```
 
-`createApiServer(pool, options)` takes the quota guard, the logger, the metrics and the tracing provider; `startEngine({ pool, workflows, steps, ... })` runs the worker and the loops. `packages/cli/src/serve-environment.ts` (the API) and `packages/cli/src/commands/process.ts` (the worker) are short, complete examples of wiring them together. `startEngine` returns `engine.metrics`, which a service can hand to its own `/metrics`.
+`createApiServer(pool, options)` takes the queue depth limit, the logger, the metrics and the tracing provider; `startEngine({ pool, workflows, steps, ... })` runs the worker and the loops. `packages/cli/src/serve-environment.ts` (the API) and `packages/cli/src/commands/process.ts` (the worker) are short, complete examples of wiring them together. `startEngine` returns `engine.metrics`, which a service can hand to its own `/metrics`.
 
 ## Known gaps
 

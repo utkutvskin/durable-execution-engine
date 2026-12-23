@@ -47,7 +47,7 @@ const provider = createTracingProvider({
 const api = createApiServer(pool, { queueName: "default", tracing: provider.tracing });
 ```
 
-Pass `provider.tracing` as the `tracing` option of `createResultRecorder`, `createStepTaskProcessor`, `createTimerScheduler` and `createScheduleManager` in the process that runs them. Without the option nothing is emitted and a run is stored without a context. Call `provider.shutdown()` before the process exits so the last spans are exported.
+Pass `provider.tracing` as the `tracing` option of `startEngine` in the process that runs it. Without the option nothing is emitted and a run is stored without a context. Call `provider.shutdown()` before the process exits so the last spans are exported.
 
 ## Looking at a trace
 

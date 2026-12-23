@@ -304,7 +304,7 @@ status = 'FAILED' and customerId = 'c-1' and startedAt > '2026-11-01T00:00:00Z'
 
 ## Rate limits and quotas
 
-Each namespace can carry a row in `namespace_quotas`, written with `createQuotaStore(pool).set(namespaceId, { ... })`. A limit that is `null`, and a namespace without a row, is not enforced.
+Each namespace can carry a row in `namespace_quotas`, written with `POST /v1/admin/namespaces/{namespace}/quota` or `wf quota set`. A limit that is `null`, and a namespace without a row, is not enforced.
 
 | Limit                | Field                    | Checked on                          | Answer                    |
 | -------------------- | ------------------------ | ----------------------------------- | ------------------------- |
@@ -323,7 +323,7 @@ A task whose lease expires without an ack is reclaimed by the janitor. After `po
 
 ## Worker backpressure
 
-`createWorker({ pollBudget: createDepthBackpressure({ readDepth, lowWatermark, highWatermark }) })` makes a worker read the queue depth before each poll. An empty queue costs no dequeue, a shallow queue is polled in small batches so work spreads across workers, and a queue at or above the high watermark is drained with every free slot.
+`createWorker({ pollBudget: createDepthBackpressure({ readDepth, lowWatermark, highWatermark }) })`, both from `@dee/worker/internal` (not covered by `docs/STABILITY.md`), makes a worker read the queue depth before each poll. An empty queue costs no dequeue, a shallow queue is polled in small batches so work spreads across workers, and a queue at or above the high watermark is drained with every free slot.
 
 ## Hardening (day 38)
 

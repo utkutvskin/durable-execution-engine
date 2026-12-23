@@ -54,7 +54,7 @@ Step 5 is only safe when no open run holds a `patch_recorded` event for the id: 
 
 ## Build ids and safe rejection
 
-`DecisionLoopOptions.buildId` names the build of the worker deciding a run. It is stamped on every `patch_recorded` event the build writes.
+`EngineOptions.buildId` names the build of the worker deciding a run. It is stamped on every `patch_recorded` event the build writes.
 
 When a worker replays a history that holds a `patch_recorded` event for an id its code never asks about, it throws `VersionMismatchError` instead of deciding. The run is not failed: the error is an integrity error like `NonDeterminismError`, so the caller must nack the workflow task and let it be redelivered to a worker of a matching build. The message names the patch ids and the build ids that recorded them. Queries are refused the same way.
 
