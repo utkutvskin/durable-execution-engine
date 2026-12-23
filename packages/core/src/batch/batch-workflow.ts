@@ -9,6 +9,8 @@ import {
 
 /**
  * The input of a batch workflow run.
+ *
+ * @experimental
  */
 export interface BatchWorkflowInput {
   readonly batchId: string;
@@ -17,12 +19,16 @@ export interface BatchWorkflowInput {
 /**
  * How many pages one run of a batch workflow handles before it continues as
  * new, which keeps its history short however many targets the batch has.
+ *
+ * @experimental
  */
 export const BATCH_PAGES_PER_RUN = 50;
 
 /**
  * The workflow and the steps that execute batch operations, as
  * `createBatchOperationDefinitions` builds them.
+ *
+ * @experimental
  */
 export interface BatchOperationDefinitions {
   readonly workflow: WorkflowDefinition<BatchWorkflowInput, BatchProgress>;
@@ -43,6 +49,8 @@ export interface BatchOperationDefinitions {
  * `BATCH_PAGES_PER_RUN` pages it continues as new. It completes with the
  * batch's progress once no target is pending. Its steps retry for as long
  * as the database refuses them.
+ *
+ * @experimental
  */
 export function createBatchOperationDefinitions(
   runner: BatchOperationRunner,

@@ -26,6 +26,8 @@ import { mergeSearchAttributes, type SearchAttributes } from "../visibility/sear
  *   every later one runs again.
  * - `failed-step`: keep everything before the first step that failed for
  *   good (`step_failed`), so the failed step runs again.
+ *
+ * @experimental
  */
 export type ResetPoint =
   | { readonly kind: "event"; readonly sequence: number }
@@ -35,6 +37,8 @@ export type ResetPoint =
 /**
  * What a new run copied from an old one is: `reset` replaces the old run,
  * which is terminated if it is still open, and `fork` leaves it untouched.
+ *
+ * @experimental
  */
 export type ResetKind = "reset" | "fork";
 
@@ -45,6 +49,8 @@ export type ResetKind = "reset" | "fork";
  * not leave a timer, a child workflow, an event wait without a timeout or an
  * update unfinished. Steps that were scheduled but have no result are
  * allowed: the new run executes them.
+ *
+ * @experimental
  */
 export class InvalidResetPointError extends Error {
   readonly runId: string;
@@ -61,6 +67,8 @@ export class InvalidResetPointError extends Error {
  * of the new run (a fork onto new code registered under another name);
  * without it the new run keeps the old run's type. `reason` is recorded on
  * the `run_terminated` event of a reset that closes an open run.
+ *
+ * @experimental
  */
 export interface ResetRunInput {
   readonly runId: string;
@@ -76,6 +84,8 @@ export interface ResetRunInput {
  * old run because it was still open, and `rescheduledSteps` the steps the
  * new run executes again right away because the cut kept their
  * `step_scheduled` event but not their result.
+ *
+ * @experimental
  */
 export interface ResetReceipt {
   readonly runId: string;
@@ -91,6 +101,8 @@ export interface ResetReceipt {
  * A place a run's history can be cut, as `listResetPoints` reports it:
  * the last event kept, its type, and for a step's `step_scheduled` event
  * the step it starts (`step` is its 1-based position).
+ *
+ * @experimental
  */
 export interface ResetPointCandidate {
   readonly sequence: number;
@@ -204,6 +216,8 @@ function stepScheduledSequences(history: readonly StoredEvent[]): number[] {
  * Turns `point` into the sequence number of the last event a cut of
  * `history` keeps. Rejects with `InvalidResetPointError` when the point
  * names no event, no step, or a run without a step that failed for good.
+ *
+ * @experimental
  */
 export function resolveResetPoint(
   runId: string,
@@ -245,6 +259,8 @@ export function resolveResetPoint(
 /**
  * Every sequence number `history` can be cut at, oldest first, with the
  * step whose `step_scheduled` event each cut keeps last, if any.
+ *
+ * @experimental
  */
 export function resetPointCandidates(history: readonly StoredEvent[]): ResetPointCandidate[] {
   const candidates: ResetPointCandidate[] = [];
@@ -323,6 +339,8 @@ async function readCompleteHistory(
  * Reads the places `runId`'s history can be cut at on `client`. Rejects
  * with `RunNotFoundError`, or with `InvalidResetPointError` when the
  * history no longer starts with its first event.
+ *
+ * @experimental
  */
 export async function listResetPointsOnClient(
   client: PoolClient,
@@ -349,6 +367,8 @@ export async function listResetPointsOnClient(
  * encrypted. A reset of an open run then terminates the old run. Rejects
  * with `RunNotFoundError` or `InvalidResetPointError`; nothing is written
  * then.
+ *
+ * @experimental
  */
 export async function resetRunOnClient(
   client: PoolClient,
@@ -448,6 +468,8 @@ export async function resetRunOnClient(
 /**
  * Options for `createRunReset`. `codec` must be the event codec the run
  * histories were written with.
+ *
+ * @experimental
  */
 export interface RunResetOptions {
   readonly codec?: Codec;
@@ -457,6 +479,8 @@ export interface RunResetOptions {
 /**
  * Resets and forks runs, each in a transaction of its own. See
  * `resetRunOnClient`.
+ *
+ * @experimental
  */
 export interface RunReset {
   /** Replaces `input.runId` with a new run cut at `input.point`. */
@@ -469,6 +493,8 @@ export interface RunReset {
 
 /**
  * Creates `RunReset` over `pool`.
+ *
+ * @experimental
  */
 export function createRunReset(pool: Pool, options: RunResetOptions = {}): RunReset {
   const codec = options.codec ?? jsonCodec;

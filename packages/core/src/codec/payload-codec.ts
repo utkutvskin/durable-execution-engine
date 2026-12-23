@@ -111,6 +111,8 @@ export function createGzipPayloadCodec(): PayloadCodec {
 
 /**
  * The `$dee_codec` value of an AES-256-GCM envelope.
+ *
+ * @experimental
  */
 export const ENCRYPTION_CODEC_ID = "aes-256-gcm";
 
@@ -120,6 +122,8 @@ const IV_BYTES = 12;
 /**
  * One AES-256 key: `id` is stored in every payload it encrypts, so a payload
  * can be decrypted after the active key changed.
+ *
+ * @experimental
  */
 export interface EncryptionKey {
   /** The id stored in every payload this key encrypts. */
@@ -131,6 +135,8 @@ export interface EncryptionKey {
 /**
  * The keys of `createEncryptionCodec`: `activeKeyId` encrypts new payloads,
  * every key in `keys` decrypts.
+ *
+ * @experimental
  */
 export interface EncryptionCodecOptions {
   /** Every key a stored payload may have been encrypted with. */
@@ -147,6 +153,8 @@ export interface EncryptionCodecOptions {
  * means adding a new key, making it active, and keeping the old ones for
  * the payloads they wrote. Throws `RangeError` for a key that is not 32
  * bytes, a duplicate id or an active id that is not among the keys.
+ *
+ * @experimental
  */
 export function createEncryptionCodec(options: EncryptionCodecOptions): PayloadCodec {
   const keys = new Map<string, Uint8Array>();
@@ -247,6 +255,8 @@ export function composePayloadCodecs(...codecs: readonly PayloadCodec[]): Payloa
  * Reads encryption keys from their configuration form: comma-separated
  * `id:base64key` entries, for example the `DEE_ENCRYPTION_KEYS` variable.
  * Throws `RangeError` for an entry without an id or a key.
+ *
+ * @experimental
  */
 export function parseEncryptionKeys(spec: string): EncryptionKey[] {
   return spec

@@ -2,6 +2,8 @@ import type { ScheduleManager } from "../schedules/schedule-manager.ts";
 
 /**
  * A run as the api reports it, as far as an example scenario reads it.
+ *
+ * @experimental
  */
 export interface DemoRunSnapshot {
   readonly runId: string;
@@ -17,6 +19,8 @@ export interface DemoRunSnapshot {
 /**
  * The client surface an example scenario drives runs with. The `wf` run
  * client satisfies it.
+ *
+ * @experimental
  */
 export interface DemoRunClient {
   start(workflowType: string, input?: unknown, idempotencyKey?: string): Promise<string>;
@@ -31,6 +35,8 @@ export interface DemoRunClient {
 
 /**
  * What a bundled example's scenarios get to work with.
+ *
+ * @experimental
  */
 export interface DemoContext {
   readonly client: DemoRunClient;
@@ -42,6 +48,8 @@ export interface DemoContext {
 /**
  * What a scenario run reports: whether every scenario ended as expected and,
  * when not, what went wrong.
+ *
+ * @experimental
  */
 export interface DemoReport {
   readonly ok: boolean;

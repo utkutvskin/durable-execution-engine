@@ -42,7 +42,17 @@ export interface CompiledVisibilityQuery {
   readonly values: readonly unknown[];
 }
 
-type ComparisonOperator = "=" | "!=" | "<" | "<=" | ">" | ">=";
+type EqualityOperator = "=" | "!=";
+
+/**
+ * The orderings of a visibility query. On `startedAt` and `closedAt` they are
+ * settled; a range over a search attribute may still change.
+ *
+ * @experimental
+ */
+type RangeOperator = "<" | "<=" | ">" | ">=";
+
+type ComparisonOperator = EqualityOperator | RangeOperator;
 
 type Token =
   | { readonly kind: "identifier"; readonly text: string; readonly position: number }
@@ -444,7 +454,8 @@ function compileNode(node: QueryNode, values: unknown[], firstParameter: number)
  * `=` and `!=`; `startedAt` and `closedAt` take an ISO-8601 time in quotes;
  * every other field is a search attribute. On a search attribute `=` uses
  * the GIN index, `!=` matches runs that hold the attribute with another
- * value, and an ordering only matches values of the literal's type.
+ * value, and an ordering only matches values of the literal's type. Ranges
+ * over search attributes are experimental.
  * Rejects with `VisibilityQueryError` naming the position.
  */
 export function compileVisibilityQuery(query: string, firstParameter = 1): CompiledVisibilityQuery {

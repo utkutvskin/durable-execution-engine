@@ -22,27 +22,37 @@ import { systemClock, type ClockSource } from "../workflow/sources.ts";
 /**
  * The workflow type of the runs that execute batch operations. Runs of this
  * type are never targets of a batch.
+ *
+ * @experimental
  */
 export const BATCH_WORKFLOW_TYPE = "dee.batch";
 
 /**
  * The most runs one batch operation can target.
+ *
+ * @experimental
  */
 export const MAX_BATCH_TARGETS = 100_000;
 
 /**
  * How many targets a batch applies per step when it is not told otherwise.
+ *
+ * @experimental
  */
 export const DEFAULT_BATCH_PAGE_SIZE = 100;
 
 /**
  * What a batch does to each run it targets: request cancellation, terminate,
  * send a signal, reset to a step, or requeue the run's dead-lettered steps.
+ *
+ * @experimental
  */
 export type BatchOperationKind = "cancel" | "terminate" | "signal" | "reset" | "requeue";
 
 /**
  * The operations a batch can run, in the order the API documents them.
+ *
+ * @experimental
  */
 export const BATCH_OPERATION_KINDS: readonly BatchOperationKind[] = [
   "cancel",
@@ -56,12 +66,16 @@ export const BATCH_OPERATION_KINDS: readonly BatchOperationKind[] = [
  * The cut a batch reset applies to each run: before its `step`th step, or
  * before its first step that failed for good. An event sequence number is
  * not offered, since it means something different in every run.
+ *
+ * @experimental
  */
 export type BatchResetPoint = Exclude<ResetPoint, { readonly kind: "event" }>;
 
 /**
  * The signal a `signal` batch sends to each run. `payload` is stored and
  * delivered as given, so a caller with a payload codec encodes it first.
+ *
+ * @experimental
  */
 export interface BatchSignal {
   readonly name: string;
@@ -76,6 +90,8 @@ export interface BatchSignal {
  * `pageSize` how many targets one step of the batch workflow handles
  * (`DEFAULT_BATCH_PAGE_SIZE`, never more than `runsPerSecond`). The batch
  * workflow runs on `queueName`.
+ *
+ * @experimental
  */
 export interface StartBatchInput {
   readonly namespaceId: string;
@@ -93,6 +109,8 @@ export interface StartBatchInput {
  * How far a batch has got: how many targets it applied its operation to,
  * how many it skipped (the run was closed, missing, or had nothing to
  * requeue or reset) and how many are left.
+ *
+ * @experimental
  */
 export interface BatchProgress {
   readonly applied: number;
@@ -104,6 +122,8 @@ export interface BatchProgress {
  * A batch operation as `readBatchOperation` reports it. `runId` is the first
  * run of the batch workflow and `status` the status of the latest run of
  * its chain.
+ *
+ * @experimental
  */
 export interface BatchOperation extends BatchProgress {
   readonly batchId: string;
@@ -122,6 +142,8 @@ export interface BatchOperation extends BatchProgress {
 /**
  * One run a batch targets, with what the batch did to it. `detail` says why
  * a target was skipped, or names the new run of a reset.
+ *
+ * @experimental
  */
 export interface BatchTarget {
   readonly position: number;
@@ -135,6 +157,8 @@ export interface BatchTarget {
  * Raised when a batch operation is malformed: an unknown operation, a
  * signal batch without a signal name, a reset batch without a reset point,
  * a bad rate, or a query that matches more than `MAX_BATCH_TARGETS` runs.
+ *
+ * @experimental
  */
 export class InvalidBatchOperationError extends Error {
   constructor(message: string) {
@@ -145,6 +169,8 @@ export class InvalidBatchOperationError extends Error {
 
 /**
  * Raised when a batch operation id names no batch of the namespace.
+ *
+ * @experimental
  */
 export class BatchOperationNotFoundError extends Error {
   readonly batchId: string;
@@ -183,6 +209,8 @@ interface BatchRow {
  * The page size and the pause between pages a batch uses: `pageSize` targets
  * per step, and with `runsPerSecond` a pause long enough that no more than
  * that many targets are applied per second.
+ *
+ * @experimental
  */
 export function planBatchPages(
   runsPerSecond: number | undefined,
@@ -230,6 +258,8 @@ function validateArguments(input: StartBatchInput): BatchArguments {
  * batch and starts its workflow run (`BATCH_WORKFLOW_TYPE`), which an engine
  * then executes page by page. Rejects with `InvalidBatchOperationError` or
  * `VisibilityQueryError`, writing nothing.
+ *
+ * @experimental
  */
 export async function startBatchOperationOnClient(
   client: PoolClient,
@@ -347,6 +377,8 @@ function toBatchOperation(row: BatchRow): BatchOperation {
 /**
  * Reads the batch `batchId`, or `undefined` when it does not exist (or
  * belongs to another namespace when `namespaceId` is given).
+ *
+ * @experimental
  */
 export async function readBatchOperation(
   pool: Pool,
@@ -364,6 +396,8 @@ export async function readBatchOperation(
 
 /**
  * Lists the batches of `namespaceId`, newest first, at most `limit`.
+ *
+ * @experimental
  */
 export async function listBatchOperations(
   pool: Pool,
@@ -383,6 +417,8 @@ export async function listBatchOperations(
 /**
  * Lists the targets of `batchId` in position order, after `afterPosition`,
  * at most `limit`.
+ *
+ * @experimental
  */
 export async function listBatchTargets(
   pool: Pool,
@@ -531,6 +567,8 @@ async function loadBatch(pool: Pool, batchId: string): Promise<BatchRow> {
 /**
  * Options for `createBatchOperationRunner`. `codec` must be the event codec
  * of the run histories the batch writes to.
+ *
+ * @experimental
  */
 export interface BatchOperationRunnerOptions {
   readonly codec?: Codec;
@@ -542,6 +580,8 @@ export interface BatchOperationRunnerOptions {
  * a transaction of its own that applies the operation and marks the target
  * done together, so a target is never applied twice, whatever crashes: a
  * transaction cut short leaves both undone, and the next attempt applies it.
+ *
+ * @experimental
  */
 export interface BatchOperationRunner {
   /** The page size and the pause between pages the batch was started with. */
@@ -555,6 +595,8 @@ export interface BatchOperationRunner {
 
 /**
  * Creates a `BatchOperationRunner` over `pool`.
+ *
+ * @experimental
  */
 export function createBatchOperationRunner(
   pool: Pool,
