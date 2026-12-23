@@ -7,61 +7,9 @@
 import { Attributes } from '@opentelemetry/api';
 import { Pool } from 'pg';
 import { PoolClient } from 'pg';
-import type { QueryResult } from 'pg';
-import type { QueryResultRow } from 'pg';
 import { SpanExporter } from '@opentelemetry/sdk-trace-base';
 import { SpanProcessor } from '@opentelemetry/sdk-trace-base';
-import { Tracer } from '@opentelemetry/api';
-import { z } from 'zod';
-
-// @public
-export function acceptUpdateOnClient(client: PoolClient, codec: Codec, options: UpdateAcceptOptions, runId: string, updateName: string, argument: unknown, updateId?: string): Promise<UpdateReceipt>;
-
-// @public
-export interface AddDeadLetterInput {
-    // (undocumented)
-    readonly attempts: number;
-    // (undocumented)
-    readonly error: SerializedError;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly payload: unknown;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly reason: DeadLetterReason;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly stepId: string;
-}
-
-// @public
-export const ALL_DEQUEUE_FEATURES: DequeueFeatures;
-
-// @public
-export function appendEventsOnClient(client: PoolClient, codec: Codec, runId: string, expectedSeq: number, events: readonly WorkflowEvent[]): Promise<StoredEvent[]>;
-
-// @public
-export function applyEventToProjection(projection: RunProjection, stored: StoredEvent): RunProjection;
-
-// Warning: (ae-forgotten-export) The symbol "RunTimeoutLimits" needs to be exported by the entry point index.d.ts
-//
-// @public
-export function applyRunTimeoutsOnClient(client: PoolClient, runId: string, startedAt: Date, limits: RunTimeoutLimits & {
-    readonly executionTimeoutMs?: number | undefined;
-}): Promise<void>;
-
-// @public
-export interface ArchiveContents {
-    // (undocumented)
-    readonly histories: readonly HistoryExport[];
-    // (undocumented)
-    readonly partition: string;
-    // (undocumented)
-    readonly unreadable: readonly UnreadableArchivedRun[];
-}
+import type { z } from 'zod';
 
 // @public
 export interface ArchivedEvent {
@@ -90,155 +38,10 @@ export interface ArchivedPartition {
 }
 
 // @public
-export function archiveHeaderLine(partition: ArchivedPartition, archivedAt: Date): string;
-
-// @public
-export function assertRunAcceptsCommand(state: RunState, command: WorkflowCommand): void;
-
-// @public
-export function assertTransition(from: RunState, to: RunState): void;
-
-// @public
-export interface AttemptLog {
-    nextAttempt(runId: string, stepId: string): Promise<number>;
-    recordFailure(input: RecordAttemptFailureInput): Promise<boolean>;
-}
-
-// @public
-export function awaitUpdateOutcome(pool: Pool, codec: Codec, runId: string, receipt: {
-    readonly updateId: string;
-    readonly sequenceNumber: number;
-}, waitMs: number, wait?: UpdateWaitOptions): Promise<UpdateOutcome>;
-
-// @public
 export interface BackfillOptions {
     // (undocumented)
     readonly overlapPolicy?: OverlapPolicy;
 }
-
-// @public
-export const BATCH_OPERATION_KINDS: readonly BatchOperationKind[];
-
-// @public
-export const BATCH_PAGES_PER_RUN = 50;
-
-// @public
-export const BATCH_WORKFLOW_TYPE = "dee.batch";
-
-// @public
-export interface BatchOperation extends BatchProgress {
-    // (undocumented)
-    readonly batchId: string;
-    // (undocumented)
-    readonly createdAt: Date;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly operation: BatchOperationKind;
-    // (undocumented)
-    readonly pageIntervalMs: number;
-    // (undocumented)
-    readonly pageSize: number;
-    // (undocumented)
-    readonly query: string;
-    // (undocumented)
-    readonly reason: string | null;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly status: string;
-    // (undocumented)
-    readonly total: number;
-}
-
-// @public
-export interface BatchOperationDefinitions {
-    // (undocumented)
-    readonly steps: readonly [
-    StepDefinition<BatchWorkflowInput, {
-        readonly pageSize: number;
-        readonly pageIntervalMs: number;
-    }>,
-    StepDefinition<BatchWorkflowInput & {
-        readonly limit: number;
-    }, BatchProgress>
-    ];
-    // (undocumented)
-    readonly workflow: WorkflowDefinition<BatchWorkflowInput, BatchProgress>;
-}
-
-// @public
-export type BatchOperationKind = "cancel" | "terminate" | "signal" | "reset" | "requeue";
-
-// @public
-export class BatchOperationNotFoundError extends Error {
-    constructor(batchId: string);
-    // (undocumented)
-    readonly batchId: string;
-}
-
-// @public
-export interface BatchOperationRunner {
-    applyPage(batchId: string, limit: number): Promise<BatchProgress>;
-    plan(batchId: string): Promise<{
-        readonly pageSize: number;
-        readonly pageIntervalMs: number;
-    }>;
-}
-
-// @public
-export interface BatchOperationRunnerOptions {
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly codec?: Codec;
-}
-
-// @public
-export interface BatchProgress {
-    // (undocumented)
-    readonly applied: number;
-    // (undocumented)
-    readonly remaining: number;
-    // (undocumented)
-    readonly skipped: number;
-}
-
-// @public
-export type BatchResetPoint = Exclude<ResetPoint, {
-    readonly kind: "event";
-}>;
-
-// @public
-export interface BatchSignal {
-    // (undocumented)
-    readonly name: string;
-    // (undocumented)
-    readonly payload?: unknown;
-}
-
-// @public
-export interface BatchTarget {
-    // (undocumented)
-    readonly appliedAt: Date | null;
-    // (undocumented)
-    readonly detail: string | null;
-    // (undocumented)
-    readonly position: number;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly state: "PENDING" | "APPLIED" | "SKIPPED";
-}
-
-// @public
-export interface BatchWorkflowInput {
-    // (undocumented)
-    readonly batchId: string;
-}
-
-// @public
-export const BUILT_IN_VISIBILITY_FIELDS: readonly string[];
 
 // @public
 export class CancelledError extends Error {
@@ -265,57 +68,7 @@ export interface CancelWorkflowInput extends EmbeddedOptions {
 }
 
 // @public
-export interface CarriedSignal {
-    // (undocumented)
-    readonly payload: unknown;
-    // (undocumented)
-    readonly signalId?: string;
-    // (undocumented)
-    readonly signalName: string;
-}
-
-// @public
 export type CatchUpPolicy = "latest_only" | "all";
-
-// @public
-export interface CatchUpReport extends TickReport {
-    // (undocumented)
-    readonly ticks: number;
-}
-
-// @public
-export interface ChainRun {
-    // (undocumented)
-    readonly chainIndex: number;
-    // (undocumented)
-    readonly closedAt: Date | null;
-    // (undocumented)
-    readonly continuedFromRunId: string | null;
-    // (undocumented)
-    readonly input: unknown;
-    // (undocumented)
-    readonly result: unknown;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly startedAt: Date;
-    // (undocumented)
-    readonly status: RunState;
-}
-
-// @public
-export const childCompletedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"child_completed">;
-    childId: z.ZodString;
-    result: z.ZodUnknown;
-}, z.core.$strip>;
-
-// @public
-export const childFailedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"child_failed">;
-    childId: z.ZodString;
-    error: z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>;
-}, z.core.$strip>;
 
 // @public
 export interface ChildHandle<TResult = unknown> {
@@ -343,31 +96,10 @@ export interface ChildOptions {
 }
 
 // @public
-export const childStartedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"child_started">;
-    childId: z.ZodString;
-    workflowType: z.ZodString;
-    input: z.ZodUnknown;
-    parentClosePolicy: z.ZodEnum<{
-        cancel: "cancel";
-        terminate: "terminate";
-        abandon: "abandon";
-    }>;
-    runTimeoutMs: z.ZodOptional<z.ZodNumber>;
-    executionTimeoutMs: z.ZodOptional<z.ZodNumber>;
-}, z.core.$strip>;
-
-// @public
-export function clearNamespaceRetention(pool: Pool, namespaceId: string): Promise<boolean>;
-
-// @public
 export interface ClockSource {
     // (undocumented)
     now(): Date;
 }
-
-// @public
-export function closeRunIfTerminal(client: PoolClient, codec: Codec, runId: string): Promise<RunState>;
 
 // @public
 export interface Codec {
@@ -378,130 +110,12 @@ export interface Codec {
 }
 
 // @public
-export function commandToEvent(command: WorkflowCommand): WorkflowEvent;
-
-// @public
-export interface CompactionReport {
-    // (undocumented)
-    readonly eventsPruned: number;
-    // (undocumented)
-    readonly runsCompacted: number;
-}
-
-// @public
-export interface CompactionResult {
-    // (undocumented)
-    readonly compacted: boolean;
-    // (undocumented)
-    readonly prunedEvents: number;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly snapshot?: RunSnapshot;
-}
-
-// @public
 export type CompensationHandler = (ctx: WorkflowContext) => Promise<void>;
-
-// @public
-export interface CompiledVisibilityQuery {
-    // (undocumented)
-    readonly sql: string;
-    // (undocumented)
-    readonly values: readonly unknown[];
-}
-
-// @public
-export function compileVisibilityQuery(query: string, firstParameter?: number): CompiledVisibilityQuery;
-
-// @public
-export interface CompletedStepTask {
-    // (undocumented)
-    readonly acked: boolean;
-    // (undocumented)
-    readonly outcome: StepOutcome | undefined;
-    // (undocumented)
-    readonly recorded: boolean;
-}
-
-// @public
-export interface CompleteRunCommand {
-    // (undocumented)
-    readonly result: unknown;
-    // (undocumented)
-    readonly type: "complete_run";
-}
-
-// @public
-export interface CompleteStepTaskInput {
-    // (undocumented)
-    readonly followUpPayload?: unknown;
-    // (undocumented)
-    readonly followUpQueue?: string;
-    // (undocumented)
-    readonly now?: Date;
-    // (undocumented)
-    readonly result?: Omit<RecordStepResultInput, "runId">;
-}
-
-// @public
-export interface CompleteUpdateCommand {
-    // (undocumented)
-    readonly error?: RecordedError;
-    // (undocumented)
-    readonly result: unknown;
-    // (undocumented)
-    readonly type: "complete_update";
-    // (undocumented)
-    readonly updateId: string;
-}
 
 // @public
 export function composePayloadCodecs(...codecs: readonly PayloadCodec[]): PayloadCodec;
 
-// @public
-export function computeBackoffMs(policy: RetryPolicy, failedAttempt: number, random: RandomSource): number;
-
-// @public
-export interface ConcurrencyAssignment {
-    // (undocumented)
-    readonly leaseToken: string;
-    // (undocumented)
-    readonly run?: ResolvedConcurrency;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly step?: ResolvedConcurrency;
-    // (undocumented)
-    readonly taskId: string;
-}
-
-// @public
-export interface ConcurrencyBacklogEntry {
-    // (undocumented)
-    readonly held: number;
-    // (undocumented)
-    readonly key: string;
-    // (undocumented)
-    readonly namespace: string;
-    // (undocumented)
-    readonly queued: number;
-    // (undocumented)
-    readonly scope: "run" | "step";
-}
-
-// @public
-export class ConcurrencyError extends Error {
-    constructor(runId: string, expectedSeq: number, actualSeq?: number);
-    // (undocumented)
-    readonly actualSeq: number | undefined;
-    // (undocumented)
-    readonly expectedSeq: number;
-    // (undocumented)
-    readonly runId: string;
-}
-
-// @public
+// @public @experimental
 export interface ConcurrencyRule<TInput = never> {
     // (undocumented)
     readonly key: (input: TInput) => string;
@@ -517,95 +131,19 @@ export interface Counter {
 }
 
 // @public
-export function createAttemptLog(pool: Pool, codec?: Codec): AttemptLog;
-
-// @public
-export function createBatchOperationDefinitions(runner: BatchOperationRunner): BatchOperationDefinitions;
-
-// @public
-export function createBatchOperationRunner(pool: Pool, options?: BatchOperationRunnerOptions): BatchOperationRunner;
-
-// @public
-export function createChildRunOnClient(client: PoolClient, codec: Codec, parent: {
-    readonly runId: string;
-    readonly namespaceId: string;
-    readonly queueName: string;
-    readonly traceparent?: string | null;
-    readonly now?: Date;
-}, event: Extract<WorkflowEvent, {
-    type: "child_started";
-}>): Promise<{
-    readonly runId: string;
-    readonly created: boolean;
-}>;
-
-// @public
-export function createContinuedRunOnClient(client: PoolClient, codec: Codec, runId: string, event: Extract<WorkflowEvent, {
-    type: "run_continued_as_new";
-}>, now?: Date): Promise<string>;
-
-// @public
-export function createDeadLetterQueue(pool: Pool, options?: {
-    readonly clock?: ClockSource;
-}): DeadLetterQueue;
-
-// @public
 export function createDirectoryArchive(directory: string): RunEventArchive;
 
-// @public
+// @public @experimental
 export function createEncryptionCodec(options: EncryptionCodecOptions): PayloadCodec;
 
 // @public
 export function createEngineMetrics(pool: Pool, options?: EngineMetricsOptions): EngineMetrics;
 
 // @public
-export function createEventService(pool: Pool, options?: EventServiceOptions): EventService;
-
-// @public
-export interface CreateEventTriggerInput {
-    // (undocumented)
-    readonly eventName: string;
-    // (undocumented)
-    readonly key?: string | undefined;
-    // (undocumented)
-    readonly queueName?: string | undefined;
-    // (undocumented)
-    readonly workflowType: string;
-}
-
-// @public
-export function createGzipCodec(codec: Codec): Codec;
-
-// @public
 export function createGzipPayloadCodec(): PayloadCodec;
 
 // @public
 export function createHealthChecks(pool: Pool, options?: HealthChecksOptions): HealthChecks;
-
-// @public
-export function createHeartbeatStore(pool: Pool): HeartbeatStore;
-
-// @public
-export function createHistoryCompactor(pool: Pool, options: HistoryCompactorOptions): HistoryCompactor;
-
-// @public
-export function createHistoryExport(input: {
-    readonly runId: string;
-    readonly events: readonly HistoryExportInputEvent[];
-    readonly exportedAt?: Date;
-}): HistoryExport;
-
-// @public
-export function createInitialProjection(): RunProjection;
-
-// @public
-export function createInvariantChecker(pool: Pool, store: EventStore): InvariantChecker;
-
-// @public
-export function createJanitor(pool: Pool, options?: JanitorOptions): Janitor;
-
-// @public
-export function createLiveSession<TInput, TResult>(handler: WorkflowHandler<TInput, TResult>, input: TInput, options: DecisionLoopOptions): LiveSession;
 
 // @public
 export function createLogger(options?: LoggerOptions): Logger;
@@ -615,18 +153,6 @@ export function createMaskingRedactor(fields: readonly string[]): (key: string, 
 
 // @public
 export function createMetricsRegistry(): MetricsRegistry;
-
-// @public
-export function createMonotonicClock(source: ClockSource): MonotonicClock;
-
-// @public
-export function createPartitionMaintainer(pool: Pool, options?: PartitionMaintainerOptions): PartitionMaintainer;
-
-// @public
-export function createPauseControl(pool: Pool): PauseControl;
-
-// @public
-export function createPendingStartFirer(pool: Pool, options?: PendingStartFirerOptions): PendingStartFirer;
 
 // @public
 export function createPool(env: DatabaseUrlEnv, options?: CreatePoolOptions): Pool;
@@ -646,38 +172,6 @@ export interface CreatePoolOptions {
     // (undocumented)
     readonly schema?: string;
 }
-
-// @public
-export function createPostgresEventStore(pool: Pool, codec?: Codec): EventStore;
-
-// @public
-export function createQuotaStore(pool: Pool): QuotaStore;
-
-// @public
-export function createRateLimiter(options?: {
-    readonly clock?: ClockSource;
-}): RateLimiter;
-
-// @public
-export function createRecoveryMetrics(): RecoveryMetrics;
-
-// @public
-export function createResultRecorder(pool: Pool, codec?: Codec, recorderOptions?: ResultRecorderOptions): ResultRecorder;
-
-// @public
-export function createRetentionSweeper(pool: Pool, options?: RetentionSweeperOptions): RetentionSweeper;
-
-// @public
-export function createRunCache<TValue>(options: RunCacheOptions): RunCache<TValue>;
-
-// @public
-export function createRunControl(pool: Pool, options?: RunControlOptions): RunControl;
-
-// @public
-export function createRunInteractions(pool: Pool, options: RunInteractionsOptions): RunInteractions;
-
-// @public
-export function createRunReset(pool: Pool, options?: RunResetOptions): RunReset;
 
 // @public
 export interface CreateScheduleInput {
@@ -704,88 +198,10 @@ export interface CreateScheduleInput {
 }
 
 // @public
-export function createScheduleManager(pool: Pool, options: ScheduleManagerOptions): ScheduleManager;
-
-// @public
-export function createSessionConnector(pool: Pool, options?: SessionConnectorOptions): SessionConnector;
-
-// @public
-export function createSharedRateLimiter(pool: Pool, options?: {
-    readonly clock?: ClockSource;
-}): SharedRateLimiter;
-
-// @public
-export function createSizeLimitedCodec(codec: Codec, maxBytes?: number): Codec;
-
-// @public
-export function createStepRegistry(): StepRegistry;
-
-// @public
-export function createStepTaskProcessor(options: StepTaskProcessorOptions): StepTaskProcessor;
-
-// @public
-export function createStickyDecider(options: StickyDeciderOptions): StickyDecider;
-
-// @public
-export function createStickyRouter(pool: Pool, options?: {
-    readonly clock?: ClockSource;
-}): StickyRouter;
-
-// @public
-export function createTaskQueue(pool: Pool, options?: {
-    readonly clock?: ClockSource;
-    readonly poisonThreshold?: number;
-    readonly features?: Partial<DequeueFeatures>;
-}): TaskQueue;
-
-// @public
-export function createTimerScheduler(pool: Pool, options: TimerSchedulerOptions): TimerScheduler;
-
-// @public
-export function createTracing(tracer: Tracer): Tracing;
-
-// @public
 export function createTracingProvider(options: TracingProviderOptions): TracingProvider;
 
 // @public
-export function createWorkerHeartbeats(pool: Pool, options?: WorkerHeartbeatsOptions): WorkerHeartbeats;
-
-// @public
 export function createWorkflowRegistry(): WorkflowRegistry;
-
-// @public
-export interface CronSchedule {
-    // (undocumented)
-    readonly daysOfMonth: ReadonlySet<number>;
-    // (undocumented)
-    readonly daysOfWeek: ReadonlySet<number>;
-    // (undocumented)
-    readonly expression: string;
-    // (undocumented)
-    readonly hours: ReadonlySet<number>;
-    // (undocumented)
-    readonly minutes: ReadonlySet<number>;
-    // (undocumented)
-    readonly months: ReadonlySet<number>;
-    // (undocumented)
-    readonly restrictsDayOfMonth: boolean;
-    // (undocumented)
-    readonly restrictsDayOfWeek: boolean;
-    // (undocumented)
-    readonly timeZone: string;
-}
-
-// @public
-export function cronTimesBetween(schedule: CronSchedule, from: Date, to: Date, limit?: number): Date[];
-
-// @public
-export const CURRENT_EVENT_VERSION = 1;
-
-// @public
-export function currentCorrelationId(): string | undefined;
-
-// @public
-export const currentEventReader: EventReader;
 
 // @public
 export interface DatabaseUrlEnv {
@@ -801,64 +217,7 @@ export interface DatabaseUrlEnv {
     readonly POSTGRES_USER?: string | undefined;
 }
 
-// @public
-export interface DeadLetter {
-    // (undocumented)
-    readonly attempts: number;
-    // (undocumented)
-    readonly createdAt: Date;
-    // (undocumented)
-    readonly error: SerializedError;
-    // (undocumented)
-    readonly id: string;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly payload: unknown;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly reason: DeadLetterReason;
-    // (undocumented)
-    readonly requeuedAt: Date | null;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly stepId: string;
-}
-
-// @public
-export interface DeadLetterQueue {
-    add(input: AddDeadLetterInput): Promise<string>;
-    // Warning: (ae-forgotten-export) The symbol "TaskLease" needs to be exported by the entry point index.d.ts
-    addAndAck(input: AddDeadLetterInput, lease: TaskLease, within?: (client: PoolClient) => Promise<void>): Promise<string | undefined>;
-    // (undocumented)
-    get(id: string): Promise<DeadLetter | undefined>;
-    // (undocumented)
-    list(options?: ListDeadLettersOptions): Promise<DeadLetter[]>;
-    requeue(id: string): Promise<string | undefined>;
-}
-
-// @public
-export type DeadLetterReason = "MAX_ATTEMPTS_EXHAUSTED";
-
-// @public
-export interface Deadline {
-    // (undocumented)
-    readonly delayMs: number;
-    // (undocumented)
-    error(): Error;
-}
-
-// @public
-export interface Deadlines {
-    // (undocumented)
-    readonly fixed: readonly Deadline[];
-    // (undocumented)
-    readonly heartbeat?: Deadline;
-}
-
-// @public
+// @public @experimental
 export interface DebounceStart {
     // (undocumented)
     readonly key: string;
@@ -867,110 +226,16 @@ export interface DebounceStart {
 }
 
 // @public
-export function decideRetry(policy: RetryPolicy, failedAttempt: number, error: SerializedError, random: RandomSource): RetryDecision;
-
-// @public
-export interface DecisionLoopOptions {
-    // (undocumented)
-    readonly buildId?: string;
-    // (undocumented)
-    readonly clock: ClockSource;
-    // (undocumented)
-    readonly historyWarningThreshold?: number;
-    // (undocumented)
-    readonly maxChildren?: number;
-    readonly random?: RandomSource;
-    readonly runId?: string;
-    readonly triggeredAt?: Date;
-}
-
-// @public
-export type DecisionResult<TResult = unknown> = ({
-    readonly outcome: "completed";
-    readonly result: TResult;
-    readonly commands: readonly WorkflowCommand[];
-} | {
-    readonly outcome: "failed";
-    readonly error: Error;
-    readonly commands: readonly WorkflowCommand[];
-} | {
-    readonly outcome: "suspended";
-    readonly commands: readonly WorkflowCommand[];
-} | {
-    readonly outcome: "cancelled";
-    readonly commands: readonly WorkflowCommand[];
-} | {
-    readonly outcome: "continued_as_new";
-    readonly input: unknown;
-    readonly commands: readonly WorkflowCommand[];
-}) & {
-    readonly historyWarning?: HistoryWarning;
-};
-
-// @public
-export type DecisionSource = "cache" | "replay";
-
-// @public
-export interface DecisionStickyClaim {
-    // (undocumented)
-    readonly claimForMs: number | null;
-    // (undocumented)
-    readonly workerId: string;
-}
-
-// @public
-export function decodeEventPayloads(codec: PayloadCodec, event: WorkflowEvent): WorkflowEvent;
-
-// @public
-export const DEFAULT_ACQUIRE_TIMEOUT_MS = 30000;
-
-// @public
-export const DEFAULT_BATCH_PAGE_SIZE = 100;
-
-// @public
 export const DEFAULT_EMBEDDED_NAMESPACE = "default";
 
 // @public
 export const DEFAULT_EMBEDDED_QUEUE = "default";
 
 // @public
-export const DEFAULT_EVENT_BUFFER_MS: number;
-
-// @public
-export const DEFAULT_FINISHED_TASK_GRACE_MS = 30000;
-
-// @public
-export const DEFAULT_MAX_CHILDREN = 1000;
-
-// @public
-export const DEFAULT_MAX_PAYLOAD_BYTES = 1048576;
-
-// @public
-export const DEFAULT_PARTITION_AHEAD_DAYS = 7;
-
-// @public
-export const DEFAULT_PARTITION_SETTLE_MS: number;
-
-// @public
-export const DEFAULT_POISON_THRESHOLD = 3;
-
-// @public
-export const DEFAULT_PRIORITY = 0;
-
-// @public
 export const DEFAULT_RETRY_POLICY: RetryPolicy;
 
 // @public
-export const DEFAULT_UPDATE_WAIT_MS = 10000;
-
-// @public
 export const defaultMigrationsDir: string;
-
-// @public
-export function deferLeasedTask(pool: Pool, task: {
-    readonly taskId: string;
-    readonly leaseToken: string;
-}, visibleAt: Date): Promise<boolean>;
 
 // @public
 export function defineQuery<TArgument = undefined, TResult = unknown>(queryName: string): QueryDefinition<TArgument, TResult>;
@@ -983,7 +248,7 @@ export function defineStep<TInput = unknown, TResult = unknown>(stepType: string
 
 // @public
 export interface DefineStepOptions<TInput, TResult> {
-    // (undocumented)
+    // @experimental
     readonly concurrency?: ConcurrencyRule<TInput>;
     // (undocumented)
     readonly handler: StepHandler<TInput, TResult>;
@@ -993,7 +258,7 @@ export interface DefineStepOptions<TInput, TResult> {
     readonly input?: z.ZodType<TInput>;
     // (undocumented)
     readonly output?: z.ZodType<TResult>;
-    // (undocumented)
+    // @experimental
     readonly rateLimit?: KeyedRateLimitRule<TInput>;
     // (undocumented)
     readonly retry?: Partial<RetryPolicy>;
@@ -1013,11 +278,11 @@ export function defineWorkflow<TInput = unknown, TResult = unknown>(workflowType
 
 // @public
 export interface DefineWorkflowOptions<TInput> {
-    // (undocumented)
+    // @experimental
     readonly concurrency?: ConcurrencyRule<TInput>;
 }
 
-// @public
+// @public @experimental
 export interface DemoContext {
     // (undocumented)
     readonly client: DemoRunClient;
@@ -1029,7 +294,7 @@ export interface DemoContext {
     readonly schedules: ScheduleManager;
 }
 
-// @public
+// @public @experimental
 export interface DemoReport {
     // (undocumented)
     readonly ok: boolean;
@@ -1037,7 +302,7 @@ export interface DemoReport {
     readonly problem?: string;
 }
 
-// @public
+// @public @experimental
 export interface DemoRunClient {
     // (undocumented)
     cancel(runId: string, reason?: string): Promise<void>;
@@ -1054,7 +319,7 @@ export interface DemoRunClient {
     }): Promise<DemoRunSnapshot>;
 }
 
-// @public
+// @public @experimental
 export interface DemoRunSnapshot {
     // (undocumented)
     readonly closedAt: string | null;
@@ -1077,7 +342,7 @@ export interface DemoRunSnapshot {
     readonly workflowType: string;
 }
 
-// @public
+// @public @experimental
 export interface DequeueFeatures {
     // (undocumented)
     readonly concurrencyKeys: boolean;
@@ -1087,40 +352,6 @@ export interface DequeueFeatures {
     readonly priorities: boolean;
     // (undocumented)
     readonly stickiness: boolean;
-}
-
-// @public
-export interface DequeueOptions {
-    // (undocumented)
-    readonly limit?: number;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly stickyFor?: string;
-    // (undocumented)
-    readonly taskTypes?: readonly TaskType[];
-    // (undocumented)
-    readonly visibilityTimeoutMs: number;
-    // (undocumented)
-    readonly workerId?: string;
-    // (undocumented)
-    readonly workerVersion?: string;
-}
-
-// @public
-export function deserializeError(serialized: SerializedError): Error;
-
-// @public
-export function detachedStepContext(signal?: AbortSignal): StepContext;
-
-// @public
-export interface DroppedPartition {
-    // (undocumented)
-    readonly archivedTo: string | null;
-    // (undocumented)
-    readonly events: number;
-    // (undocumented)
-    readonly name: string;
 }
 
 // @public
@@ -1137,34 +368,17 @@ export interface EncodedPayload {
     readonly [field: string]: string;
 }
 
-// @public
-export function encodeEventPayloads(codec: PayloadCodec, event: WorkflowEvent): WorkflowEvent;
-
-// @public
-export const ENCRYPTION_CODEC_ID = "aes-256-gcm";
-
-// @public
+// @public @experimental
 export interface EncryptionCodecOptions {
     readonly activeKeyId: string;
     readonly keys: readonly EncryptionKey[];
 }
 
-// @public
+// @public @experimental
 export interface EncryptionKey {
     readonly id: string;
     readonly key: Uint8Array;
 }
-
-// @public
-export function enforceWorkflowTimeout(options: {
-    readonly store: EventStore;
-    readonly runId: string;
-    readonly timeoutMs: number;
-    readonly clock: ClockSource;
-}): Promise<WorkflowTimeoutOutcome>;
-
-// @public
-export const ENGINE_METRIC_NAMES: readonly ["dee_queue_depth", "dee_task_latency_seconds", "dee_step_retries_total", "dee_timer_lag_seconds", "dee_active_workers", "dee_runs", "dee_tasks_quarantined", "dee_leases_reclaimed_total", "dee_concurrency_slots_held", "dee_concurrency_queued_tasks", "dee_leader"];
 
 // @public
 export interface EngineMetrics {
@@ -1197,78 +411,6 @@ export interface EngineMetricsOptions {
 }
 
 // @public
-export interface EnqueueInput {
-    // (undocumented)
-    readonly delayMs?: number;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly payload?: unknown;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly taskType: TaskType;
-}
-
-// @public
-export function enqueueStepTaskOnClient(client: PoolClient, input: StepTaskEnqueueInput): Promise<boolean>;
-
-// @public
-export interface EventDelivery {
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly waitId: string;
-}
-
-// @public
-export interface EventReader {
-    // (undocumented)
-    readonly knownTypes: readonly string[];
-    // (undocumented)
-    parse(raw: unknown): WorkflowEvent;
-}
-
-// @public
-export interface EventService {
-    createTrigger(namespaceId: string, input: CreateEventTriggerInput): Promise<EventTrigger>;
-    listTriggers(namespaceId: string): Promise<EventTrigger[]>;
-    sendEvent(namespaceId: string, input: SendEventInput): Promise<SendEventReceipt>;
-}
-
-// @public
-export interface EventServiceOptions {
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly codec?: Codec;
-}
-
-// @public
-export interface EventStore {
-    append(runId: string, expectedSeq: number, events: readonly WorkflowEvent[]): Promise<StoredEvent[]>;
-    read(runId: string, fromSeq?: number, limit?: number): Promise<StoredEvent[]>;
-}
-
-// @public
-export interface EventTrigger {
-    // (undocumented)
-    readonly createdAt: Date;
-    // (undocumented)
-    readonly eventName: string;
-    // (undocumented)
-    readonly id: string;
-    // (undocumented)
-    readonly key: string | undefined;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly workflowType: string;
-}
-
-// @public
 export class EventWaitTimeoutError extends Error {
     constructor(eventName: string, key: string, timeoutMs: number);
     // (undocumented)
@@ -1278,9 +420,6 @@ export class EventWaitTimeoutError extends Error {
     // (undocumented)
     readonly timeoutMs: number;
 }
-
-// @public
-export const EXECUTION_TIMEOUT_TIMER_ID = "execution-timeout";
 
 // @public
 export interface ExportedEvent {
@@ -1297,39 +436,6 @@ export interface ExportedEvent {
 }
 
 // @public
-export interface FailRunCommand {
-    // (undocumented)
-    readonly error: RecordedError;
-    // (undocumented)
-    readonly type: "fail_run";
-}
-
-// @public
-export function findCurrentRun(pool: Pool, firstRunId: string): Promise<ChainRun | undefined>;
-
-// @public
-export function findStartedRun(db: StartRunExecutor, request: StartRunRequest, context: StartRunContext): Promise<StartRunOutcome | undefined>;
-
-// @public
-export interface FiredTimer {
-    // (undocumented)
-    readonly fireAt: Date;
-    // (undocumented)
-    readonly firedAt: Date;
-    // (undocumented)
-    readonly lateMs: number;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly taskId: string;
-    // (undocumented)
-    readonly timerId: string;
-}
-
-// @public
-export function foldRunEvents(events: readonly StoredEvent[], from?: RunProjection): RunProjection;
-
-// @public
 export class ForbiddenApiError extends Error {
     constructor(api: string);
     // (undocumented)
@@ -1340,21 +446,12 @@ export class ForbiddenApiError extends Error {
 export function formatReplayResult(result: HistoryReplayResult): string;
 
 // @public
-export function formatTraceparent(parts: ParsedTraceparent): string;
-
-// @public
 export interface Gauge {
     // (undocumented)
     clear(): void;
     // (undocumented)
     set(labels: Labels, value: number): void;
 }
-
-// @public
-export type GiveUpReason = "NON_RETRYABLE" | "MAX_ATTEMPTS_EXHAUSTED";
-
-// @public
-export const GZIP_CODEC_ID = "gzip";
 
 // @public
 export interface HealthChecks {
@@ -1373,12 +470,6 @@ export interface HealthChecksOptions {
 }
 
 // @public
-export interface HeartbeatStore {
-    read(runId: string, stepId: string): Promise<StepHeartbeat | undefined>;
-    record(input: RecordHeartbeatInput): Promise<void>;
-}
-
-// @public
 export interface Histogram {
     // (undocumented)
     observe(labels: Labels, value: number): void;
@@ -1386,25 +477,6 @@ export interface Histogram {
 
 // @public
 export const HISTORY_EXPORT_FORMAT = "dee.history";
-
-// @public
-export const HISTORY_EXPORT_FORMAT_VERSION = 1;
-
-// @public
-export interface HistoryCompactor {
-    compactRun(runId: string): Promise<CompactionResult>;
-    sweep(batchSize?: number): Promise<CompactionReport>;
-}
-
-// @public
-export interface HistoryCompactorOptions {
-    // (undocumented)
-    readonly clock: ClockSource;
-    // (undocumented)
-    readonly codec?: Codec;
-    // (undocumented)
-    readonly policy: RetentionPolicy;
-}
 
 // @public
 export interface HistoryExport {
@@ -1420,20 +492,6 @@ export interface HistoryExport {
     readonly runId: string;
     // (undocumented)
     readonly workflowType: string;
-}
-
-// @public
-export interface HistoryExportInputEvent {
-    // (undocumented)
-    readonly createdAt: Date | string;
-    // (undocumented)
-    readonly event: {
-        readonly type: string;
-    };
-    // (undocumented)
-    readonly sequenceNumber: number;
-    // (undocumented)
-    readonly version?: number;
 }
 
 // @public
@@ -1461,14 +519,6 @@ export interface HistoryToReplay {
 }
 
 // @public
-export interface HistoryWarning {
-    // (undocumented)
-    readonly eventCount: number;
-    // (undocumented)
-    readonly threshold: number;
-}
-
-// @public
 export class IdempotencyKeyConflictError extends Error {
     constructor(idempotencyKey: string, runId: string);
     // (undocumented)
@@ -1480,65 +530,7 @@ export class IdempotencyKeyConflictError extends Error {
 // @public
 export const identityPayloadCodec: PayloadCodec;
 
-// @public
-export interface InsertedRunRow {
-    // (undocumented)
-    readonly id: string;
-    // (undocumented)
-    readonly started_at: Date;
-}
-
-// @public
-export interface InsertRunFields extends InsertRunInput {
-    // (undocumented)
-    readonly priority: number;
-    // (undocumented)
-    readonly searchAttributes: SearchAttributes;
-    // (undocumented)
-    readonly traceparent: string | null;
-}
-
-// @public
-export interface InsertRunInput {
-    // (undocumented)
-    readonly executionTimeoutMs?: number | undefined;
-    readonly idempotencyExpiresAt?: Date | undefined;
-    // (undocumented)
-    readonly idempotencyKey?: string | undefined;
-    // (undocumented)
-    readonly input: unknown;
-    // (undocumented)
-    readonly memo?: unknown;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly priority?: number | undefined;
-    // (undocumented)
-    readonly queueName: string;
-    readonly runId?: string | undefined;
-    // (undocumented)
-    readonly runTimeoutMs?: number | undefined;
-    // (undocumented)
-    readonly searchAttributes?: SearchAttributes | undefined;
-    readonly singletonKey?: string | undefined;
-    // (undocumented)
-    readonly taskReason?: string | undefined;
-    // (undocumented)
-    readonly workflowType: string;
-}
-
-// @public
-export function insertRunStatement(codec: Codec, fields: InsertRunFields): [string, unknown[]];
-
-// @public
-export function insertTimerOnClient(client: PoolClient, input: ScheduleTimerInput): Promise<boolean>;
-
-// @public
-export class InvalidBatchOperationError extends Error {
-    constructor(message: string);
-}
-
-// @public
+// @public @experimental
 export class InvalidConcurrencyRuleError extends RangeError {
     constructor(message: string);
 }
@@ -1552,23 +544,16 @@ export class InvalidHistoryExportError extends Error {
     readonly source: string;
 }
 
-// @public
+// @public @experimental
 export class InvalidPriorityError extends RangeError {
     constructor(priority: unknown);
     // (undocumented)
     readonly priority: unknown;
 }
 
-// @public
+// @public @experimental
 export class InvalidRateLimitError extends RangeError {
     constructor(message: string);
-}
-
-// @public
-export class InvalidResetPointError extends Error {
-    constructor(runId: string, reason: string);
-    // (undocumented)
-    readonly runId: string;
 }
 
 // @public
@@ -1588,220 +573,22 @@ export class InvalidSleepDurationError extends RangeError {
     readonly durationMs: number;
 }
 
-// @public
+// @public @experimental
 export class InvalidStartPolicyError extends RangeError {
     constructor(message: string);
 }
 
 // @public
-export class InvalidTransitionError extends Error {
-    constructor(from: string, attempted: string);
-    // (undocumented)
-    readonly attempted: string;
-    // (undocumented)
-    readonly from: string;
-}
-
-// @public
-export const INVARIANT_NAMES: readonly ["run-terminal-or-advancing", "task-not-lost", "step-result-written-once", "step-result-scheduled", "projection-consistent", "timer-fired-once", "closed-run-timers-settled", "concurrency-limit-held", "child-result-delivered-once", "update-completed-once", "event-delivered-once", "chain-continued-once", "reset-cut-respected"];
-
-// @public
-export interface InvariantChecker {
-    // (undocumented)
-    check(options?: InvariantCheckOptions): Promise<InvariantReport>;
-}
-
-// @public
-export interface InvariantCheckOptions {
-    // (undocumented)
-    readonly at?: Date;
-    // (undocumented)
-    readonly expectedTaskIds?: readonly string[];
-    // (undocumented)
-    readonly runIds?: readonly string[];
-}
-
-// @public
-export type InvariantName = (typeof INVARIANT_NAMES)[number];
-
-// @public
-export interface InvariantReport {
-    // (undocumented)
-    readonly runsChecked: number;
-    // (undocumented)
-    readonly tasksChecked: number;
-    // (undocumented)
-    readonly violations: readonly InvariantViolation[];
-    // (undocumented)
-    readonly waitingRuns: number;
-}
-
-// @public
-export interface InvariantViolation {
-    // (undocumented)
-    readonly detail: string;
-    // (undocumented)
-    readonly invariant: InvariantName;
-    // (undocumented)
-    readonly runId: string | null;
-    // (undocumented)
-    readonly taskId: string | null;
-}
-
-// @public
-export function isBuiltInVisibilityField(field: string): boolean;
-
-// @public
-export function isEncodedPayload(value: unknown): value is EncodedPayload;
-
-// @public
-export function isNonRetryable(error: SerializedError, policy: RetryPolicy): boolean;
-
-// @public
-export function isTerminalState(state: RunState): boolean;
-
-// @public
-export interface Janitor {
-    findStalledRuns(options: StalledRunOptions): Promise<StalledRun[]>;
-    listQuarantined(namespaceId?: string): Promise<QuarantinedTask[]>;
-    // (undocumented)
-    readonly metrics: RecoveryMetrics;
-    reclaimOrphanedLeases(): Promise<ReclaimedTask[]>;
-    recoverStalledRuns(options: RecoverStalledRunsOptions): Promise<StalledRun[]>;
-    recoverWaitingRuns(options: RecoverWaitingRunsOptions): Promise<StalledRun[]>;
-    releaseDeadWorkerClaims(): Promise<ReleasedWorkerClaims[]>;
-    releaseQuarantined(taskId: string, namespaceId?: string): Promise<boolean>;
-    sweep(stalledRuns?: RecoverStalledRunsOptions, waitingRuns?: RecoverWaitingRunsOptions): Promise<SweepReport>;
-}
-
-// @public
-export interface JanitorOptions {
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly metrics?: RecoveryMetrics;
-    // (undocumented)
-    readonly poisonThreshold?: number;
-}
-
-// @public
 export const jsonCodec: Codec;
 
-// @public
-export interface KeptPartition {
-    // (undocumented)
-    readonly name: string;
-    // (undocumented)
-    readonly reason: string;
-}
-
-// @public
+// @public @experimental
 export interface KeyedRateLimitRule<TInput = never> extends RateLimitRule {
     // (undocumented)
     readonly key?: (input: TInput) => string;
 }
 
 // @public
-export const KNOWN_EVENT_TYPES: readonly WorkflowEvent["type"][];
-
-// @public
 export type Labels = Readonly<Record<string, string>>;
-
-// @public
-export interface LeasedTask {
-    // (undocumented)
-    readonly attempts: number;
-    // (undocumented)
-    readonly concurrencyKey: string | null;
-    // (undocumented)
-    readonly id: string;
-    // (undocumented)
-    readonly leaseToken: string;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly payload: unknown;
-    // (undocumented)
-    readonly priority: number;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly stepConcurrencyKey: string | null;
-    // (undocumented)
-    readonly taskType: TaskType;
-    // (undocumented)
-    readonly visibleAt: Date;
-}
-
-// @public
-export interface LeaseRef {
-    // (undocumented)
-    readonly leaseToken: string;
-    // (undocumented)
-    readonly taskId: string;
-}
-
-// @public
-export function listBatchOperations(pool: Pool, namespaceId: string, limit?: number): Promise<BatchOperation[]>;
-
-// @public
-export function listBatchTargets(pool: Pool, batchId: string, options?: {
-    readonly afterPosition?: number;
-    readonly limit?: number;
-}): Promise<BatchTarget[]>;
-
-// @public
-export interface ListDeadLettersOptions {
-    // (undocumented)
-    readonly afterId?: string;
-    // (undocumented)
-    readonly includeRequeued?: boolean;
-    // (undocumented)
-    readonly limit?: number;
-    // (undocumented)
-    readonly namespaceId?: string;
-    // (undocumented)
-    readonly runId?: string;
-}
-
-// @public
-export function listResetPointsOnClient(client: PoolClient, codec: Codec, runId: string): Promise<ResetPointCandidate[]>;
-
-// @public
-export type LiveAdvance = {
-    readonly status: "decided";
-    readonly decision: DecisionResult;
-} | {
-    readonly status: "unsupported";
-} | {
-    readonly status: "diverged";
-};
-
-// @public
-export interface LiveSession {
-    advance(history: readonly WorkflowEvent[], triggeredAt?: Date): Promise<LiveAdvance>;
-    readonly eventCount: number;
-}
-
-// @public
-export function loadMigrations(migrationsDir: string): Promise<Migration[]>;
-
-// @public
-export interface LockedRun {
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly parentRunId: string | null;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly status: string;
-}
-
-// @public
-export function lockRunWithParent(client: PoolClient, runId: string): Promise<LockedRun | undefined>;
 
 // @public
 export type LogFields = Readonly<Record<string, unknown>>;
@@ -1838,66 +625,12 @@ export interface LoggerOptions {
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
 // @public
-export function markRunWaiting(pool: Pool, mark: RunWaitingMark): Promise<void>;
-
-// @public
-export function maskSensitiveFields(value: unknown, sensitiveFields: readonly string[]): unknown;
-
-// @public
-export const MAX_BATCH_TARGETS = 100000;
-
-// @public
-export const MAX_CONCURRENCY_KEY_LENGTH = 256;
-
-// @public
-export const MAX_EVENT_BUFFER_MS: number;
-
-// @public
-export const MAX_MEMO_BYTES: number;
-
-// @public
-export const MAX_QUERY_COMPARISONS = 32;
-
-// @public
-export const MAX_QUERY_DEPTH = 16;
-
-// @public
-export const MAX_QUERY_LENGTH = 2000;
-
-// @public
-export const MAX_RATE_LIMIT_BUCKET_LENGTH = 512;
-
-// @public
-export const MAX_RECOVERY_BACKOFF_MS = 3600000;
-
-// @public
-export const MAX_SEARCH_ATTRIBUTE_NAME_LENGTH = 64;
-
-// @public
-export const MAX_SEARCH_ATTRIBUTE_STRING_LENGTH = 256;
-
-// @public
-export const MAX_SEARCH_ATTRIBUTES = 32;
-
-// @public
-export const MAX_START_KEY_LENGTH = 256;
-
-// @public
-export const MAX_UPDATE_WAIT_MS = 60000;
-
-// @public
-export function mergeSearchAttributes(current: SearchAttributes, upsert: SearchAttributeUpsert): SearchAttributes;
-
-// @public
 export interface MetricDefinition {
     // (undocumented)
     readonly help: string;
     // (undocumented)
     readonly name: string;
 }
-
-// @public
-export const METRICS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8";
 
 // @public
 export interface MetricsRegistry {
@@ -1938,49 +671,6 @@ export interface Migration {
 }
 
 // @public
-export interface MonotonicClock extends ClockSource {
-    // (undocumented)
-    readonly lastReading: Date | undefined;
-    // (undocumented)
-    readonly regressions: number;
-}
-
-// @public
-export interface NamespacePurge {
-    // (undocumented)
-    readonly closedRunRetentionMs: number;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly rows: PurgedRows;
-    // (undocumented)
-    readonly runsPurged: number;
-}
-
-// @public
-export interface NamespaceQuota {
-    // (undocumented)
-    readonly burst: number | null;
-    // (undocumented)
-    readonly maxConcurrentRuns: number | null;
-    // (undocumented)
-    readonly maxPendingTasks: number | null;
-    // (undocumented)
-    readonly ratePerSecond: number | null;
-}
-
-// @public
-export interface NamespaceUsage {
-    // (undocumented)
-    readonly openRuns: number;
-    // (undocumented)
-    readonly pendingTasks: number;
-}
-
-// @public
-export function nextCronTime(schedule: CronSchedule, after: Date): Date;
-
-// @public
 export class NonDeterminismError extends Error {
     constructor(stepId: string, expected: {
         readonly stepType: string;
@@ -2016,12 +706,6 @@ export class NoOpenTransactionError extends Error {
 }
 
 // @public
-export const noopTracing: Tracing;
-
-// @public
-export const OVERLAP_POLICIES: readonly OverlapPolicy[];
-
-// @public
 export type OverlapPolicy = "skip" | "buffer_one" | "cancel_other" | "allow_all";
 
 // @public
@@ -2037,136 +721,10 @@ export interface ParallelOptions {
 export type ParallelTask<TResult = unknown> = () => Promise<TResult>;
 
 // @public
-export type ParentClosePolicy = z.infer<typeof parentClosePolicySchema>;
+export type ParentClosePolicy = "cancel" | "terminate" | "abandon";
 
-// @public
-export const parentClosePolicySchema: z.ZodEnum<{
-    cancel: "cancel";
-    terminate: "terminate";
-    abandon: "abandon";
-}>;
-
-// @public
-export function parseCron(expression: string, timeZone?: string): CronSchedule;
-
-// @public
-export interface ParsedHistory {
-    // (undocumented)
-    readonly events: readonly {
-        readonly sequenceNumber: number;
-        readonly createdAt: Date;
-        readonly version: number;
-        readonly event: WorkflowEvent;
-    }[];
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly workflowType: string;
-}
-
-// @public
-export interface ParsedTraceparent {
-    // (undocumented)
-    readonly sampled: boolean;
-    // (undocumented)
-    readonly spanId: string;
-    // (undocumented)
-    readonly traceId: string;
-}
-
-// @public
+// @public @experimental
 export function parseEncryptionKeys(spec: string): EncryptionKey[];
-
-// @public
-export function parseHistoryExport(raw: unknown, source?: string, reader?: EventReader): ParsedHistory;
-
-// @public
-export function parseTraceparent(value: string | null | undefined): ParsedTraceparent | undefined;
-
-// @public
-export interface PartitionMaintainer {
-    // (undocumented)
-    listPartitions(): Promise<RunEventPartition[]>;
-    // (undocumented)
-    runOnce(): Promise<PartitionMaintenanceReport>;
-}
-
-// @public
-export interface PartitionMaintainerOptions {
-    // (undocumented)
-    readonly aheadDays?: number;
-    // (undocumented)
-    readonly archive?: RunEventArchive;
-    // (undocumented)
-    readonly batchSize?: number;
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly codec?: Codec;
-    // (undocumented)
-    readonly settleMs?: number;
-}
-
-// @public
-export interface PartitionMaintenanceReport {
-    // (undocumented)
-    readonly created: readonly string[];
-    // (undocumented)
-    readonly dropped: readonly DroppedPartition[];
-    // (undocumented)
-    readonly kept: readonly KeptPartition[];
-}
-
-// @public
-export interface PauseControl {
-    list(namespaceId: string): Promise<PauseRecord[]>;
-    pause(target: PauseTarget, reason?: string): Promise<PauseReceipt>;
-    pausesOfRun(namespaceId: string, runId: string): Promise<PauseRecord[]>;
-    resume(target: PauseTarget): Promise<boolean>;
-}
-
-// @public
-export interface PauseReceipt {
-    // (undocumented)
-    readonly created: boolean;
-    // (undocumented)
-    readonly pause: PauseRecord;
-}
-
-// @public
-export interface PauseRecord {
-    // (undocumented)
-    readonly id: string;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly pausedAt: Date;
-    // (undocumented)
-    readonly queueName: string | null;
-    // (undocumented)
-    readonly reason: string | null;
-    // (undocumented)
-    readonly runId: string | null;
-    // (undocumented)
-    readonly scope: PauseScope;
-}
-
-// @public
-export type PauseScope = "namespace" | "queue" | "run";
-
-// @public
-export type PauseTarget = {
-    readonly scope: "namespace";
-    readonly namespaceId: string;
-} | {
-    readonly scope: "queue";
-    readonly namespaceId: string;
-    readonly queueName: string;
-} | {
-    readonly scope: "run";
-    readonly namespaceId: string;
-    readonly runId: string;
-};
 
 // @public
 export const PAYLOAD_ENVELOPE_KEY = "$dee_codec";
@@ -2183,32 +741,9 @@ export class PayloadDecodeError extends Error {
 }
 
 // @public
-export class PayloadTooLargeError extends Error {
-    constructor(actualBytes: number, maxBytes: number);
-    // (undocumented)
-    readonly actualBytes: number;
-    // (undocumented)
-    readonly maxBytes: number;
-}
-
-// @public
 export function pendingMigrations(pool: Pool, migrationsDir?: string, options?: MigrateOptions): Promise<string[]>;
 
-// @public
-export interface PendingRunOptions {
-    // (undocumented)
-    readonly executionTimeoutMs?: number | undefined;
-    // (undocumented)
-    readonly memo?: unknown;
-    // (undocumented)
-    readonly priority?: number | undefined;
-    // (undocumented)
-    readonly runTimeoutMs?: number | undefined;
-    // (undocumented)
-    readonly searchAttributes?: SearchAttributes | undefined;
-}
-
-// @public
+// @public @experimental
 export interface PendingStart {
     // (undocumented)
     readonly fireAt: Date | null;
@@ -2224,92 +759,15 @@ export interface PendingStart {
     readonly workflowType: string;
 }
 
-// @public
-export interface PendingStartFirer {
-    fireDue(): Promise<PendingStartReport>;
-}
-
-// @public
-export interface PendingStartFirerOptions {
-    // (undocumented)
-    readonly batchSize?: number;
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly codec?: Codec;
-}
-
-// @public
-export interface PendingStartReport {
-    // (undocumented)
-    readonly debounced: readonly string[];
-    // (undocumented)
-    readonly singletons: readonly string[];
-}
-
-// @public
-export function planBatchPages(runsPerSecond: number | undefined, pageSize?: number): {
-    readonly pageSize: number;
-    readonly pageIntervalMs: number;
-};
-
 export { Pool }
 
 export { PoolClient }
 
-// @public
+// @public @experimental
 export const PRIORITY_RANGE: {
     readonly min: -1000;
     readonly max: 1000;
 };
-
-// @public
-export interface PurgedRows {
-    // (undocumented)
-    readonly concurrencySlotHistory: number;
-    // (undocumented)
-    readonly deadLetters: number;
-    // (undocumented)
-    readonly scheduleTriggers: number;
-    // (undocumented)
-    readonly stepAttempts: number;
-    // (undocumented)
-    readonly taskHistory: number;
-    // (undocumented)
-    readonly timers: number;
-    // (undocumented)
-    readonly workflowTaskResults: number;
-}
-
-// @public
-export interface PurgeReport {
-    // (undocumented)
-    readonly namespaces: readonly NamespacePurge[];
-    // (undocumented)
-    readonly rows: PurgedRows;
-    // (undocumented)
-    readonly runsPurged: number;
-}
-
-// @public
-export interface QuarantinedTask {
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly quarantinedAt: Date;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly reason: string;
-    // (undocumented)
-    readonly reclaimCount: number;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly taskId: string;
-    // (undocumented)
-    readonly taskType: string;
-}
 
 // @public
 export interface QueryDefinition<TArgument = undefined, TResult = unknown> {
@@ -2325,18 +783,6 @@ export interface QueryDefinition<TArgument = undefined, TResult = unknown> {
 export type QueryHandler = (argument: unknown) => unknown;
 
 // @public
-export function quotaRateLimitRule(ratePerSecond: number, burst: number | null): RateLimitRule;
-
-// @public
-export interface QuotaStore {
-    get(namespaceId: string): Promise<NamespaceQuota>;
-    queueDepth(queueName: string): Promise<number>;
-    set(namespaceId: string, quota: Partial<NamespaceQuota>): Promise<NamespaceQuota>;
-    // (undocumented)
-    usage(namespaceId: string): Promise<NamespaceUsage>;
-}
-
-// @public
 export interface RandomSource {
     // (undocumented)
     random(): number;
@@ -2344,25 +790,7 @@ export interface RandomSource {
     uuid(): string;
 }
 
-// @public
-export interface RateLimitDecision {
-    // (undocumented)
-    readonly allowed: boolean;
-    // (undocumented)
-    readonly remaining: number;
-    // (undocumented)
-    readonly retryAfterMs: number;
-}
-
-// @public
-export interface RateLimiter {
-    // (undocumented)
-    reset(key: string): void;
-    // (undocumented)
-    take(key: string, config: TokenBucketConfig): RateLimitDecision;
-}
-
-// @public
+// @public @experimental
 export interface RateLimitRule {
     // (undocumented)
     readonly limitPerPeriod: number;
@@ -2371,150 +799,11 @@ export interface RateLimitRule {
 }
 
 // @public
-export function readBatchOperation(pool: Pool, batchId: string, namespaceId?: string): Promise<BatchOperation | undefined>;
-
-// @public
-export function readConcurrencyBacklog(pool: Pool, options?: {
-    readonly limit?: number;
-    readonly clock?: ClockSource;
-}): Promise<ConcurrencyBacklogEntry[]>;
-
-// @public
-export interface ReadDatabaseUrlEnv {
-    // (undocumented)
-    readonly DATABASE_READ_URL?: string | undefined;
-}
-
-// @public
 export interface ReadinessResult {
     // (undocumented)
     readonly checks: Readonly<Record<string, "ok" | "failed">>;
     // (undocumented)
     readonly ready: boolean;
-}
-
-// @public
-export function readPendingStart(pool: Pool, namespaceId: string, runId: string): Promise<PendingStart | undefined>;
-
-// @public
-export function readRunChain(pool: Pool, firstRunId: string): Promise<ChainRun[]>;
-
-// @public
-export function readRunConcurrency(pool: Pool, runId: string): Promise<RunConcurrencyState | undefined>;
-
-// @public
-export function readRunEventArchive(text: string, source: string, exportedAt?: Date): ArchiveContents;
-
-// @public
-export function readSnapshotOnClient(client: Pick<PoolClient, "query">, runId: string): Promise<RunSnapshot | undefined>;
-
-// @public
-export function readVersionedEvent(raw: unknown, version: number, reader?: EventReader): WorkflowEvent;
-
-// @public
-export function rebuildProjection(pool: Pool, store: EventStore, runId: string): Promise<RunProjection>;
-
-// @public
-export interface ReclaimedTask {
-    // (undocumented)
-    readonly attempts: number;
-    // (undocumented)
-    readonly leasedBy: string | null;
-    // (undocumented)
-    readonly leasedByVersion: string | null;
-    // (undocumented)
-    readonly quarantined: boolean;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly taskId: string;
-}
-
-// @public
-export interface RecordAttemptFailureInput {
-    // (undocumented)
-    readonly attempt: number;
-    // (undocumented)
-    readonly error: SerializedError;
-    // (undocumented)
-    readonly retryAt: Date | null;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly stepId: string;
-}
-
-// @public
-export interface RecordedStepResult {
-    // (undocumented)
-    readonly outcome: StepOutcome;
-    // (undocumented)
-    readonly recorded: boolean;
-}
-
-// @public
-export interface RecordedWorkflowTaskResult {
-    // (undocumented)
-    readonly firstSequenceNumber: number;
-    // (undocumented)
-    readonly lastSequenceNumber: number;
-    // (undocumented)
-    readonly recorded: boolean;
-}
-
-// @public
-export interface RecordHeartbeatInput {
-    // (undocumented)
-    readonly attempt: number;
-    // (undocumented)
-    readonly details: unknown;
-    // (undocumented)
-    readonly recordedAt: Date;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly stepId: string;
-}
-
-// @public
-export interface RecordStepResultInput {
-    // (undocumented)
-    readonly attemptKey: string;
-    // (undocumented)
-    readonly outcome: StepOutcome;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly stepId: string;
-}
-
-// @public
-export interface RecordWorkflowTaskResultInput {
-    // (undocumented)
-    readonly events: readonly WorkflowEvent[];
-    // (undocumented)
-    readonly expectedSeq: number;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly sticky?: DecisionStickyClaim;
-    // (undocumented)
-    readonly taskKey: string;
-    // (undocumented)
-    readonly waitingOn?: WaitingOn | null;
-}
-
-// @public
-export type RecoverStalledRunsOptions = StalledRunOptions;
-
-// @public
-export interface RecoverWaitingRunsOptions {
-    // (undocumented)
-    readonly graceMs: number;
-    // (undocumented)
-    readonly queueName: string;
 }
 
 // @public
@@ -2552,17 +841,6 @@ export interface RecoveryMetricsSnapshot {
 }
 
 // @public
-export function refreshProjection(pool: Pool, store: EventStore, runId: string): Promise<RunProjection>;
-
-// @public
-export interface ReleasedWorkerClaims {
-    // (undocumented)
-    readonly releasedClaims: number;
-    // (undocumented)
-    readonly workerId: string;
-}
-
-// @public
 export interface ReplayableWorkflow {
     // (undocumented)
     readonly handler: WorkflowHandler<never>;
@@ -2577,46 +855,6 @@ export function replayHistories(workflows: readonly ReplayableWorkflow[], histor
 export interface ReplayHistoriesOptions {
     // (undocumented)
     readonly buildId?: string;
-    // (undocumented)
-    readonly reader?: EventReader;
-}
-
-// @public
-export function replayHistory<TInput, TResult>(handler: WorkflowHandler<TInput, TResult>, input: TInput, history: readonly WorkflowEvent[], options: DecisionLoopOptions): Promise<ReplayOutcome<TResult>>;
-
-// @public
-export interface ReplayOutcome<TResult> {
-    // (undocumented)
-    readonly cancellation: {
-        readonly requested: false;
-    } | {
-        readonly requested: true;
-        readonly reason?: string;
-        readonly compensated: boolean;
-    };
-    // (undocumented)
-    readonly commands: WorkflowCommand[];
-    // (undocumented)
-    readonly continuation: {
-        readonly input: unknown;
-        readonly signals: readonly CarriedSignal[];
-    } | undefined;
-    // (undocumented)
-    readonly queryHandlers: ReadonlyMap<string, QueryHandler>;
-    // (undocumented)
-    readonly settled: {
-        readonly outcome: "completed";
-        readonly result: TResult;
-    } | {
-        readonly outcome: "failed";
-        readonly error: Error;
-    } | undefined;
-    // (undocumented)
-    readonly unconsultedPatches: readonly string[];
-    // (undocumented)
-    readonly unissuedCommand: Error | undefined;
-    // (undocumented)
-    readonly updateHandlers: ReadonlyMap<string, UpdateDefinition>;
 }
 
 // @public
@@ -2645,191 +883,12 @@ export interface ReplayReport {
 }
 
 // @public
-export function requestCancellationOnClient(client: PoolClient, codec: Codec, run: {
-    readonly runId: string;
-    readonly namespaceId: string;
-    readonly queueName: string;
-}, reason?: string): Promise<{
-    readonly requested: boolean;
-    readonly sequenceNumber: number;
-}>;
-
-// @public
-export function requeueDeadLetterOnClient(client: PoolClient, id: string, now: Date): Promise<string | undefined>;
-
-// @public
-export function requeueWithConcurrency(pool: Pool, assignment: ConcurrencyAssignment, options?: {
-    readonly clock?: ClockSource;
-}): Promise<boolean>;
-
-// @public
-export type ResetKind = "reset" | "fork";
-
-// @public
-export type ResetPoint = {
-    readonly kind: "event";
-    readonly sequence: number;
-} | {
-    readonly kind: "step";
-    readonly step: number;
-} | {
-    readonly kind: "failed-step";
-};
-
-// @public
-export interface ResetPointCandidate {
-    // (undocumented)
-    readonly eventType: WorkflowEvent["type"];
-    // (undocumented)
-    readonly sequence: number;
-    // (undocumented)
-    readonly step?: number;
-    // (undocumented)
-    readonly stepId?: string;
-    // (undocumented)
-    readonly stepType?: string;
-}
-
-// @public
-export function resetPointCandidates(history: readonly StoredEvent[]): ResetPointCandidate[];
-
-// @public
-export interface ResetReceipt {
-    // (undocumented)
-    readonly eventSequence: number;
-    // (undocumented)
-    readonly kind: ResetKind;
-    // (undocumented)
-    readonly rescheduledSteps: readonly string[];
-    // (undocumented)
-    readonly resetFromRunId: string;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly terminatedOriginal: boolean;
-    // (undocumented)
-    readonly workflowType: string;
-}
-
-// @public
-export interface ResetRunInput {
-    // (undocumented)
-    readonly kind?: ResetKind;
-    // (undocumented)
-    readonly point: ResetPoint;
-    // (undocumented)
-    readonly reason?: string;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly workflowType?: string;
-}
-
-// @public
-export function resetRunOnClient(client: PoolClient, codec: Codec, input: ResetRunInput, now?: Date): Promise<ResetReceipt>;
-
-// @public
-export function resolveConcurrency<TInput>(owner: string, rule: ConcurrencyRule<TInput>, input: TInput): ResolvedConcurrency;
-
-// @public
-export function resolveCorrelationId(candidate: string | null | undefined): string;
-
-// @public
-export function resolveDatabaseUrl(env: DatabaseUrlEnv): string;
-
-// @public
-export interface ResolvedConcurrency {
-    // (undocumented)
-    readonly key: string;
-    // (undocumented)
-    readonly limit: number;
-}
-
-// @public
-export function resolveRateLimitBucket<TInput>(owner: string, prefix: string, rule: KeyedRateLimitRule<TInput>, input: TInput): string;
-
-// @public
-export function resolveReadDatabaseUrl(env: ReadDatabaseUrlEnv): string | undefined;
-
-// @public
-export function resolveResetPoint(runId: string, history: readonly StoredEvent[], point: ResetPoint): number;
-
-// @public
-export function resolveRetryPolicy(partial?: Partial<RetryPolicy>): RetryPolicy;
-
-// @public
-export interface ResultRecorder {
-    completeStepTask(task: SettledStepTask, input: CompleteStepTaskInput): Promise<CompletedStepTask>;
-    recordStepResult(input: RecordStepResultInput, client?: PoolClient): Promise<RecordedStepResult>;
-    recordWorkflowTaskResult(input: RecordWorkflowTaskResultInput): Promise<RecordedWorkflowTaskResult>;
-}
-
-// @public
-export interface ResultRecorderOptions {
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly databaseTime?: boolean;
-    // (undocumented)
-    readonly queueName?: string;
-    // (undocumented)
-    readonly tracing?: Tracing;
-}
-
-// @public
 export interface RetentionPolicy {
     // (undocumented)
     readonly closedRunRetentionMs: number;
     // (undocumented)
     readonly tailEvents: number;
 }
-
-// @public
-export interface RetentionReport extends PurgeReport {
-    // (undocumented)
-    readonly tasksRetired: number;
-}
-
-// @public
-export interface RetentionSweeper {
-    purgeClosedRuns(): Promise<PurgeReport>;
-    retireFinishedTasks(): Promise<number>;
-    sweep(): Promise<RetentionReport>;
-}
-
-// @public
-export interface RetentionSweeperOptions {
-    // (undocumented)
-    readonly batchSize?: number;
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly closedRunRetentionMs?: number;
-    // (undocumented)
-    readonly finishedTaskGraceMs?: number;
-    // (undocumented)
-    readonly maxBatches?: number;
-}
-
-// @public
-export function retireFinishedTasks(pool: Pool, options: RetireFinishedTasksOptions): Promise<number>;
-
-// @public
-export interface RetireFinishedTasksOptions {
-    // (undocumented)
-    readonly before: Date;
-    // (undocumented)
-    readonly limit: number;
-}
-
-// @public
-export type RetryDecision = {
-    readonly retry: true;
-    readonly delayMs: number;
-} | {
-    readonly retry: false;
-    readonly reason: GiveUpReason;
-};
 
 // @public
 export interface RetryPolicy {
@@ -2848,24 +907,6 @@ export interface RetryPolicy {
 }
 
 // @public
-export function rollbackQuietly(client: PoolClient): Promise<boolean>;
-
-// @public
-export const RUN_EVENT_ARCHIVE_FORMAT = "dee.run-events-archive";
-
-// @public
-export const RUN_EVENT_ARCHIVE_FORMAT_VERSION = 1;
-
-// @public
-export const RUN_STATE_TRANSITIONS: Readonly<Record<RunState, readonly RunState[]>>;
-
-// @public
-export const RUN_STATES: readonly ["RUNNING", "COMPLETED", "FAILED", "TIMED_OUT", "CANCELLED", "TERMINATED", "CONTINUED_AS_NEW"];
-
-// @public
-export const RUN_TIMEOUT_TIMER_ID = "run-timeout";
-
-// @public
 export class RunAlreadyClosedError extends Error {
     constructor(runId: string, status: string);
     // (undocumented)
@@ -2875,132 +916,9 @@ export class RunAlreadyClosedError extends Error {
 }
 
 // @public
-export interface RunCache<TValue> {
-    // (undocumented)
-    clear(): void;
-    // (undocumented)
-    delete(runId: string): boolean;
-    // (undocumented)
-    get(runId: string): TValue | undefined;
-    // (undocumented)
-    set(runId: string, value: TValue): void;
-    // (undocumented)
-    readonly size: number;
-    // (undocumented)
-    stats(): RunCacheStats;
-}
-
-// @public
-export interface RunCacheOptions {
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly maxRuns: number;
-    // (undocumented)
-    readonly stickyTimeoutMs: number;
-}
-
-// @public
-export interface RunCacheStats {
-    // (undocumented)
-    readonly evictions: number;
-    // (undocumented)
-    readonly expirations: number;
-    // (undocumented)
-    readonly hits: number;
-    // (undocumented)
-    readonly misses: number;
-}
-
-// @public
-export const runCancelledEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"run_cancelled">;
-    reason: z.ZodOptional<z.ZodString>;
-}, z.core.$strip>;
-
-// @public
-export const runCompletedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"run_completed">;
-    result: z.ZodUnknown;
-}, z.core.$strip>;
-
-// @public
-export interface RunConcurrencyState {
-    // (undocumented)
-    readonly holders: number;
-    // (undocumented)
-    readonly holdsSlot: boolean;
-    // (undocumented)
-    readonly key: string;
-    // (undocumented)
-    readonly limit: number;
-    // (undocumented)
-    readonly waitingForSlot: boolean;
-}
-
-// @public
-export interface RunControl {
-    cancelRun(runId: string, reason?: string): Promise<CancelReceipt>;
-    terminateRun(runId: string, reason?: string): Promise<TerminateReceipt>;
-}
-
-// @public
-export interface RunControlOptions {
-    // (undocumented)
-    readonly codec?: Codec;
-}
-
-// @public
-export function runDecisionLoop<TInput, TResult>(handler: WorkflowHandler<TInput, TResult>, input: TInput, history: readonly WorkflowEvent[], options: DecisionLoopOptions): Promise<DecisionResult<TResult>>;
-
-// @public
 export interface RunEventArchive {
     // (undocumented)
     write(partition: ArchivedPartition, lines: AsyncIterable<string>): Promise<string>;
-}
-
-// @public
-export interface RunEventPartition extends ArchivedPartition {
-    // (undocumented)
-    readonly archivedTo: string | null;
-    // (undocumented)
-    readonly droppedAt: Date | null;
-}
-
-// @public
-export const runFailedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"run_failed">;
-    error: z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>;
-}, z.core.$strip>;
-
-// @public
-export class RunHistoryCompactedError extends Error {
-    constructor(runId: string);
-    // (undocumented)
-    readonly runId: string;
-}
-
-// @public
-export interface RunInteractions {
-    queryRun(runId: string, queryName: string, argument?: unknown): Promise<unknown>;
-    signalRun(runId: string, signalName: string, payload?: unknown, options?: SignalOptions): Promise<SignalReceipt>;
-    signalWithStart(input: SignalWithStartInput): Promise<SignalWithStartReceipt>;
-    updateRun(runId: string, updateName: string, argument?: unknown, options?: UpdateCallOptions): Promise<UpdateOutcome>;
-}
-
-// @public
-export interface RunInteractionsOptions {
-    // (undocumented)
-    readonly clock: ClockSource;
-    // (undocumented)
-    readonly codec?: Codec;
-    readonly payloadCodec?: PayloadCodec;
-    // (undocumented)
-    readonly random: RandomSource;
-    // (undocumented)
-    readonly updateWait?: UpdateWaitOptions;
-    // (undocumented)
-    readonly workflows: WorkflowRegistry;
 }
 
 // @public
@@ -3020,135 +938,6 @@ export class RunNotOpenError extends Error {
 }
 
 // @public
-export interface RunProjection {
-    // (undocumented)
-    readonly closedAt: Date | null;
-    // (undocumented)
-    readonly error: {
-        readonly name: string;
-        readonly message: string;
-    } | null;
-    // (undocumented)
-    readonly input: unknown;
-    // (undocumented)
-    readonly lastSequenceNumber: number;
-    // (undocumented)
-    readonly result: unknown;
-    // (undocumented)
-    readonly state: RunState;
-}
-
-// @public
-export function runQuery<TInput>(handler: WorkflowHandler<TInput>, input: TInput, history: readonly WorkflowEvent[], options: DecisionLoopOptions, queryName: string, argument?: unknown): Promise<unknown>;
-
-// @public
-export function runRegisteredWorkflowInMemory<TResult = unknown>(workflowType: string, input: unknown, options: RunWorkflowOptions & {
-    readonly workflows: WorkflowRegistry;
-}): Promise<RunWorkflowResult<TResult>>;
-
-// @public
-export interface RunReset {
-    forkRun(input: Omit<ResetRunInput, "kind">): Promise<ResetReceipt>;
-    listResetPoints(runId: string): Promise<ResetPointCandidate[]>;
-    resetRun(input: Omit<ResetRunInput, "kind">): Promise<ResetReceipt>;
-}
-
-// @public
-export interface RunResetOptions {
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly codec?: Codec;
-}
-
-// @public
-export interface RunSnapshot {
-    // (undocumented)
-    readonly lastSequenceNumber: number;
-    // (undocumented)
-    readonly projection: RunProjection;
-    // (undocumented)
-    readonly prunedEventCount: number;
-    // (undocumented)
-    readonly runId: string;
-}
-
-// @public
-export const runStartedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"run_started">;
-    workflowType: z.ZodString;
-    input: z.ZodUnknown;
-    searchAttributes: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnion<readonly [z.ZodString, z.ZodNumber, z.ZodBoolean]>>>;
-    memo: z.ZodOptional<z.ZodUnknown>;
-}, z.core.$strip>;
-
-// @public
-export type RunState = (typeof RUN_STATES)[number];
-
-// @public
-export const runTerminatedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"run_terminated">;
-    reason: z.ZodOptional<z.ZodString>;
-}, z.core.$strip>;
-
-// @public
-export const runTimedOutEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"run_timed_out">;
-    kind: z.ZodOptional<z.ZodEnum<{
-        run: "run";
-        execution: "execution";
-    }>>;
-}, z.core.$strip>;
-
-// @public
-export interface RunWaitingMark {
-    // (undocumented)
-    readonly progressed: boolean;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly waitingOn: WaitingOn | null;
-}
-
-// @public
-export function runWithDeadlines<T>(operation: (signal: AbortSignal, heartbeat: () => void) => T | Promise<T>, deadlines: Deadlines, timers: TimeoutTimers): Promise<T>;
-
-// @public
-export function runWithTimeout<T>(operation: (signal: AbortSignal) => T | Promise<T>, timeoutMs: number | undefined, timers: TimeoutTimers): Promise<T>;
-
-// @public
-export function runWorkflowInMemory<TInput, TResult>(handler: WorkflowHandler<TInput, TResult>, input: TInput, options: RunWorkflowOptions): Promise<RunWorkflowResult<TResult>>;
-
-// @public
-export interface RunWorkflowOptions {
-    // (undocumented)
-    readonly clock: ClockSource;
-    // (undocumented)
-    readonly maxChildren?: number;
-    // (undocumented)
-    readonly random: RandomSource;
-    // (undocumented)
-    readonly steps: StepRegistry;
-    // (undocumented)
-    readonly workflows?: WorkflowRegistry;
-}
-
-// @public
-export type RunWorkflowResult<TResult = unknown> = {
-    readonly outcome: "completed";
-    readonly result: TResult;
-    readonly commands: readonly WorkflowCommand[];
-} | {
-    readonly outcome: "failed";
-    readonly error: Error;
-    readonly commands: readonly WorkflowCommand[];
-} | {
-    readonly outcome: "continued_as_new";
-    readonly input: unknown;
-    readonly commands: readonly WorkflowCommand[];
-};
-
-// @public
 export class ScheduleAlreadyExistsError extends Error {
     constructor(name: string);
 }
@@ -3165,20 +954,6 @@ export interface ScheduleManager {
     pause(id: string): Promise<ScheduleRecord>;
     resume(id: string): Promise<ScheduleRecord>;
     tick(): Promise<ScheduleTickReport>;
-}
-
-// @public
-export interface ScheduleManagerOptions {
-    // (undocumented)
-    readonly batchSize?: number;
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly codec?: Codec;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly tracing?: Tracing;
 }
 
 // @public
@@ -3223,31 +998,9 @@ export interface ScheduleRecord {
 }
 
 // @public
-export interface ScheduleStepCommand {
-    // (undocumented)
-    readonly input: unknown;
-    // (undocumented)
-    readonly stepId: string;
-    // (undocumented)
-    readonly stepType: string;
-    // (undocumented)
-    readonly type: "schedule_step";
-}
-
-// @public
 export interface ScheduleTickReport {
     // (undocumented)
     readonly triggers: readonly ScheduleTrigger[];
-}
-
-// @public
-export interface ScheduleTimerInput {
-    // (undocumented)
-    readonly fireAt: Date;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly timerId: string;
 }
 
 // @public
@@ -3280,12 +1033,6 @@ export interface ScheduleTriggerRecord {
 export type SearchAttributes = Readonly<Record<string, SearchAttributeValue>>;
 
 // @public
-export const searchAttributesUpsertedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"search_attributes_upserted">;
-    searchAttributes: z.ZodRecord<z.ZodString, z.ZodUnion<readonly [z.ZodString, z.ZodNumber, z.ZodBoolean, z.ZodNull]>>;
-}, z.core.$strip>;
-
-// @public
 export type SearchAttributeUpsert = Readonly<Record<string, SearchAttributeValue | null>>;
 
 // @public
@@ -3300,96 +1047,11 @@ export interface SelectResult<TValue = unknown> {
 }
 
 // @public
-export interface SendEventInput {
-    // (undocumented)
-    readonly bufferMs?: number;
-    // (undocumented)
-    readonly eventName: string;
-    // (undocumented)
-    readonly key: string;
-    // (undocumented)
-    readonly payload?: unknown;
-}
-
-// @public
-export function sendEventOnClient(client: PoolClient, codec: Codec, namespaceId: string, input: SendEventInput, now: Date): Promise<SendEventReceipt>;
-
-// @public
-export interface SendEventReceipt {
-    // (undocumented)
-    readonly deliveredTo: readonly EventDelivery[];
-    // (undocumented)
-    readonly eventId: string;
-    // (undocumented)
-    readonly expiresAt: Date;
-    // (undocumented)
-    readonly startedRunIds: readonly string[];
-}
-
-// @public
-export interface SerializedError {
-    // (undocumented)
-    readonly cause?: SerializedError | undefined;
-    // (undocumented)
-    readonly details?: unknown;
-    // (undocumented)
-    readonly message: string;
-    // (undocumented)
-    readonly name: string;
-    // (undocumented)
-    readonly stack?: string;
-}
-
-// @public
-export function serializeError(reason: unknown): SerializedError;
-
-// @public
-export interface SessionConnection {
-    close(): Promise<void>;
-    onLost(listener: (error: unknown) => void): void;
-    onNotification(listener: (channel: string, payload: string) => void): void;
-    query<Row>(sql: string, values?: readonly unknown[]): Promise<readonly Row[]>;
-}
-
-// @public
-export type SessionConnector = () => Promise<SessionConnection>;
-
-// @public
-export interface SessionConnectorOptions {
-    // (undocumented)
-    readonly connectionString?: string;
-}
-
-// @public
-export function setNamespaceRetention(pool: Pool, namespaceId: string, closedRunRetentionMs: number | null): Promise<void>;
-
-// @public
-export interface SettledStepTask {
-    // (undocumented)
-    readonly id: string;
-    // (undocumented)
-    readonly leaseToken: string;
-    // (undocumented)
-    readonly runId: string;
-}
-
-// @public
-export interface SharedRateLimiter {
-    take(bucket: string, rule: RateLimitRule): Promise<RateLimitDecision>;
-}
-
-// @public
 export interface SignalDefinition<TPayload = unknown> {
     // (undocumented)
     readonly payloadType?: TPayload;
     // (undocumented)
     readonly signalName: string;
-}
-
-// @public
-export interface SignalOptions {
-    // (undocumented)
-    readonly signalId?: string | undefined;
 }
 
 // @public
@@ -3400,38 +1062,6 @@ export interface SignalReceipt {
     readonly runId: string;
     // (undocumented)
     readonly sequenceNumber: number;
-}
-
-// @public
-export function signalRunOnClient(client: PoolClient, codec: Codec, runId: string, signalName: string, payload?: unknown, options?: SignalOptions): Promise<SignalReceipt>;
-
-// @public
-export interface SignalWithStartInput {
-    // (undocumented)
-    readonly input?: unknown;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly payload?: unknown;
-    // (undocumented)
-    readonly queueName?: string | undefined;
-    // (undocumented)
-    readonly signalId?: string | undefined;
-    // (undocumented)
-    readonly signalName: string;
-    // (undocumented)
-    readonly workflowKey: string;
-    // (undocumented)
-    readonly workflowType: string;
-}
-
-// @public
-export function signalWithStartOnClient(client: PoolClient, codec: Codec, input: SignalWithStartInput): Promise<SignalWithStartReceipt>;
-
-// @public
-export interface SignalWithStartReceipt extends SignalReceipt {
-    // (undocumented)
-    readonly created: boolean;
 }
 
 // @public
@@ -3449,13 +1079,7 @@ export interface SignalWorkflowInput extends EmbeddedOptions {
     readonly signalName: string;
 }
 
-// @public
-export const silentLogger: Logger;
-
-// @public
-export const SINGLETON_RUN_OPEN_SQLSTATE = "DEE02";
-
-// @public
+// @public @experimental
 export class SingletonRunOpenError extends Error {
     constructor(key: string, runId: string | undefined);
     // (undocumented)
@@ -3464,7 +1088,7 @@ export class SingletonRunOpenError extends Error {
     readonly runId: string | undefined;
 }
 
-// @public
+// @public @experimental
 export interface SingletonStart {
     // (undocumented)
     readonly key: string;
@@ -3472,126 +1096,8 @@ export interface SingletonStart {
     readonly whenOpen?: SingletonWhenOpen;
 }
 
-// @public
+// @public @experimental
 export type SingletonWhenOpen = "refuse" | "queue";
-
-// @public
-export interface StalledRun {
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly workflowType: string;
-}
-
-// @public
-export interface StalledRunOptions {
-    // (undocumented)
-    readonly graceMs: number;
-    // (undocumented)
-    readonly queueName: string;
-}
-
-// @public
-export interface StartBatchInput {
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly operation: BatchOperationKind;
-    // (undocumented)
-    readonly pageSize?: number | undefined;
-    // (undocumented)
-    readonly query: string;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly reason?: string | undefined;
-    // (undocumented)
-    readonly resetPoint?: BatchResetPoint | undefined;
-    // (undocumented)
-    readonly runsPerSecond?: number | undefined;
-    // (undocumented)
-    readonly signal?: BatchSignal | undefined;
-}
-
-// @public
-export function startBatchOperationOnClient(client: PoolClient, codec: Codec, input: StartBatchInput): Promise<BatchOperation>;
-
-// @public
-export interface StartChildCommand {
-    // (undocumented)
-    readonly childId: string;
-    // (undocumented)
-    readonly executionTimeoutMs?: number;
-    // (undocumented)
-    readonly input: unknown;
-    // (undocumented)
-    readonly parentClosePolicy: ParentClosePolicy;
-    // (undocumented)
-    readonly runTimeoutMs?: number;
-    // (undocumented)
-    readonly type: "start_child";
-    // (undocumented)
-    readonly workflowType: string;
-}
-
-// @public
-export interface StartPolicies {
-    // (undocumented)
-    readonly debounce?: DebounceStart | undefined;
-    // (undocumented)
-    readonly idempotencyKey?: string | undefined;
-    // (undocumented)
-    readonly idempotencyTtlMs?: number | undefined;
-    // (undocumented)
-    readonly singleton?: SingletonStart | undefined;
-}
-
-// @public
-export function startRun(db: StartRunExecutor, request: StartRunRequest, context: StartRunContext): Promise<StartRunOutcome>;
-
-// @public
-export interface StartRunContext {
-    // (undocumented)
-    readonly codec?: Codec | undefined;
-    // (undocumented)
-    readonly now: Date;
-    // (undocumented)
-    readonly payloadCodec?: PayloadCodec | undefined;
-}
-
-// @public
-export interface StartRunExecutor {
-    // (undocumented)
-    query<Row extends QueryResultRow>(text: string, values: unknown[]): Promise<QueryResult<Row>>;
-}
-
-// @public
-export type StartRunOutcome = {
-    readonly kind: "created";
-    readonly runId: string;
-} | {
-    readonly kind: "existing";
-    readonly runId: string;
-} | {
-    readonly kind: "pending";
-    readonly pending: PendingStart;
-};
-
-// @public
-export interface StartRunRequest extends StartPolicies, PendingRunOptions {
-    // (undocumented)
-    readonly input?: unknown;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly traceparent?: string | null | undefined;
-    // (undocumented)
-    readonly workflowType: string;
-}
 
 // @public
 export interface StartSpanOptions {
@@ -3606,23 +1112,12 @@ export interface StartSpanOptions {
 }
 
 // @public
-export interface StartTimerCommand {
-    // (undocumented)
-    readonly durationMs: number;
-    // (undocumented)
-    readonly fireAt: string;
-    // (undocumented)
-    readonly timerId: string;
-    // (undocumented)
-    readonly type: "start_timer";
-}
-
-// @public
 export function startWorkflow(client: PoolClient, input: StartWorkflowInput): Promise<StartWorkflowResult>;
 
 // @public
 export interface StartWorkflowInput extends EmbeddedOptions {
     readonly clock?: ClockSource | undefined;
+    // @experimental
     readonly debounce?: DebounceStart | undefined;
     // (undocumented)
     readonly executionTimeoutMs?: number | undefined;
@@ -3635,12 +1130,14 @@ export interface StartWorkflowInput extends EmbeddedOptions {
     // (undocumented)
     readonly namespace?: string | undefined;
     readonly payloadCodec?: PayloadCodec | undefined;
+    // @experimental
     readonly priority?: number | undefined;
     // (undocumented)
     readonly queueName?: string | undefined;
     // (undocumented)
     readonly runTimeoutMs?: number | undefined;
     readonly searchAttributes?: SearchAttributes | undefined;
+    // @experimental
     readonly singleton?: SingletonStart | undefined;
     // (undocumented)
     readonly workflowType: string;
@@ -3650,18 +1147,11 @@ export interface StartWorkflowInput extends EmbeddedOptions {
 export interface StartWorkflowResult {
     // (undocumented)
     readonly created: boolean;
-    // (undocumented)
+    // @experimental
     readonly pending?: PendingStart;
     // (undocumented)
     readonly runId: string;
 }
-
-// @public
-export const stepCompletedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"step_completed">;
-    stepId: z.ZodString;
-    result: z.ZodUnknown;
-}, z.core.$strip>;
 
 // @public
 export interface StepContext {
@@ -3674,13 +1164,13 @@ export interface StepContext {
 
 // @public
 export interface StepDefinition<TInput = unknown, TResult = unknown> {
-    // (undocumented)
+    // @experimental
     readonly concurrency?: ConcurrencyRule<TInput>;
     // (undocumented)
     readonly handler: (input: TInput, context?: StepContext) => TResult | Promise<TResult>;
     // (undocumented)
     readonly heartbeatTimeoutMs?: number;
-    // (undocumented)
+    // @experimental
     readonly rateLimit?: KeyedRateLimitRule<TInput>;
     // (undocumented)
     readonly retry?: RetryPolicy;
@@ -3702,33 +1192,7 @@ export class StepFailedError extends Error {
 }
 
 // @public
-export const stepFailedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"step_failed">;
-    stepId: z.ZodString;
-    error: z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>;
-    exhausted: z.ZodOptional<z.ZodBoolean>;
-}, z.core.$strip>;
-
-// @public
-export interface StepFollowUp {
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly queueName: string;
-}
-
-// @public
 export type StepHandler<TInput = unknown, TResult = unknown> = (input: TInput, context: StepContext) => TResult | Promise<TResult>;
-
-// @public
-export interface StepHeartbeat {
-    // (undocumented)
-    readonly attempt: number;
-    // (undocumented)
-    readonly details: unknown;
-    // (undocumented)
-    readonly recordedAt: Date;
-}
 
 // @public
 export class StepHeartbeatTimeoutError extends Error {
@@ -3738,118 +1202,10 @@ export class StepHeartbeatTimeoutError extends Error {
 }
 
 // @public
-export type StepOutcome = {
-    readonly status: "completed";
-    readonly result: unknown;
-} | {
-    readonly status: "failed";
-    readonly error: SerializedError;
-    readonly exhausted?: boolean;
-};
-
-// @public
-export interface StepRegistry {
-    // (undocumented)
-    get(stepType: string): StepHandler | undefined;
-    // (undocumented)
-    register<TInput, TResult>(stepType: string, handler: StepHandler<TInput, TResult>): void;
-}
-
-// @public
-export const stepScheduledEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"step_scheduled">;
-    stepId: z.ZodString;
-    stepType: z.ZodString;
-    input: z.ZodUnknown;
-}, z.core.$strip>;
-
-// @public
 export class StepScheduleToCloseTimeoutError extends Error {
     constructor(timeoutMs: number, options?: ErrorOptions);
     // (undocumented)
     readonly timeoutMs: number;
-}
-
-// @public
-export interface StepTaskEnqueueInput {
-    // (undocumented)
-    readonly input: unknown;
-    // (undocumented)
-    readonly namespaceId: string;
-    // (undocumented)
-    readonly now: Date;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly stepId: string;
-    // (undocumented)
-    readonly stepType: string;
-}
-
-// @public
-export type StepTaskOutcome = {
-    readonly status: "completed";
-    readonly attempt: number;
-} | {
-    readonly status: "retry_scheduled";
-    readonly attempt: number;
-    readonly delayMs: number;
-    readonly retryAt: Date;
-} | {
-    readonly status: "failed";
-    readonly attempt: number;
-} | {
-    readonly status: "dead_lettered";
-    readonly attempt: number;
-    readonly deadLetterId: string;
-} | {
-    readonly status: "already_recorded";
-} | {
-    readonly status: "lease_lost";
-};
-
-// Warning: (ae-forgotten-export) The symbol "stepTaskPayloadSchema" needs to be exported by the entry point index.d.ts
-//
-// @public
-export type StepTaskPayload = z.input<typeof stepTaskPayloadSchema>;
-
-// @public
-export interface StepTaskProcessor {
-    // Warning: (ae-forgotten-export) The symbol "StepTaskContext" needs to be exported by the entry point index.d.ts
-    process(task: LeasedTask, context?: StepTaskContext): Promise<StepTaskOutcome>;
-}
-
-// @public
-export interface StepTaskProcessorOptions {
-    // (undocumented)
-    readonly attempts: AttemptLog;
-    // (undocumented)
-    readonly beforeSettle?: (task: LeasedTask) => Promise<void>;
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly deadLetters: DeadLetterQueue;
-    // (undocumented)
-    readonly followUp?: StepFollowUp;
-    // (undocumented)
-    readonly heartbeats?: HeartbeatStore;
-    // (undocumented)
-    readonly lookup: (stepType: string) => StepDefinition | undefined;
-    readonly payloadCodec?: PayloadCodec;
-    // (undocumented)
-    readonly pool: Pool;
-    // (undocumented)
-    readonly queue: TaskQueue;
-    // (undocumented)
-    readonly random?: RandomSource;
-    // (undocumented)
-    readonly recorder: ResultRecorder;
-    // (undocumented)
-    readonly timers?: TimeoutTimers;
-    // (undocumented)
-    readonly tracing?: Tracing;
 }
 
 // @public
@@ -3860,208 +1216,13 @@ export class StepTimeoutError extends Error {
 }
 
 // @public
-export interface StickyClaim {
-    // (undocumented)
-    readonly expiresAt: Date;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly workerId: string;
-}
-
-// @public
-export interface StickyDecider {
-    // (undocumented)
-    decide<TInput, TResult>(runId: string, handler: WorkflowHandler<TInput, TResult>, input: TInput, history: readonly WorkflowEvent[], triggeredAt?: Date): Promise<StickyDecision>;
-    // (undocumented)
-    flush(): void;
-    // (undocumented)
-    invalidate(runId: string): void;
-    // (undocumented)
-    stats(): StickyDeciderStats;
-}
-
-// @public
-export interface StickyDeciderOptions {
-    // (undocumented)
-    readonly cache: RunCache<LiveSession>;
-    // (undocumented)
-    readonly decisionOptions: DecisionLoopOptions;
-}
-
-// @public
-export interface StickyDeciderStats {
-    // (undocumented)
-    readonly cacheHits: number;
-    // (undocumented)
-    readonly cacheMisses: number;
-    // (undocumented)
-    readonly fullReplays: number;
-    // (undocumented)
-    readonly incrementalEvents: number;
-    // (undocumented)
-    readonly invalidations: number;
-    // (undocumented)
-    readonly replayedEvents: number;
-}
-
-// @public
-export interface StickyDecision {
-    // (undocumented)
-    readonly decision: DecisionResult;
-    // (undocumented)
-    readonly source: DecisionSource;
-}
-
-// @public
-export interface StickyRouter {
-    // (undocumented)
-    claim(runId: string, workerId: string, stickyTimeoutMs: number): Promise<StickyClaim>;
-    // (undocumented)
-    find(runId: string): Promise<StickyClaim | undefined>;
-    // (undocumented)
-    release(runId: string, workerId: string): Promise<boolean>;
-    // (undocumented)
-    releaseWorker(workerId: string): Promise<number>;
-}
-
-// @public
-export interface StoredEvent {
-    // (undocumented)
-    readonly createdAt: Date;
-    // (undocumented)
-    readonly event: WorkflowEvent;
-    // (undocumented)
-    readonly sequenceNumber: number;
-    // (undocumented)
-    readonly version: number;
-}
-
-// @public
-export interface SweepReport {
-    // (undocumented)
-    readonly healed: readonly StalledRun[];
-    // (undocumented)
-    readonly reclaimed: readonly ReclaimedTask[];
-    // (undocumented)
-    readonly recovered: readonly StalledRun[];
-    // (undocumented)
-    readonly releasedClaims: readonly ReleasedWorkerClaims[];
-    // (undocumented)
-    readonly stalled: readonly StalledRun[];
-}
-
-// @public
 export const systemClock: ClockSource;
 
 // @public
 export const systemRandomSource: RandomSource;
 
 // @public
-export const TASK_LATENCY_BUCKETS: readonly number[];
-
-// @public
-export const TASK_TYPES: readonly ["WORKFLOW_TASK", "STEP_TASK"];
-
-// @public
 export type TaskOutcome = "completed" | "failed";
-
-// @public
-export interface TaskQueue {
-    // (undocumented)
-    ack(taskId: string, leaseToken: string): Promise<boolean>;
-    ackMany?(leases: readonly LeaseRef[]): Promise<boolean[]>;
-    // (undocumented)
-    dequeue(options: DequeueOptions): Promise<LeasedTask[]>;
-    // (undocumented)
-    enqueue(input: EnqueueInput): Promise<string>;
-    // (undocumented)
-    extend(taskId: string, leaseToken: string, visibilityTimeoutMs: number): Promise<boolean>;
-    extendMany?(leases: readonly LeaseRef[], visibilityTimeoutMs: number): Promise<boolean[]>;
-    // (undocumented)
-    nack(taskId: string, leaseToken: string, delayMs?: number): Promise<boolean>;
-    // (undocumented)
-    quarantine(taskId: string, leaseToken: string, reason: string): Promise<boolean>;
-}
-
-// @public
-export function taskQueueName(namespace: string, queue: string): string;
-
-// @public
-export type TaskType = (typeof TASK_TYPES)[number];
-
-// @public
-export interface TerminateReceipt {
-    // (undocumented)
-    readonly sequenceNumber: number;
-}
-
-// @public
-export function terminateRunOnClient(client: PoolClient, codec: Codec, runId: string, reason?: string): Promise<TerminateReceipt>;
-
-// @public
-export interface TickReport {
-    // (undocumented)
-    readonly cancelled: number;
-    // (undocumented)
-    readonly fired: readonly FiredTimer[];
-}
-
-// @public
-export function timeOutRunOnClient(client: PoolClient, codec: Codec, runId: string, timerId: string): Promise<boolean>;
-
-// @public
-export interface TimeoutTimers {
-    // (undocumented)
-    clearTimeout(handle: unknown): void;
-    // (undocumented)
-    setTimeout(callback: () => void, delayMs: number): unknown;
-}
-
-// @public
-export const timerFiredEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"timer_fired">;
-    timerId: z.ZodString;
-}, z.core.$strip>;
-
-// @public
-export interface TimerScheduler {
-    catchUp(): Promise<CatchUpReport>;
-    readonly clockRegressions: number;
-    nextDueAt(): Promise<Date | undefined>;
-    schedule(input: ScheduleTimerInput): Promise<boolean>;
-    tick(): Promise<TickReport>;
-}
-
-// @public
-export interface TimerSchedulerOptions {
-    // (undocumented)
-    readonly batchSize?: number;
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly codec?: Codec;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly tracing?: Tracing;
-}
-
-// @public
-export const timerStartedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"timer_started">;
-    timerId: z.ZodString;
-    fireAt: z.ZodString;
-    durationMs: z.ZodOptional<z.ZodNumber>;
-}, z.core.$strip>;
-
-// @public
-export interface TokenBucketConfig {
-    // (undocumented)
-    readonly burst: number;
-    // (undocumented)
-    readonly ratePerSecond: number;
-}
 
 // @public
 export interface TraceSpan {
@@ -4104,44 +1265,7 @@ export interface TracingProviderOptions {
 }
 
 // @public
-export interface TriggeredRunInput {
-    // (undocumented)
-    readonly eventId: string;
-    // (undocumented)
-    readonly eventName: string;
-    // (undocumented)
-    readonly key: string;
-    // (undocumented)
-    readonly payload: unknown;
-}
-
-// @public
 export type TriggerOutcome = "STARTED" | "SKIPPED" | "BUFFERED";
-
-// @public
-export class UnknownQueryError extends Error {
-    constructor(queryName: string);
-    // (undocumented)
-    readonly queryName: string;
-}
-
-// @public
-export class UnknownUpdateError extends Error {
-    constructor(updateName: string);
-    // (undocumented)
-    readonly updateName: string;
-}
-
-// @public
-export const UNLIMITED_QUOTA: NamespaceQuota;
-
-// @public
-export interface UnreadableArchivedRun {
-    // (undocumented)
-    readonly reason: string;
-    // (undocumented)
-    readonly runId: string;
-}
 
 // @public
 export class UnsupportedEventError extends Error {
@@ -4151,39 +1275,6 @@ export class UnsupportedEventError extends Error {
     // (undocumented)
     readonly version: number;
 }
-
-// @public
-export const updateAcceptedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"update_accepted">;
-    updateId: z.ZodString;
-    updateName: z.ZodString;
-    argument: z.ZodUnknown;
-}, z.core.$strip>;
-
-// @public
-export interface UpdateAcceptOptions {
-    // (undocumented)
-    readonly clock: ClockSource;
-    readonly payloadCodec?: PayloadCodec;
-    // (undocumented)
-    readonly workflows: WorkflowRegistry;
-}
-
-// @public
-export interface UpdateCallOptions {
-    // (undocumented)
-    readonly updateId?: string;
-    // (undocumented)
-    readonly waitMs?: number;
-}
-
-// @public
-export const updateCompletedEventSchema: z.ZodObject<{
-    type: z.ZodLiteral<"update_completed">;
-    updateId: z.ZodString;
-    result: z.ZodUnknown;
-    error: z.ZodOptional<z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>>;
-}, z.core.$strip>;
 
 // @public
 export interface UpdateDefinition<TArgument = unknown, TResult = unknown> {
@@ -4199,40 +1290,6 @@ export interface UpdateDefinition<TArgument = unknown, TResult = unknown> {
 export type UpdateHandler<TArgument, TResult> = (argument: TArgument) => TResult | Promise<TResult>;
 
 // @public
-export type UpdateOutcome = {
-    readonly status: "completed";
-    readonly updateId: string;
-    readonly sequenceNumber: number;
-    readonly result: unknown;
-} | {
-    readonly status: "failed";
-    readonly updateId: string;
-    readonly sequenceNumber: number;
-    readonly error: RecordedError;
-} | {
-    readonly status: "accepted";
-    readonly updateId: string;
-    readonly sequenceNumber: number;
-};
-
-// @public
-export interface UpdateReceipt {
-    // (undocumented)
-    readonly duplicate: boolean;
-    // (undocumented)
-    readonly sequenceNumber: number;
-    // (undocumented)
-    readonly updateId: string;
-}
-
-// @public
-export class UpdateRejectedError extends Error {
-    constructor(updateName: string, cause: unknown);
-    // (undocumented)
-    readonly updateName: string;
-}
-
-// @public
 export interface UpdateSpec<TArgument, TResult> {
     // (undocumented)
     readonly handler: UpdateHandler<TArgument, TResult>;
@@ -4242,51 +1299,6 @@ export interface UpdateSpec<TArgument, TResult> {
 
 // @public
 export type UpdateValidator<TArgument> = (argument: TArgument) => void;
-
-// @public
-export function updateWaitMs(requested: number | undefined): number;
-
-// @public
-export interface UpdateWaitOptions {
-    // (undocumented)
-    readonly nowMs?: () => number;
-    // (undocumented)
-    readonly pollMs?: number;
-    // (undocumented)
-    readonly sleep?: (ms: number) => Promise<void>;
-}
-
-// @public
-export interface UpsertSearchAttributesCommand {
-    // (undocumented)
-    readonly searchAttributes: Readonly<Record<string, string | number | boolean | null>>;
-    // (undocumented)
-    readonly type: "upsert_search_attributes";
-}
-
-// @public
-export function validateConcurrencyRule<TInput>(owner: string, rule: ConcurrencyRule<TInput>): ConcurrencyRule<TInput>;
-
-// @public
-export function validateMemo(value: unknown): unknown;
-
-// @public
-export function validatePriority(priority: number | undefined): number;
-
-// @public
-export function validateRateLimitRule<TRule extends RateLimitRule>(owner: string, rule: TRule): TRule;
-
-// @public
-export function validateSearchAttributes(value: unknown): SearchAttributes;
-
-// @public
-export function validateSearchAttributeUpsert(value: unknown): SearchAttributeUpsert;
-
-// @public
-export function validateStartPolicies(policies: StartPolicies): void;
-
-// @public
-export function validateTimeoutMs(name: string, value: number | undefined): number | undefined;
 
 // @public
 export class VersionMismatchError extends Error {
@@ -4300,27 +1312,6 @@ export class VersionMismatchError extends Error {
 }
 
 // @public
-export class VisibilityQueryError extends Error {
-    constructor(message: string, position: number);
-    // (undocumented)
-    readonly position: number;
-}
-
-// @public
-export interface WaitForEventCommand {
-    // (undocumented)
-    readonly eventName: string;
-    // (undocumented)
-    readonly expiresAt?: string;
-    // (undocumented)
-    readonly key: string;
-    // (undocumented)
-    readonly type: "wait_for_event";
-    // (undocumented)
-    readonly waitId: string;
-}
-
-// @public
 export interface WaitForEventOptions {
     // (undocumented)
     readonly match: string;
@@ -4329,38 +1320,7 @@ export interface WaitForEventOptions {
 }
 
 // @public
-export type WaitingOn = "external" | "dead_letter";
-
-// @public
-export function withClient<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T>;
-
-// @public
-export function withCorrelationId<T>(correlationId: string, callback: () => T): T;
-
-// @public
 export function withTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T>;
-
-// @public
-export interface WorkerHeartbeats {
-    beat(workerId: string, ttlMs: number): Promise<void>;
-    forget(workerId: string): Promise<void>;
-    releaseExpired(): Promise<ReleasedWorkerClaims[]>;
-}
-
-// @public
-export interface WorkerHeartbeatsOptions {
-    // (undocumented)
-    readonly clock?: ClockSource;
-}
-
-// Warning: (ae-forgotten-export) The symbol "RecordPatchCommand" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "RecordTimeCommand" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "RecordCompensationFailureCommand" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "CancelRunCommand" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "ContinueAsNewCommand" needs to be exported by the entry point index.d.ts
-//
-// @public
-export type WorkflowCommand = ScheduleStepCommand | StartTimerCommand | StartChildCommand | RecordPatchCommand | RecordTimeCommand | RecordCompensationFailureCommand | CompleteUpdateCommand | WaitForEventCommand | UpsertSearchAttributesCommand | CompleteRunCommand | FailRunCommand | CancelRunCommand | ContinueAsNewCommand;
 
 // @public
 export interface WorkflowContext {
@@ -4398,11 +1358,8 @@ export interface WorkflowContext {
 }
 
 // @public
-export function workflowDeadline(startedAt: Date, timeoutMs: number): Date;
-
-// @public
 export interface WorkflowDefinition<TInput = unknown, TResult = unknown> {
-    // (undocumented)
+    // @experimental
     readonly concurrency?: ConcurrencyRule<TInput>;
     // (undocumented)
     readonly handler: WorkflowHandler<TInput, TResult>;
@@ -4411,154 +1368,7 @@ export interface WorkflowDefinition<TInput = unknown, TResult = unknown> {
 }
 
 // @public
-export type WorkflowEvent = z.infer<typeof workflowEventSchema>;
-
-// @public
-export const workflowEventSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
-    type: z.ZodLiteral<"run_started">;
-    workflowType: z.ZodString;
-    input: z.ZodUnknown;
-    searchAttributes: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnion<readonly [z.ZodString, z.ZodNumber, z.ZodBoolean]>>>;
-    memo: z.ZodOptional<z.ZodUnknown>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"run_completed">;
-    result: z.ZodUnknown;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"run_failed">;
-    error: z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"run_timed_out">;
-    kind: z.ZodOptional<z.ZodEnum<{
-        run: "run";
-        execution: "execution";
-    }>>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"run_cancelled">;
-    reason: z.ZodOptional<z.ZodString>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"run_terminated">;
-    reason: z.ZodOptional<z.ZodString>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"cancel_requested">;
-    reason: z.ZodOptional<z.ZodString>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"run_continued_as_new">;
-    input: z.ZodUnknown;
-    signals: z.ZodOptional<z.ZodArray<z.ZodObject<{
-        signalName: z.ZodString;
-        payload: z.ZodUnknown;
-        signalId: z.ZodOptional<z.ZodString>;
-    }, z.core.$strip>>>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"step_scheduled">;
-    stepId: z.ZodString;
-    stepType: z.ZodString;
-    input: z.ZodUnknown;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"step_completed">;
-    stepId: z.ZodString;
-    result: z.ZodUnknown;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"step_failed">;
-    stepId: z.ZodString;
-    error: z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>;
-    exhausted: z.ZodOptional<z.ZodBoolean>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"step_attempt_failed">;
-    stepId: z.ZodString;
-    attempt: z.ZodNumber;
-    error: z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>;
-    retryAt: z.ZodNullable<z.ZodString>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"timer_started">;
-    timerId: z.ZodString;
-    fireAt: z.ZodString;
-    durationMs: z.ZodOptional<z.ZodNumber>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"timer_fired">;
-    timerId: z.ZodString;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"signal_received">;
-    signalName: z.ZodString;
-    payload: z.ZodUnknown;
-    signalId: z.ZodOptional<z.ZodString>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"child_started">;
-    childId: z.ZodString;
-    workflowType: z.ZodString;
-    input: z.ZodUnknown;
-    parentClosePolicy: z.ZodEnum<{
-        cancel: "cancel";
-        terminate: "terminate";
-        abandon: "abandon";
-    }>;
-    runTimeoutMs: z.ZodOptional<z.ZodNumber>;
-    executionTimeoutMs: z.ZodOptional<z.ZodNumber>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"child_completed">;
-    childId: z.ZodString;
-    result: z.ZodUnknown;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"child_failed">;
-    childId: z.ZodString;
-    error: z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"patch_recorded">;
-    patchId: z.ZodString;
-    buildId: z.ZodOptional<z.ZodString>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"time_recorded">;
-    time: z.ZodISODateTime;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"compensation_failed">;
-    index: z.ZodNumber;
-    error: z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"update_accepted">;
-    updateId: z.ZodString;
-    updateName: z.ZodString;
-    argument: z.ZodUnknown;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"update_completed">;
-    updateId: z.ZodString;
-    result: z.ZodUnknown;
-    error: z.ZodOptional<z.ZodType<RecordedError, unknown, z.core.$ZodTypeInternals<RecordedError, unknown>>>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"event_wait_started">;
-    waitId: z.ZodString;
-    eventName: z.ZodString;
-    key: z.ZodString;
-    expiresAt: z.ZodOptional<z.ZodString>;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"event_received">;
-    waitId: z.ZodString;
-    eventId: z.ZodString;
-    eventName: z.ZodString;
-    key: z.ZodString;
-    payload: z.ZodUnknown;
-}, z.core.$strip>, z.ZodObject<{
-    type: z.ZodLiteral<"search_attributes_upserted">;
-    searchAttributes: z.ZodRecord<z.ZodString, z.ZodUnion<readonly [z.ZodString, z.ZodNumber, z.ZodBoolean, z.ZodNull]>>;
-}, z.core.$strip>], "type">;
-
-// @public
 export type WorkflowHandler<TInput = unknown, TResult = unknown> = (ctx: WorkflowContext, input: TInput) => Promise<TResult>;
-
-// @public
-export class WorkflowKeyConflictError extends Error {
-    constructor(workflowKey: string, runId: string, workflowType: string);
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly workflowKey: string;
-}
-
-// @public
-export class WorkflowNotLoadedError extends Error {
-    constructor(workflowType: string);
-    // (undocumented)
-    readonly workflowType: string;
-}
 
 // @public
 export interface WorkflowRegistry {
@@ -4568,86 +1378,19 @@ export interface WorkflowRegistry {
     register<TInput, TResult>(definition: WorkflowDefinition<TInput, TResult>): void;
 }
 
-// @public
-export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
-
 // Warnings were encountered during analysis:
 //
-// dist/batch/batch-operations.d.ts:40:5 - (ae-undocumented) Missing documentation for "name".
-// dist/batch/batch-operations.d.ts:41:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/batch/batch-operations.d.ts:53:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/batch/batch-operations.d.ts:54:5 - (ae-undocumented) Missing documentation for "operation".
-// dist/batch/batch-operations.d.ts:55:5 - (ae-undocumented) Missing documentation for "query".
-// dist/batch/batch-operations.d.ts:56:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/batch/batch-operations.d.ts:57:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/batch/batch-operations.d.ts:58:5 - (ae-undocumented) Missing documentation for "signal".
-// dist/batch/batch-operations.d.ts:59:5 - (ae-undocumented) Missing documentation for "resetPoint".
-// dist/batch/batch-operations.d.ts:60:5 - (ae-undocumented) Missing documentation for "runsPerSecond".
-// dist/batch/batch-operations.d.ts:61:5 - (ae-undocumented) Missing documentation for "pageSize".
-// dist/batch/batch-operations.d.ts:69:5 - (ae-undocumented) Missing documentation for "applied".
-// dist/batch/batch-operations.d.ts:70:5 - (ae-undocumented) Missing documentation for "skipped".
-// dist/batch/batch-operations.d.ts:71:5 - (ae-undocumented) Missing documentation for "remaining".
-// dist/batch/batch-operations.d.ts:79:5 - (ae-undocumented) Missing documentation for "batchId".
-// dist/batch/batch-operations.d.ts:80:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/batch/batch-operations.d.ts:81:5 - (ae-undocumented) Missing documentation for "operation".
-// dist/batch/batch-operations.d.ts:82:5 - (ae-undocumented) Missing documentation for "query".
-// dist/batch/batch-operations.d.ts:83:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/batch/batch-operations.d.ts:84:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/batch/batch-operations.d.ts:85:5 - (ae-undocumented) Missing documentation for "status".
-// dist/batch/batch-operations.d.ts:86:5 - (ae-undocumented) Missing documentation for "total".
-// dist/batch/batch-operations.d.ts:87:5 - (ae-undocumented) Missing documentation for "pageSize".
-// dist/batch/batch-operations.d.ts:88:5 - (ae-undocumented) Missing documentation for "pageIntervalMs".
-// dist/batch/batch-operations.d.ts:89:5 - (ae-undocumented) Missing documentation for "createdAt".
-// dist/batch/batch-operations.d.ts:96:5 - (ae-undocumented) Missing documentation for "position".
-// dist/batch/batch-operations.d.ts:97:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/batch/batch-operations.d.ts:98:5 - (ae-undocumented) Missing documentation for "state".
-// dist/batch/batch-operations.d.ts:99:5 - (ae-undocumented) Missing documentation for "detail".
-// dist/batch/batch-operations.d.ts:100:5 - (ae-undocumented) Missing documentation for "appliedAt".
-// dist/batch/batch-operations.d.ts:114:5 - (ae-undocumented) Missing documentation for "batchId".
-// dist/batch/batch-operations.d.ts:156:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/batch/batch-operations.d.ts:157:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/batch/batch-workflow.d.ts:8:5 - (ae-undocumented) Missing documentation for "batchId".
-// dist/batch/batch-workflow.d.ts:20:5 - (ae-undocumented) Missing documentation for "workflow".
-// dist/batch/batch-workflow.d.ts:21:5 - (ae-undocumented) Missing documentation for "steps".
 // dist/cancellation/run-control.d.ts:8:5 - (ae-undocumented) Missing documentation for "runId".
 // dist/cancellation/run-control.d.ts:9:5 - (ae-undocumented) Missing documentation for "status".
 // dist/cancellation/run-control.d.ts:17:5 - (ae-undocumented) Missing documentation for "requested".
 // dist/cancellation/run-control.d.ts:18:5 - (ae-undocumented) Missing documentation for "sequenceNumber".
-// dist/cancellation/run-control.d.ts:24:5 - (ae-undocumented) Missing documentation for "sequenceNumber".
-// dist/cancellation/run-control.d.ts:53:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/children/run-locks.d.ts:7:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/children/run-locks.d.ts:8:5 - (ae-undocumented) Missing documentation for "status".
-// dist/children/run-locks.d.ts:9:5 - (ae-undocumented) Missing documentation for "parentRunId".
-// dist/children/run-locks.d.ts:10:5 - (ae-undocumented) Missing documentation for "queueName".
 // dist/compaction/history-compactor.d.ts:12:5 - (ae-undocumented) Missing documentation for "closedRunRetentionMs".
 // dist/compaction/history-compactor.d.ts:13:5 - (ae-undocumented) Missing documentation for "tailEvents".
-// dist/compaction/history-compactor.d.ts:20:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/compaction/history-compactor.d.ts:21:5 - (ae-undocumented) Missing documentation for "compacted".
-// dist/compaction/history-compactor.d.ts:22:5 - (ae-undocumented) Missing documentation for "prunedEvents".
-// dist/compaction/history-compactor.d.ts:23:5 - (ae-undocumented) Missing documentation for "snapshot".
-// dist/compaction/history-compactor.d.ts:30:5 - (ae-undocumented) Missing documentation for "runsCompacted".
-// dist/compaction/history-compactor.d.ts:31:5 - (ae-undocumented) Missing documentation for "eventsPruned".
-// dist/compaction/history-compactor.d.ts:55:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/compaction/history-compactor.d.ts:56:5 - (ae-undocumented) Missing documentation for "policy".
-// dist/compaction/history-compactor.d.ts:57:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/compaction/snapshot.d.ts:9:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/compaction/snapshot.d.ts:10:5 - (ae-undocumented) Missing documentation for "lastSequenceNumber".
-// dist/compaction/snapshot.d.ts:11:5 - (ae-undocumented) Missing documentation for "prunedEventCount".
-// dist/compaction/snapshot.d.ts:12:5 - (ae-undocumented) Missing documentation for "projection".
-// dist/continuation/run-chain.d.ts:8:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/continuation/run-chain.d.ts:9:5 - (ae-undocumented) Missing documentation for "chainIndex".
-// dist/continuation/run-chain.d.ts:10:5 - (ae-undocumented) Missing documentation for "status".
-// dist/continuation/run-chain.d.ts:11:5 - (ae-undocumented) Missing documentation for "input".
-// dist/continuation/run-chain.d.ts:12:5 - (ae-undocumented) Missing documentation for "result".
-// dist/continuation/run-chain.d.ts:13:5 - (ae-undocumented) Missing documentation for "continuedFromRunId".
-// dist/continuation/run-chain.d.ts:14:5 - (ae-undocumented) Missing documentation for "startedAt".
-// dist/continuation/run-chain.d.ts:15:5 - (ae-undocumented) Missing documentation for "closedAt".
 // dist/db/env.d.ts:7:5 - (ae-undocumented) Missing documentation for "DATABASE_URL".
 // dist/db/env.d.ts:8:5 - (ae-undocumented) Missing documentation for "POSTGRES_USER".
 // dist/db/env.d.ts:9:5 - (ae-undocumented) Missing documentation for "POSTGRES_PASSWORD".
 // dist/db/env.d.ts:10:5 - (ae-undocumented) Missing documentation for "POSTGRES_DB".
 // dist/db/env.d.ts:11:5 - (ae-undocumented) Missing documentation for "POSTGRES_PORT".
-// dist/db/env.d.ts:23:5 - (ae-undocumented) Missing documentation for "DATABASE_READ_URL".
 // dist/db/migrator.d.ts:7:5 - (ae-undocumented) Missing documentation for "id".
 // dist/db/migrator.d.ts:8:5 - (ae-undocumented) Missing documentation for "up".
 // dist/db/migrator.d.ts:9:5 - (ae-undocumented) Missing documentation for "down".
@@ -4658,26 +1401,25 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/db/pool.d.ts:26:5 - (ae-undocumented) Missing documentation for "acquireTimeoutMillis".
 // dist/db/pool.d.ts:27:5 - (ae-undocumented) Missing documentation for "notifyWakeups".
 // dist/db/pool.d.ts:28:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/db/session.d.ts:32:5 - (ae-undocumented) Missing documentation for "connectionString".
-// dist/demo/demo-types.d.ts:6:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/demo/demo-types.d.ts:7:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/demo/demo-types.d.ts:8:5 - (ae-undocumented) Missing documentation for "status".
-// dist/demo/demo-types.d.ts:9:5 - (ae-undocumented) Missing documentation for "startedAt".
-// dist/demo/demo-types.d.ts:10:5 - (ae-undocumented) Missing documentation for "closedAt".
-// dist/demo/demo-types.d.ts:11:5 - (ae-undocumented) Missing documentation for "input".
-// dist/demo/demo-types.d.ts:12:5 - (ae-undocumented) Missing documentation for "result".
-// dist/demo/demo-types.d.ts:13:5 - (ae-undocumented) Missing documentation for "error".
-// dist/demo/demo-types.d.ts:23:5 - (ae-undocumented) Missing documentation for "start".
-// dist/demo/demo-types.d.ts:24:5 - (ae-undocumented) Missing documentation for "signal".
-// dist/demo/demo-types.d.ts:25:5 - (ae-undocumented) Missing documentation for "cancel".
-// dist/demo/demo-types.d.ts:26:5 - (ae-undocumented) Missing documentation for "describe".
-// dist/demo/demo-types.d.ts:27:5 - (ae-undocumented) Missing documentation for "waitForClose".
-// dist/demo/demo-types.d.ts:36:5 - (ae-undocumented) Missing documentation for "client".
-// dist/demo/demo-types.d.ts:37:5 - (ae-undocumented) Missing documentation for "schedules".
-// dist/demo/demo-types.d.ts:38:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/demo/demo-types.d.ts:39:5 - (ae-undocumented) Missing documentation for "log".
-// dist/demo/demo-types.d.ts:46:5 - (ae-undocumented) Missing documentation for "ok".
-// dist/demo/demo-types.d.ts:47:5 - (ae-undocumented) Missing documentation for "problem".
+// dist/demo/demo-types.d.ts:8:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/demo/demo-types.d.ts:9:5 - (ae-undocumented) Missing documentation for "workflowType".
+// dist/demo/demo-types.d.ts:10:5 - (ae-undocumented) Missing documentation for "status".
+// dist/demo/demo-types.d.ts:11:5 - (ae-undocumented) Missing documentation for "startedAt".
+// dist/demo/demo-types.d.ts:12:5 - (ae-undocumented) Missing documentation for "closedAt".
+// dist/demo/demo-types.d.ts:13:5 - (ae-undocumented) Missing documentation for "input".
+// dist/demo/demo-types.d.ts:14:5 - (ae-undocumented) Missing documentation for "result".
+// dist/demo/demo-types.d.ts:15:5 - (ae-undocumented) Missing documentation for "error".
+// dist/demo/demo-types.d.ts:27:5 - (ae-undocumented) Missing documentation for "start".
+// dist/demo/demo-types.d.ts:28:5 - (ae-undocumented) Missing documentation for "signal".
+// dist/demo/demo-types.d.ts:29:5 - (ae-undocumented) Missing documentation for "cancel".
+// dist/demo/demo-types.d.ts:30:5 - (ae-undocumented) Missing documentation for "describe".
+// dist/demo/demo-types.d.ts:31:5 - (ae-undocumented) Missing documentation for "waitForClose".
+// dist/demo/demo-types.d.ts:42:5 - (ae-undocumented) Missing documentation for "client".
+// dist/demo/demo-types.d.ts:43:5 - (ae-undocumented) Missing documentation for "schedules".
+// dist/demo/demo-types.d.ts:44:5 - (ae-undocumented) Missing documentation for "namespaceId".
+// dist/demo/demo-types.d.ts:45:5 - (ae-undocumented) Missing documentation for "log".
+// dist/demo/demo-types.d.ts:54:5 - (ae-undocumented) Missing documentation for "ok".
+// dist/demo/demo-types.d.ts:55:5 - (ae-undocumented) Missing documentation for "problem".
 // dist/embedded/transactional.d.ts:35:5 - (ae-undocumented) Missing documentation for "schema".
 // dist/embedded/transactional.d.ts:36:5 - (ae-undocumented) Missing documentation for "codec".
 // dist/embedded/transactional.d.ts:51:5 - (ae-undocumented) Missing documentation for "workflowType".
@@ -4685,102 +1427,20 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/embedded/transactional.d.ts:53:5 - (ae-undocumented) Missing documentation for "namespace".
 // dist/embedded/transactional.d.ts:54:5 - (ae-undocumented) Missing documentation for "queueName".
 // dist/embedded/transactional.d.ts:55:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
-// dist/embedded/transactional.d.ts:62:5 - (ae-undocumented) Missing documentation for "runTimeoutMs".
-// dist/embedded/transactional.d.ts:63:5 - (ae-undocumented) Missing documentation for "executionTimeoutMs".
-// dist/embedded/transactional.d.ts:82:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/embedded/transactional.d.ts:83:5 - (ae-undocumented) Missing documentation for "created".
-// dist/embedded/transactional.d.ts:84:5 - (ae-undocumented) Missing documentation for "pending".
-// dist/embedded/transactional.d.ts:91:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/embedded/transactional.d.ts:92:5 - (ae-undocumented) Missing documentation for "signalName".
-// dist/embedded/transactional.d.ts:93:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/embedded/transactional.d.ts:94:5 - (ae-undocumented) Missing documentation for "signalId".
-// dist/embedded/transactional.d.ts:100:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/embedded/transactional.d.ts:101:5 - (ae-undocumented) Missing documentation for "reason".
+// dist/embedded/transactional.d.ts:70:5 - (ae-undocumented) Missing documentation for "runTimeoutMs".
+// dist/embedded/transactional.d.ts:71:5 - (ae-undocumented) Missing documentation for "executionTimeoutMs".
+// dist/embedded/transactional.d.ts:94:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/embedded/transactional.d.ts:95:5 - (ae-undocumented) Missing documentation for "created".
+// dist/embedded/transactional.d.ts:108:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/embedded/transactional.d.ts:109:5 - (ae-undocumented) Missing documentation for "signalName".
+// dist/embedded/transactional.d.ts:110:5 - (ae-undocumented) Missing documentation for "payload".
+// dist/embedded/transactional.d.ts:111:5 - (ae-undocumented) Missing documentation for "signalId".
+// dist/embedded/transactional.d.ts:117:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/embedded/transactional.d.ts:118:5 - (ae-undocumented) Missing documentation for "reason".
 // dist/event-store/codec.d.ts:9:5 - (ae-undocumented) Missing documentation for "encode".
 // dist/event-store/codec.d.ts:10:5 - (ae-undocumented) Missing documentation for "decode".
-// dist/event-store/errors.d.ts:8:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/event-store/errors.d.ts:9:5 - (ae-undocumented) Missing documentation for "expectedSeq".
-// dist/event-store/errors.d.ts:10:5 - (ae-undocumented) Missing documentation for "actualSeq".
-// dist/event-store/errors.d.ts:19:5 - (ae-undocumented) Missing documentation for "actualBytes".
-// dist/event-store/errors.d.ts:20:5 - (ae-undocumented) Missing documentation for "maxBytes".
-// dist/event-store/event-store.d.ts:11:5 - (ae-undocumented) Missing documentation for "sequenceNumber".
-// dist/event-store/event-store.d.ts:12:5 - (ae-undocumented) Missing documentation for "event".
-// dist/event-store/event-store.d.ts:13:5 - (ae-undocumented) Missing documentation for "createdAt".
-// dist/event-store/event-store.d.ts:14:5 - (ae-undocumented) Missing documentation for "version".
 // dist/event-store/event-version.d.ts:22:5 - (ae-undocumented) Missing documentation for "eventType".
 // dist/event-store/event-version.d.ts:23:5 - (ae-undocumented) Missing documentation for "version".
-// dist/event-store/event-version.d.ts:32:5 - (ae-undocumented) Missing documentation for "knownTypes".
-// dist/event-store/event-version.d.ts:33:5 - (ae-undocumented) Missing documentation for "parse".
-// dist/event-store/events.d.ts:221:5 - (ae-forgotten-export) The symbol "RecordedError" needs to be exported by the entry point index.d.ts
-// dist/events/external-events.d.ts:21:5 - (ae-undocumented) Missing documentation for "eventName".
-// dist/events/external-events.d.ts:22:5 - (ae-undocumented) Missing documentation for "key".
-// dist/events/external-events.d.ts:23:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/events/external-events.d.ts:24:5 - (ae-undocumented) Missing documentation for "bufferMs".
-// dist/events/external-events.d.ts:30:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/events/external-events.d.ts:31:5 - (ae-undocumented) Missing documentation for "waitId".
-// dist/events/external-events.d.ts:38:5 - (ae-undocumented) Missing documentation for "eventId".
-// dist/events/external-events.d.ts:39:5 - (ae-undocumented) Missing documentation for "expiresAt".
-// dist/events/external-events.d.ts:40:5 - (ae-undocumented) Missing documentation for "deliveredTo".
-// dist/events/external-events.d.ts:41:5 - (ae-undocumented) Missing documentation for "startedRunIds".
-// dist/events/external-events.d.ts:50:5 - (ae-undocumented) Missing documentation for "eventName".
-// dist/events/external-events.d.ts:51:5 - (ae-undocumented) Missing documentation for "key".
-// dist/events/external-events.d.ts:52:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/events/external-events.d.ts:53:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/events/external-events.d.ts:59:5 - (ae-undocumented) Missing documentation for "id".
-// dist/events/external-events.d.ts:60:5 - (ae-undocumented) Missing documentation for "eventName".
-// dist/events/external-events.d.ts:61:5 - (ae-undocumented) Missing documentation for "key".
-// dist/events/external-events.d.ts:62:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/events/external-events.d.ts:63:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/events/external-events.d.ts:64:5 - (ae-undocumented) Missing documentation for "createdAt".
-// dist/events/external-events.d.ts:70:5 - (ae-undocumented) Missing documentation for "eventId".
-// dist/events/external-events.d.ts:71:5 - (ae-undocumented) Missing documentation for "eventName".
-// dist/events/external-events.d.ts:72:5 - (ae-undocumented) Missing documentation for "key".
-// dist/events/external-events.d.ts:73:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/events/external-events.d.ts:102:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/events/external-events.d.ts:103:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/idempotency/recorder.d.ts:26:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/idempotency/recorder.d.ts:27:5 - (ae-undocumented) Missing documentation for "stepId".
-// dist/idempotency/recorder.d.ts:28:5 - (ae-undocumented) Missing documentation for "attemptKey".
-// dist/idempotency/recorder.d.ts:29:5 - (ae-undocumented) Missing documentation for "outcome".
-// dist/idempotency/recorder.d.ts:37:5 - (ae-undocumented) Missing documentation for "recorded".
-// dist/idempotency/recorder.d.ts:38:5 - (ae-undocumented) Missing documentation for "outcome".
-// dist/idempotency/recorder.d.ts:47:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/idempotency/recorder.d.ts:48:5 - (ae-undocumented) Missing documentation for "claimForMs".
-// dist/idempotency/recorder.d.ts:62:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/idempotency/recorder.d.ts:63:5 - (ae-undocumented) Missing documentation for "taskKey".
-// dist/idempotency/recorder.d.ts:64:5 - (ae-undocumented) Missing documentation for "expectedSeq".
-// dist/idempotency/recorder.d.ts:65:5 - (ae-undocumented) Missing documentation for "events".
-// dist/idempotency/recorder.d.ts:66:5 - (ae-undocumented) Missing documentation for "waitingOn".
-// dist/idempotency/recorder.d.ts:67:5 - (ae-undocumented) Missing documentation for "sticky".
-// dist/idempotency/recorder.d.ts:76:5 - (ae-undocumented) Missing documentation for "recorded".
-// dist/idempotency/recorder.d.ts:77:5 - (ae-undocumented) Missing documentation for "firstSequenceNumber".
-// dist/idempotency/recorder.d.ts:78:5 - (ae-undocumented) Missing documentation for "lastSequenceNumber".
-// dist/idempotency/recorder.d.ts:84:5 - (ae-undocumented) Missing documentation for "id".
-// dist/idempotency/recorder.d.ts:85:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/idempotency/recorder.d.ts:86:5 - (ae-undocumented) Missing documentation for "leaseToken".
-// dist/idempotency/recorder.d.ts:96:5 - (ae-undocumented) Missing documentation for "result".
-// dist/idempotency/recorder.d.ts:97:5 - (ae-undocumented) Missing documentation for "followUpQueue".
-// dist/idempotency/recorder.d.ts:98:5 - (ae-undocumented) Missing documentation for "followUpPayload".
-// dist/idempotency/recorder.d.ts:99:5 - (ae-undocumented) Missing documentation for "now".
-// dist/idempotency/recorder.d.ts:108:5 - (ae-undocumented) Missing documentation for "recorded".
-// dist/idempotency/recorder.d.ts:109:5 - (ae-undocumented) Missing documentation for "outcome".
-// dist/idempotency/recorder.d.ts:110:5 - (ae-undocumented) Missing documentation for "acked".
-// dist/idempotency/recorder.d.ts:174:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/idempotency/recorder.d.ts:175:5 - (ae-undocumented) Missing documentation for "tracing".
-// dist/idempotency/recorder.d.ts:176:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/idempotency/recorder.d.ts:177:5 - (ae-undocumented) Missing documentation for "databaseTime".
-// dist/invariants/invariant-checker.d.ts:16:5 - (ae-undocumented) Missing documentation for "invariant".
-// dist/invariants/invariant-checker.d.ts:17:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/invariants/invariant-checker.d.ts:18:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/invariants/invariant-checker.d.ts:19:5 - (ae-undocumented) Missing documentation for "detail".
-// dist/invariants/invariant-checker.d.ts:28:5 - (ae-undocumented) Missing documentation for "runsChecked".
-// dist/invariants/invariant-checker.d.ts:29:5 - (ae-undocumented) Missing documentation for "tasksChecked".
-// dist/invariants/invariant-checker.d.ts:30:5 - (ae-undocumented) Missing documentation for "waitingRuns".
-// dist/invariants/invariant-checker.d.ts:31:5 - (ae-undocumented) Missing documentation for "violations".
-// dist/invariants/invariant-checker.d.ts:41:5 - (ae-undocumented) Missing documentation for "runIds".
-// dist/invariants/invariant-checker.d.ts:42:5 - (ae-undocumented) Missing documentation for "expectedTaskIds".
-// dist/invariants/invariant-checker.d.ts:43:5 - (ae-undocumented) Missing documentation for "at".
-// dist/invariants/invariant-checker.d.ts:93:5 - (ae-undocumented) Missing documentation for "check".
 // dist/observability/engine-metrics.d.ts:30:5 - (ae-undocumented) Missing documentation for "queues".
 // dist/observability/engine-metrics.d.ts:31:5 - (ae-undocumented) Missing documentation for "leader".
 // dist/observability/engine-metrics.d.ts:35:5 - (ae-undocumented) Missing documentation for "registry".
@@ -4821,9 +1481,6 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/observability/provider.d.ts:23:5 - (ae-undocumented) Missing documentation for "tracing".
 // dist/observability/provider.d.ts:24:5 - (ae-undocumented) Missing documentation for "forceFlush".
 // dist/observability/provider.d.ts:25:5 - (ae-undocumented) Missing documentation for "shutdown".
-// dist/observability/tracing.d.ts:7:5 - (ae-undocumented) Missing documentation for "traceId".
-// dist/observability/tracing.d.ts:8:5 - (ae-undocumented) Missing documentation for "spanId".
-// dist/observability/tracing.d.ts:9:5 - (ae-undocumented) Missing documentation for "sampled".
 // dist/observability/tracing.d.ts:26:5 - (ae-undocumented) Missing documentation for "parent".
 // dist/observability/tracing.d.ts:27:5 - (ae-undocumented) Missing documentation for "attributes".
 // dist/observability/tracing.d.ts:28:5 - (ae-undocumented) Missing documentation for "startTime".
@@ -4831,126 +1488,15 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/observability/tracing.d.ts:42:5 - (ae-undocumented) Missing documentation for "setAttributes".
 // dist/observability/tracing.d.ts:47:5 - (ae-undocumented) Missing documentation for "end".
 // dist/observability/tracing.d.ts:55:5 - (ae-undocumented) Missing documentation for "startSpan".
-// dist/pause/pauses.d.ts:28:5 - (ae-undocumented) Missing documentation for "id".
-// dist/pause/pauses.d.ts:29:5 - (ae-undocumented) Missing documentation for "scope".
-// dist/pause/pauses.d.ts:30:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/pause/pauses.d.ts:31:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/pause/pauses.d.ts:32:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/pause/pauses.d.ts:33:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/pause/pauses.d.ts:34:5 - (ae-undocumented) Missing documentation for "pausedAt".
-// dist/pause/pauses.d.ts:41:5 - (ae-undocumented) Missing documentation for "pause".
-// dist/pause/pauses.d.ts:42:5 - (ae-undocumented) Missing documentation for "created".
-// dist/queue/concurrency-keys.d.ts:13:5 - (ae-undocumented) Missing documentation for "key".
-// dist/queue/concurrency-keys.d.ts:14:5 - (ae-undocumented) Missing documentation for "limit".
-// dist/queue/concurrency-keys.d.ts:21:5 - (ae-undocumented) Missing documentation for "key".
-// dist/queue/concurrency-keys.d.ts:22:5 - (ae-undocumented) Missing documentation for "limit".
-// dist/queue/concurrency-keys.d.ts:54:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/queue/concurrency-keys.d.ts:55:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/queue/concurrency-keys.d.ts:56:5 - (ae-undocumented) Missing documentation for "leaseToken".
-// dist/queue/concurrency-keys.d.ts:57:5 - (ae-undocumented) Missing documentation for "run".
-// dist/queue/concurrency-keys.d.ts:58:5 - (ae-undocumented) Missing documentation for "step".
-// dist/queue/concurrency-keys.d.ts:78:5 - (ae-undocumented) Missing documentation for "key".
-// dist/queue/concurrency-keys.d.ts:79:5 - (ae-undocumented) Missing documentation for "limit".
-// dist/queue/concurrency-keys.d.ts:80:5 - (ae-undocumented) Missing documentation for "holders".
-// dist/queue/concurrency-keys.d.ts:81:5 - (ae-undocumented) Missing documentation for "holdsSlot".
-// dist/queue/concurrency-keys.d.ts:82:5 - (ae-undocumented) Missing documentation for "waitingForSlot".
-// dist/queue/concurrency-keys.d.ts:95:5 - (ae-undocumented) Missing documentation for "scope".
-// dist/queue/concurrency-keys.d.ts:96:5 - (ae-undocumented) Missing documentation for "namespace".
-// dist/queue/concurrency-keys.d.ts:97:5 - (ae-undocumented) Missing documentation for "key".
-// dist/queue/concurrency-keys.d.ts:98:5 - (ae-undocumented) Missing documentation for "held".
-// dist/queue/concurrency-keys.d.ts:99:5 - (ae-undocumented) Missing documentation for "queued".
-// dist/queue/dequeue-statement.d.ts:43:5 - (ae-undocumented) Missing documentation for "priorities".
-// dist/queue/dequeue-statement.d.ts:44:5 - (ae-undocumented) Missing documentation for "concurrencyKeys".
-// dist/queue/dequeue-statement.d.ts:45:5 - (ae-undocumented) Missing documentation for "stickiness".
-// dist/queue/dequeue-statement.d.ts:46:5 - (ae-undocumented) Missing documentation for "pauses".
-// dist/queue/step-task-enqueue.d.ts:7:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/queue/step-task-enqueue.d.ts:8:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/queue/step-task-enqueue.d.ts:9:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/queue/step-task-enqueue.d.ts:10:5 - (ae-undocumented) Missing documentation for "stepId".
-// dist/queue/step-task-enqueue.d.ts:11:5 - (ae-undocumented) Missing documentation for "stepType".
-// dist/queue/step-task-enqueue.d.ts:12:5 - (ae-undocumented) Missing documentation for "input".
-// dist/queue/step-task-enqueue.d.ts:13:5 - (ae-undocumented) Missing documentation for "now".
-// dist/queue/task-queue.d.ts:19:5 - (ae-undocumented) Missing documentation for "id".
-// dist/queue/task-queue.d.ts:20:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/queue/task-queue.d.ts:21:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/queue/task-queue.d.ts:22:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/queue/task-queue.d.ts:23:5 - (ae-undocumented) Missing documentation for "taskType".
-// dist/queue/task-queue.d.ts:24:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/queue/task-queue.d.ts:25:5 - (ae-undocumented) Missing documentation for "attempts".
-// dist/queue/task-queue.d.ts:26:5 - (ae-undocumented) Missing documentation for "leaseToken".
-// dist/queue/task-queue.d.ts:27:5 - (ae-undocumented) Missing documentation for "visibleAt".
-// dist/queue/task-queue.d.ts:28:5 - (ae-undocumented) Missing documentation for "priority".
-// dist/queue/task-queue.d.ts:29:5 - (ae-undocumented) Missing documentation for "concurrencyKey".
-// dist/queue/task-queue.d.ts:30:5 - (ae-undocumented) Missing documentation for "stepConcurrencyKey".
-// dist/queue/task-queue.d.ts:37:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/queue/task-queue.d.ts:38:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/queue/task-queue.d.ts:39:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/queue/task-queue.d.ts:40:5 - (ae-undocumented) Missing documentation for "taskType".
-// dist/queue/task-queue.d.ts:41:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/queue/task-queue.d.ts:42:5 - (ae-undocumented) Missing documentation for "delayMs".
-// dist/queue/task-queue.d.ts:74:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/queue/task-queue.d.ts:75:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
-// dist/queue/task-queue.d.ts:76:5 - (ae-undocumented) Missing documentation for "limit".
-// dist/queue/task-queue.d.ts:77:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/queue/task-queue.d.ts:78:5 - (ae-undocumented) Missing documentation for "workerVersion".
-// dist/queue/task-queue.d.ts:79:5 - (ae-undocumented) Missing documentation for "stickyFor".
-// dist/queue/task-queue.d.ts:80:5 - (ae-undocumented) Missing documentation for "taskTypes".
-// dist/queue/task-queue.d.ts:94:5 - (ae-undocumented) Missing documentation for "enqueue".
-// dist/queue/task-queue.d.ts:95:5 - (ae-undocumented) Missing documentation for "dequeue".
-// dist/queue/task-queue.d.ts:96:5 - (ae-undocumented) Missing documentation for "ack".
-// dist/queue/task-queue.d.ts:101:5 - (ae-undocumented) Missing documentation for "nack".
-// dist/queue/task-queue.d.ts:102:5 - (ae-undocumented) Missing documentation for "quarantine".
-// dist/queue/task-queue.d.ts:103:5 - (ae-undocumented) Missing documentation for "extend".
-// dist/queue/task-queue.d.ts:110:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/queue/task-queue.d.ts:111:5 - (ae-undocumented) Missing documentation for "leaseToken".
-// dist/quota/quota-store.d.ts:6:5 - (ae-undocumented) Missing documentation for "maxConcurrentRuns".
-// dist/quota/quota-store.d.ts:7:5 - (ae-undocumented) Missing documentation for "maxPendingTasks".
-// dist/quota/quota-store.d.ts:8:5 - (ae-undocumented) Missing documentation for "ratePerSecond".
-// dist/quota/quota-store.d.ts:9:5 - (ae-undocumented) Missing documentation for "burst".
-// dist/quota/quota-store.d.ts:16:5 - (ae-undocumented) Missing documentation for "openRuns".
-// dist/quota/quota-store.d.ts:17:5 - (ae-undocumented) Missing documentation for "pendingTasks".
-// dist/quota/quota-store.d.ts:27:5 - (ae-undocumented) Missing documentation for "usage".
-// dist/quota/shared-rate-limiter.d.ts:11:5 - (ae-undocumented) Missing documentation for "limitPerPeriod".
-// dist/quota/shared-rate-limiter.d.ts:12:5 - (ae-undocumented) Missing documentation for "periodMs".
-// dist/quota/shared-rate-limiter.d.ts:20:5 - (ae-undocumented) Missing documentation for "key".
-// dist/quota/token-bucket.d.ts:8:5 - (ae-undocumented) Missing documentation for "ratePerSecond".
-// dist/quota/token-bucket.d.ts:9:5 - (ae-undocumented) Missing documentation for "burst".
-// dist/quota/token-bucket.d.ts:16:5 - (ae-undocumented) Missing documentation for "allowed".
-// dist/quota/token-bucket.d.ts:17:5 - (ae-undocumented) Missing documentation for "retryAfterMs".
-// dist/quota/token-bucket.d.ts:18:5 - (ae-undocumented) Missing documentation for "remaining".
-// dist/quota/token-bucket.d.ts:25:5 - (ae-undocumented) Missing documentation for "take".
-// dist/quota/token-bucket.d.ts:26:5 - (ae-undocumented) Missing documentation for "reset".
-// dist/recovery/janitor.d.ts:11:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/recovery/janitor.d.ts:12:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/recovery/janitor.d.ts:13:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/recovery/janitor.d.ts:14:5 - (ae-undocumented) Missing documentation for "attempts".
-// dist/recovery/janitor.d.ts:15:5 - (ae-undocumented) Missing documentation for "leasedBy".
-// dist/recovery/janitor.d.ts:16:5 - (ae-undocumented) Missing documentation for "leasedByVersion".
-// dist/recovery/janitor.d.ts:17:5 - (ae-undocumented) Missing documentation for "quarantined".
-// dist/recovery/janitor.d.ts:23:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/recovery/janitor.d.ts:24:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/recovery/janitor.d.ts:25:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/recovery/janitor.d.ts:26:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/recovery/janitor.d.ts:27:5 - (ae-undocumented) Missing documentation for "taskType".
-// dist/recovery/janitor.d.ts:28:5 - (ae-undocumented) Missing documentation for "reclaimCount".
-// dist/recovery/janitor.d.ts:29:5 - (ae-undocumented) Missing documentation for "quarantinedAt".
-// dist/recovery/janitor.d.ts:30:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/recovery/janitor.d.ts:37:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/recovery/janitor.d.ts:38:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/recovery/janitor.d.ts:39:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/recovery/janitor.d.ts:50:5 - (ae-undocumented) Missing documentation for "graceMs".
-// dist/recovery/janitor.d.ts:51:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/recovery/janitor.d.ts:65:5 - (ae-undocumented) Missing documentation for "graceMs".
-// dist/recovery/janitor.d.ts:66:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/recovery/janitor.d.ts:75:5 - (ae-undocumented) Missing documentation for "reclaimed".
-// dist/recovery/janitor.d.ts:76:5 - (ae-undocumented) Missing documentation for "stalled".
-// dist/recovery/janitor.d.ts:77:5 - (ae-undocumented) Missing documentation for "recovered".
-// dist/recovery/janitor.d.ts:78:5 - (ae-undocumented) Missing documentation for "releasedClaims".
-// dist/recovery/janitor.d.ts:79:5 - (ae-undocumented) Missing documentation for "healed".
-// dist/recovery/janitor.d.ts:140:5 - (ae-undocumented) Missing documentation for "metrics".
-// dist/recovery/janitor.d.ts:148:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/recovery/janitor.d.ts:149:5 - (ae-undocumented) Missing documentation for "metrics".
-// dist/recovery/janitor.d.ts:150:5 - (ae-undocumented) Missing documentation for "poisonThreshold".
+// dist/queue/concurrency-keys.d.ts:15:5 - (ae-undocumented) Missing documentation for "key".
+// dist/queue/concurrency-keys.d.ts:16:5 - (ae-undocumented) Missing documentation for "limit".
+// dist/queue/dequeue-statement.d.ts:45:5 - (ae-undocumented) Missing documentation for "priorities".
+// dist/queue/dequeue-statement.d.ts:46:5 - (ae-undocumented) Missing documentation for "concurrencyKeys".
+// dist/queue/dequeue-statement.d.ts:47:5 - (ae-undocumented) Missing documentation for "stickiness".
+// dist/queue/dequeue-statement.d.ts:48:5 - (ae-undocumented) Missing documentation for "pauses".
+// dist/quota/shared-rate-limiter.d.ts:13:5 - (ae-undocumented) Missing documentation for "limitPerPeriod".
+// dist/quota/shared-rate-limiter.d.ts:14:5 - (ae-undocumented) Missing documentation for "periodMs".
+// dist/quota/shared-rate-limiter.d.ts:24:5 - (ae-undocumented) Missing documentation for "key".
 // dist/recovery/metrics.d.ts:7:5 - (ae-undocumented) Missing documentation for "sweeps".
 // dist/recovery/metrics.d.ts:8:5 - (ae-undocumented) Missing documentation for "leasesReclaimed".
 // dist/recovery/metrics.d.ts:9:5 - (ae-undocumented) Missing documentation for "tasksQuarantined".
@@ -4964,9 +1510,6 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/recovery/metrics.d.ts:23:5 - (ae-undocumented) Missing documentation for "recordStalledDetected".
 // dist/recovery/metrics.d.ts:24:5 - (ae-undocumented) Missing documentation for "recordStalledRecovered".
 // dist/recovery/metrics.d.ts:25:5 - (ae-undocumented) Missing documentation for "snapshot".
-// dist/recovery/run-waiting.d.ts:13:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/recovery/run-waiting.d.ts:14:5 - (ae-undocumented) Missing documentation for "waitingOn".
-// dist/recovery/run-waiting.d.ts:15:5 - (ae-undocumented) Missing documentation for "progressed".
 // dist/replay/history-export.d.ts:17:5 - (ae-undocumented) Missing documentation for "sequenceNumber".
 // dist/replay/history-export.d.ts:18:5 - (ae-undocumented) Missing documentation for "createdAt".
 // dist/replay/history-export.d.ts:19:5 - (ae-undocumented) Missing documentation for "version".
@@ -4977,15 +1520,8 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/replay/history-export.d.ts:32:5 - (ae-undocumented) Missing documentation for "workflowType".
 // dist/replay/history-export.d.ts:33:5 - (ae-undocumented) Missing documentation for "exportedAt".
 // dist/replay/history-export.d.ts:34:5 - (ae-undocumented) Missing documentation for "events".
-// dist/replay/history-export.d.ts:41:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/replay/history-export.d.ts:42:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/replay/history-export.d.ts:43:5 - (ae-undocumented) Missing documentation for "events".
 // dist/replay/history-export.d.ts:56:5 - (ae-undocumented) Missing documentation for "source".
 // dist/replay/history-export.d.ts:57:5 - (ae-undocumented) Missing documentation for "sequenceNumber".
-// dist/replay/history-export.d.ts:65:5 - (ae-undocumented) Missing documentation for "sequenceNumber".
-// dist/replay/history-export.d.ts:66:5 - (ae-undocumented) Missing documentation for "createdAt".
-// dist/replay/history-export.d.ts:67:5 - (ae-undocumented) Missing documentation for "version".
-// dist/replay/history-export.d.ts:68:5 - (ae-undocumented) Missing documentation for "event".
 // dist/replay/replay-histories.d.ts:7:5 - (ae-undocumented) Missing documentation for "workflowType".
 // dist/replay/replay-histories.d.ts:8:5 - (ae-undocumented) Missing documentation for "handler".
 // dist/replay/replay-histories.d.ts:15:5 - (ae-undocumented) Missing documentation for "source".
@@ -5004,65 +1540,6 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/replay/replay-histories.d.ts:61:5 - (ae-undocumented) Missing documentation for "passed".
 // dist/replay/replay-histories.d.ts:62:5 - (ae-undocumented) Missing documentation for "failed".
 // dist/replay/replay-histories.d.ts:69:5 - (ae-undocumented) Missing documentation for "buildId".
-// dist/replay/replay-histories.d.ts:70:5 - (ae-undocumented) Missing documentation for "reader".
-// dist/reset/reset-run.d.ts:40:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/reset/reset-run.d.ts:50:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/reset/reset-run.d.ts:51:5 - (ae-undocumented) Missing documentation for "point".
-// dist/reset/reset-run.d.ts:52:5 - (ae-undocumented) Missing documentation for "kind".
-// dist/reset/reset-run.d.ts:53:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/reset/reset-run.d.ts:54:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/reset/reset-run.d.ts:64:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/reset/reset-run.d.ts:65:5 - (ae-undocumented) Missing documentation for "resetFromRunId".
-// dist/reset/reset-run.d.ts:66:5 - (ae-undocumented) Missing documentation for "kind".
-// dist/reset/reset-run.d.ts:67:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/reset/reset-run.d.ts:68:5 - (ae-undocumented) Missing documentation for "eventSequence".
-// dist/reset/reset-run.d.ts:69:5 - (ae-undocumented) Missing documentation for "terminatedOriginal".
-// dist/reset/reset-run.d.ts:70:5 - (ae-undocumented) Missing documentation for "rescheduledSteps".
-// dist/reset/reset-run.d.ts:78:5 - (ae-undocumented) Missing documentation for "sequence".
-// dist/reset/reset-run.d.ts:79:5 - (ae-undocumented) Missing documentation for "eventType".
-// dist/reset/reset-run.d.ts:80:5 - (ae-undocumented) Missing documentation for "stepId".
-// dist/reset/reset-run.d.ts:81:5 - (ae-undocumented) Missing documentation for "stepType".
-// dist/reset/reset-run.d.ts:82:5 - (ae-undocumented) Missing documentation for "step".
-// dist/reset/reset-run.d.ts:121:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/reset/reset-run.d.ts:122:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/retention/partition-maintainer.d.ts:28:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/retention/partition-maintainer.d.ts:29:5 - (ae-undocumented) Missing documentation for "aheadDays".
-// dist/retention/partition-maintainer.d.ts:30:5 - (ae-undocumented) Missing documentation for "archive".
-// dist/retention/partition-maintainer.d.ts:31:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/retention/partition-maintainer.d.ts:32:5 - (ae-undocumented) Missing documentation for "settleMs".
-// dist/retention/partition-maintainer.d.ts:33:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/retention/partition-maintainer.d.ts:40:5 - (ae-undocumented) Missing documentation for "name".
-// dist/retention/partition-maintainer.d.ts:41:5 - (ae-undocumented) Missing documentation for "events".
-// dist/retention/partition-maintainer.d.ts:42:5 - (ae-undocumented) Missing documentation for "archivedTo".
-// dist/retention/partition-maintainer.d.ts:50:5 - (ae-undocumented) Missing documentation for "name".
-// dist/retention/partition-maintainer.d.ts:51:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/retention/partition-maintainer.d.ts:57:5 - (ae-undocumented) Missing documentation for "created".
-// dist/retention/partition-maintainer.d.ts:58:5 - (ae-undocumented) Missing documentation for "dropped".
-// dist/retention/partition-maintainer.d.ts:59:5 - (ae-undocumented) Missing documentation for "kept".
-// dist/retention/partition-maintainer.d.ts:65:5 - (ae-undocumented) Missing documentation for "archivedTo".
-// dist/retention/partition-maintainer.d.ts:66:5 - (ae-undocumented) Missing documentation for "droppedAt".
-// dist/retention/partition-maintainer.d.ts:75:5 - (ae-undocumented) Missing documentation for "runOnce".
-// dist/retention/partition-maintainer.d.ts:76:5 - (ae-undocumented) Missing documentation for "listPartitions".
-// dist/retention/retention-sweeper.d.ts:14:5 - (ae-undocumented) Missing documentation for "workflowTaskResults".
-// dist/retention/retention-sweeper.d.ts:15:5 - (ae-undocumented) Missing documentation for "stepAttempts".
-// dist/retention/retention-sweeper.d.ts:16:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/retention/retention-sweeper.d.ts:17:5 - (ae-undocumented) Missing documentation for "scheduleTriggers".
-// dist/retention/retention-sweeper.d.ts:18:5 - (ae-undocumented) Missing documentation for "deadLetters".
-// dist/retention/retention-sweeper.d.ts:19:5 - (ae-undocumented) Missing documentation for "taskHistory".
-// dist/retention/retention-sweeper.d.ts:20:5 - (ae-undocumented) Missing documentation for "concurrencySlotHistory".
-// dist/retention/retention-sweeper.d.ts:26:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/retention/retention-sweeper.d.ts:27:5 - (ae-undocumented) Missing documentation for "closedRunRetentionMs".
-// dist/retention/retention-sweeper.d.ts:28:5 - (ae-undocumented) Missing documentation for "runsPurged".
-// dist/retention/retention-sweeper.d.ts:29:5 - (ae-undocumented) Missing documentation for "rows".
-// dist/retention/retention-sweeper.d.ts:36:5 - (ae-undocumented) Missing documentation for "runsPurged".
-// dist/retention/retention-sweeper.d.ts:37:5 - (ae-undocumented) Missing documentation for "rows".
-// dist/retention/retention-sweeper.d.ts:38:5 - (ae-undocumented) Missing documentation for "namespaces".
-// dist/retention/retention-sweeper.d.ts:44:5 - (ae-undocumented) Missing documentation for "tasksRetired".
-// dist/retention/retention-sweeper.d.ts:59:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/retention/retention-sweeper.d.ts:60:5 - (ae-undocumented) Missing documentation for "finishedTaskGraceMs".
-// dist/retention/retention-sweeper.d.ts:61:5 - (ae-undocumented) Missing documentation for "closedRunRetentionMs".
-// dist/retention/retention-sweeper.d.ts:62:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/retention/retention-sweeper.d.ts:63:5 - (ae-undocumented) Missing documentation for "maxBatches".
 // dist/retention/run-event-archive.d.ts:16:5 - (ae-undocumented) Missing documentation for "name".
 // dist/retention/run-event-archive.d.ts:17:5 - (ae-undocumented) Missing documentation for "lowerBound".
 // dist/retention/run-event-archive.d.ts:18:5 - (ae-undocumented) Missing documentation for "upperBound".
@@ -5072,152 +1549,29 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/retention/run-event-archive.d.ts:29:5 - (ae-undocumented) Missing documentation for "version".
 // dist/retention/run-event-archive.d.ts:30:5 - (ae-undocumented) Missing documentation for "event".
 // dist/retention/run-event-archive.d.ts:41:5 - (ae-undocumented) Missing documentation for "write".
-// dist/retention/run-event-archive.d.ts:59:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/retention/run-event-archive.d.ts:60:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/retention/run-event-archive.d.ts:67:5 - (ae-undocumented) Missing documentation for "partition".
-// dist/retention/run-event-archive.d.ts:68:5 - (ae-undocumented) Missing documentation for "histories".
-// dist/retention/run-event-archive.d.ts:69:5 - (ae-undocumented) Missing documentation for "unreadable".
-// dist/retention/task-retirement.d.ts:7:5 - (ae-undocumented) Missing documentation for "before".
-// dist/retention/task-retirement.d.ts:8:5 - (ae-undocumented) Missing documentation for "limit".
-// dist/retry/attempt-log.d.ts:9:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/retry/attempt-log.d.ts:10:5 - (ae-undocumented) Missing documentation for "stepId".
-// dist/retry/attempt-log.d.ts:11:5 - (ae-undocumented) Missing documentation for "attempt".
-// dist/retry/attempt-log.d.ts:12:5 - (ae-undocumented) Missing documentation for "error".
-// dist/retry/attempt-log.d.ts:13:5 - (ae-undocumented) Missing documentation for "retryAt".
-// dist/retry/dead-letters.d.ts:15:5 - (ae-undocumented) Missing documentation for "id".
-// dist/retry/dead-letters.d.ts:16:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/retry/dead-letters.d.ts:17:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/retry/dead-letters.d.ts:18:5 - (ae-undocumented) Missing documentation for "stepId".
-// dist/retry/dead-letters.d.ts:19:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/retry/dead-letters.d.ts:20:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/retry/dead-letters.d.ts:21:5 - (ae-undocumented) Missing documentation for "attempts".
-// dist/retry/dead-letters.d.ts:22:5 - (ae-undocumented) Missing documentation for "error".
-// dist/retry/dead-letters.d.ts:23:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/retry/dead-letters.d.ts:24:5 - (ae-undocumented) Missing documentation for "createdAt".
-// dist/retry/dead-letters.d.ts:25:5 - (ae-undocumented) Missing documentation for "requeuedAt".
-// dist/retry/dead-letters.d.ts:31:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/retry/dead-letters.d.ts:32:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/retry/dead-letters.d.ts:33:5 - (ae-undocumented) Missing documentation for "stepId".
-// dist/retry/dead-letters.d.ts:34:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/retry/dead-letters.d.ts:35:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/retry/dead-letters.d.ts:36:5 - (ae-undocumented) Missing documentation for "attempts".
-// dist/retry/dead-letters.d.ts:37:5 - (ae-undocumented) Missing documentation for "error".
-// dist/retry/dead-letters.d.ts:38:5 - (ae-undocumented) Missing documentation for "reason".
-// dist/retry/dead-letters.d.ts:55:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/retry/dead-letters.d.ts:56:5 - (ae-undocumented) Missing documentation for "includeRequeued".
-// dist/retry/dead-letters.d.ts:57:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/retry/dead-letters.d.ts:58:5 - (ae-undocumented) Missing documentation for "afterId".
-// dist/retry/dead-letters.d.ts:59:5 - (ae-undocumented) Missing documentation for "limit".
-// dist/retry/dead-letters.d.ts:82:5 - (ae-undocumented) Missing documentation for "list".
-// dist/retry/dead-letters.d.ts:83:5 - (ae-undocumented) Missing documentation for "get".
-// dist/retry/heartbeats.d.ts:7:5 - (ae-undocumented) Missing documentation for "attempt".
-// dist/retry/heartbeats.d.ts:8:5 - (ae-undocumented) Missing documentation for "details".
-// dist/retry/heartbeats.d.ts:9:5 - (ae-undocumented) Missing documentation for "recordedAt".
-// dist/retry/heartbeats.d.ts:15:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/retry/heartbeats.d.ts:16:5 - (ae-undocumented) Missing documentation for "stepId".
-// dist/retry/heartbeats.d.ts:17:5 - (ae-undocumented) Missing documentation for "attempt".
-// dist/retry/heartbeats.d.ts:18:5 - (ae-undocumented) Missing documentation for "details".
-// dist/retry/heartbeats.d.ts:19:5 - (ae-undocumented) Missing documentation for "recordedAt".
 // dist/retry/retry-policy.d.ts:12:5 - (ae-undocumented) Missing documentation for "initialIntervalMs".
 // dist/retry/retry-policy.d.ts:13:5 - (ae-undocumented) Missing documentation for "backoffCoefficient".
 // dist/retry/retry-policy.d.ts:14:5 - (ae-undocumented) Missing documentation for "maxIntervalMs".
 // dist/retry/retry-policy.d.ts:15:5 - (ae-undocumented) Missing documentation for "maxAttempts".
 // dist/retry/retry-policy.d.ts:16:5 - (ae-undocumented) Missing documentation for "jitter".
 // dist/retry/retry-policy.d.ts:17:5 - (ae-undocumented) Missing documentation for "nonRetryableErrorNames".
-// dist/retry/step-task-processor.d.ts:72:5 - (ae-undocumented) Missing documentation for "pool".
-// dist/retry/step-task-processor.d.ts:73:5 - (ae-undocumented) Missing documentation for "queue".
-// dist/retry/step-task-processor.d.ts:74:5 - (ae-undocumented) Missing documentation for "recorder".
-// dist/retry/step-task-processor.d.ts:75:5 - (ae-undocumented) Missing documentation for "attempts".
-// dist/retry/step-task-processor.d.ts:76:5 - (ae-undocumented) Missing documentation for "deadLetters".
-// dist/retry/step-task-processor.d.ts:77:5 - (ae-undocumented) Missing documentation for "lookup".
-// dist/retry/step-task-processor.d.ts:78:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/retry/step-task-processor.d.ts:79:5 - (ae-undocumented) Missing documentation for "random".
-// dist/retry/step-task-processor.d.ts:80:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/retry/step-task-processor.d.ts:81:5 - (ae-undocumented) Missing documentation for "tracing".
-// dist/retry/step-task-processor.d.ts:82:5 - (ae-undocumented) Missing documentation for "heartbeats".
-// dist/retry/step-task-processor.d.ts:83:5 - (ae-undocumented) Missing documentation for "beforeSettle".
-// dist/retry/step-task-processor.d.ts:84:5 - (ae-undocumented) Missing documentation for "followUp".
-// dist/retry/step-task-processor.d.ts:96:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/retry/step-task-processor.d.ts:97:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/retry/timeout.d.ts:8:5 - (ae-undocumented) Missing documentation for "setTimeout".
-// dist/retry/timeout.d.ts:9:5 - (ae-undocumented) Missing documentation for "clearTimeout".
 // dist/retry/timeout.d.ts:16:5 - (ae-undocumented) Missing documentation for "timeoutMs".
 // dist/retry/timeout.d.ts:32:5 - (ae-undocumented) Missing documentation for "heartbeatTimeoutMs".
-// dist/retry/timeout.d.ts:40:5 - (ae-undocumented) Missing documentation for "delayMs".
-// dist/retry/timeout.d.ts:41:5 - (ae-undocumented) Missing documentation for "error".
-// dist/retry/timeout.d.ts:49:5 - (ae-undocumented) Missing documentation for "fixed".
-// dist/retry/timeout.d.ts:50:5 - (ae-undocumented) Missing documentation for "heartbeat".
-// dist/run/errors.d.ts:9:5 - (ae-undocumented) Missing documentation for "from".
-// dist/run/errors.d.ts:10:5 - (ae-undocumented) Missing documentation for "attempted".
-// dist/run/insert-run.d.ts:11:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/run/insert-run.d.ts:12:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/run/insert-run.d.ts:13:5 - (ae-undocumented) Missing documentation for "input".
-// dist/run/insert-run.d.ts:14:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/run/insert-run.d.ts:15:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
-// dist/run/insert-run.d.ts:16:5 - (ae-undocumented) Missing documentation for "runTimeoutMs".
-// dist/run/insert-run.d.ts:17:5 - (ae-undocumented) Missing documentation for "executionTimeoutMs".
-// dist/run/insert-run.d.ts:18:5 - (ae-undocumented) Missing documentation for "taskReason".
-// dist/run/insert-run.d.ts:19:5 - (ae-undocumented) Missing documentation for "searchAttributes".
-// dist/run/insert-run.d.ts:20:5 - (ae-undocumented) Missing documentation for "memo".
-// dist/run/insert-run.d.ts:21:5 - (ae-undocumented) Missing documentation for "priority".
-// dist/run/insert-run.d.ts:33:5 - (ae-undocumented) Missing documentation for "id".
-// dist/run/insert-run.d.ts:34:5 - (ae-undocumented) Missing documentation for "started_at".
-// dist/run/insert-run.d.ts:42:5 - (ae-undocumented) Missing documentation for "searchAttributes".
-// dist/run/insert-run.d.ts:43:5 - (ae-undocumented) Missing documentation for "priority".
-// dist/run/insert-run.d.ts:44:5 - (ae-undocumented) Missing documentation for "traceparent".
-// dist/run/priority.d.ts:17:5 - (ae-undocumented) Missing documentation for "priority".
-// dist/run/projection.d.ts:7:5 - (ae-undocumented) Missing documentation for "state".
-// dist/run/projection.d.ts:8:5 - (ae-undocumented) Missing documentation for "input".
-// dist/run/projection.d.ts:9:5 - (ae-undocumented) Missing documentation for "result".
-// dist/run/projection.d.ts:10:5 - (ae-undocumented) Missing documentation for "error".
-// dist/run/projection.d.ts:14:5 - (ae-undocumented) Missing documentation for "closedAt".
-// dist/run/projection.d.ts:15:5 - (ae-undocumented) Missing documentation for "lastSequenceNumber".
-// dist/run/start-policies.d.ts:12:5 - (ae-undocumented) Missing documentation for "key".
-// dist/run/start-policies.d.ts:13:5 - (ae-undocumented) Missing documentation for "windowMs".
-// dist/run/start-policies.d.ts:26:5 - (ae-undocumented) Missing documentation for "key".
-// dist/run/start-policies.d.ts:27:5 - (ae-undocumented) Missing documentation for "whenOpen".
-// dist/run/start-policies.d.ts:38:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
-// dist/run/start-policies.d.ts:39:5 - (ae-undocumented) Missing documentation for "idempotencyTtlMs".
-// dist/run/start-policies.d.ts:40:5 - (ae-undocumented) Missing documentation for "debounce".
-// dist/run/start-policies.d.ts:41:5 - (ae-undocumented) Missing documentation for "singleton".
-// dist/run/start-policies.d.ts:47:5 - (ae-undocumented) Missing documentation for "runTimeoutMs".
-// dist/run/start-policies.d.ts:48:5 - (ae-undocumented) Missing documentation for "executionTimeoutMs".
-// dist/run/start-policies.d.ts:49:5 - (ae-undocumented) Missing documentation for "searchAttributes".
-// dist/run/start-policies.d.ts:50:5 - (ae-undocumented) Missing documentation for "memo".
-// dist/run/start-policies.d.ts:51:5 - (ae-undocumented) Missing documentation for "priority".
-// dist/run/start-policies.d.ts:60:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/run/start-policies.d.ts:61:5 - (ae-undocumented) Missing documentation for "kind".
-// dist/run/start-policies.d.ts:62:5 - (ae-undocumented) Missing documentation for "key".
-// dist/run/start-policies.d.ts:63:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/run/start-policies.d.ts:64:5 - (ae-undocumented) Missing documentation for "fireAt".
-// dist/run/start-policies.d.ts:65:5 - (ae-undocumented) Missing documentation for "startCount".
-// dist/run/start-policies.d.ts:84:5 - (ae-undocumented) Missing documentation for "key".
-// dist/run/start-policies.d.ts:85:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/run/start-policies.d.ts:98:5 - (ae-undocumented) Missing documentation for "debounced".
-// dist/run/start-policies.d.ts:99:5 - (ae-undocumented) Missing documentation for "singletons".
-// dist/run/start-policies.d.ts:106:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/run/start-policies.d.ts:107:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/run/start-policies.d.ts:108:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/run/start-run.d.ts:15:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
-// dist/run/start-run.d.ts:16:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/run/start-run.d.ts:24:5 - (ae-undocumented) Missing documentation for "query".
-// dist/run/start-run.d.ts:33:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/run/start-run.d.ts:34:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/run/start-run.d.ts:35:5 - (ae-undocumented) Missing documentation for "input".
-// dist/run/start-run.d.ts:36:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/run/start-run.d.ts:37:5 - (ae-undocumented) Missing documentation for "traceparent".
-// dist/run/start-run.d.ts:46:5 - (ae-undocumented) Missing documentation for "now".
-// dist/run/start-run.d.ts:47:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/run/start-run.d.ts:48:5 - (ae-undocumented) Missing documentation for "payloadCodec".
-// dist/schedules/cron.d.ts:12:5 - (ae-undocumented) Missing documentation for "expression".
-// dist/schedules/cron.d.ts:13:5 - (ae-undocumented) Missing documentation for "timeZone".
-// dist/schedules/cron.d.ts:14:5 - (ae-undocumented) Missing documentation for "minutes".
-// dist/schedules/cron.d.ts:15:5 - (ae-undocumented) Missing documentation for "hours".
-// dist/schedules/cron.d.ts:16:5 - (ae-undocumented) Missing documentation for "daysOfMonth".
-// dist/schedules/cron.d.ts:17:5 - (ae-undocumented) Missing documentation for "months".
-// dist/schedules/cron.d.ts:18:5 - (ae-undocumented) Missing documentation for "daysOfWeek".
-// dist/schedules/cron.d.ts:19:5 - (ae-undocumented) Missing documentation for "restrictsDayOfMonth".
-// dist/schedules/cron.d.ts:20:5 - (ae-undocumented) Missing documentation for "restrictsDayOfWeek".
+// dist/run/priority.d.ts:23:5 - (ae-undocumented) Missing documentation for "priority".
+// dist/run/start-policies.d.ts:14:5 - (ae-undocumented) Missing documentation for "key".
+// dist/run/start-policies.d.ts:15:5 - (ae-undocumented) Missing documentation for "windowMs".
+// dist/run/start-policies.d.ts:32:5 - (ae-undocumented) Missing documentation for "key".
+// dist/run/start-policies.d.ts:33:5 - (ae-undocumented) Missing documentation for "whenOpen".
+// dist/run/start-policies.d.ts:72:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/run/start-policies.d.ts:73:5 - (ae-undocumented) Missing documentation for "kind".
+// dist/run/start-policies.d.ts:74:5 - (ae-undocumented) Missing documentation for "key".
+// dist/run/start-policies.d.ts:75:5 - (ae-undocumented) Missing documentation for "workflowType".
+// dist/run/start-policies.d.ts:76:5 - (ae-undocumented) Missing documentation for "fireAt".
+// dist/run/start-policies.d.ts:77:5 - (ae-undocumented) Missing documentation for "startCount".
+// dist/run/start-policies.d.ts:102:5 - (ae-undocumented) Missing documentation for "key".
+// dist/run/start-policies.d.ts:103:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/run/start-run.d.ts:17:5 - (ae-undocumented) Missing documentation for "idempotencyKey".
+// dist/run/start-run.d.ts:18:5 - (ae-undocumented) Missing documentation for "runId".
 // dist/schedules/schedule-manager.d.ts:35:5 - (ae-undocumented) Missing documentation for "id".
 // dist/schedules/schedule-manager.d.ts:36:5 - (ae-undocumented) Missing documentation for "namespaceId".
 // dist/schedules/schedule-manager.d.ts:37:5 - (ae-undocumented) Missing documentation for "name".
@@ -5255,138 +1609,12 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/schedules/schedule-manager.d.ts:89:5 - (ae-undocumented) Missing documentation for "createdAt".
 // dist/schedules/schedule-manager.d.ts:97:5 - (ae-undocumented) Missing documentation for "overlapPolicy".
 // dist/schedules/schedule-manager.d.ts:103:5 - (ae-undocumented) Missing documentation for "triggers".
-// dist/schedules/schedule-manager.d.ts:112:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/schedules/schedule-manager.d.ts:113:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/schedules/schedule-manager.d.ts:114:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/schedules/schedule-manager.d.ts:115:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/schedules/schedule-manager.d.ts:116:5 - (ae-undocumented) Missing documentation for "tracing".
-// dist/signals/signal-service.d.ts:12:5 - (ae-undocumented) Missing documentation for "runId".
 // dist/signals/signal-service.d.ts:19:5 - (ae-undocumented) Missing documentation for "runId".
 // dist/signals/signal-service.d.ts:27:5 - (ae-undocumented) Missing documentation for "runId".
 // dist/signals/signal-service.d.ts:28:5 - (ae-undocumented) Missing documentation for "status".
 // dist/signals/signal-service.d.ts:39:5 - (ae-undocumented) Missing documentation for "runId".
 // dist/signals/signal-service.d.ts:40:5 - (ae-undocumented) Missing documentation for "sequenceNumber".
 // dist/signals/signal-service.d.ts:41:5 - (ae-undocumented) Missing documentation for "duplicate".
-// dist/signals/signal-service.d.ts:48:5 - (ae-undocumented) Missing documentation for "signalId".
-// dist/signals/signal-service.d.ts:56:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/signals/signal-service.d.ts:57:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/signals/signal-service.d.ts:58:5 - (ae-undocumented) Missing documentation for "workflowKey".
-// dist/signals/signal-service.d.ts:59:5 - (ae-undocumented) Missing documentation for "input".
-// dist/signals/signal-service.d.ts:60:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/signals/signal-service.d.ts:61:5 - (ae-undocumented) Missing documentation for "signalName".
-// dist/signals/signal-service.d.ts:62:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/signals/signal-service.d.ts:63:5 - (ae-undocumented) Missing documentation for "signalId".
-// dist/signals/signal-service.d.ts:70:5 - (ae-undocumented) Missing documentation for "created".
-// dist/signals/signal-service.d.ts:77:5 - (ae-undocumented) Missing documentation for "workflowKey".
-// dist/signals/signal-service.d.ts:78:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/signals/signal-service.d.ts:124:5 - (ae-undocumented) Missing documentation for "workflows".
-// dist/signals/signal-service.d.ts:125:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/signals/signal-service.d.ts:126:5 - (ae-undocumented) Missing documentation for "random".
-// dist/signals/signal-service.d.ts:127:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/signals/signal-service.d.ts:134:5 - (ae-undocumented) Missing documentation for "updateWait".
-// dist/signals/update-service.d.ts:13:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/signals/update-service.d.ts:32:5 - (ae-undocumented) Missing documentation for "updateId".
-// dist/signals/update-service.d.ts:33:5 - (ae-undocumented) Missing documentation for "waitMs".
-// dist/signals/update-service.d.ts:60:5 - (ae-undocumented) Missing documentation for "updateId".
-// dist/signals/update-service.d.ts:61:5 - (ae-undocumented) Missing documentation for "sequenceNumber".
-// dist/signals/update-service.d.ts:62:5 - (ae-undocumented) Missing documentation for "duplicate".
-// dist/signals/update-service.d.ts:69:5 - (ae-undocumented) Missing documentation for "workflows".
-// dist/signals/update-service.d.ts:70:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/signals/update-service.d.ts:82:5 - (ae-undocumented) Missing documentation for "pollMs".
-// dist/signals/update-service.d.ts:83:5 - (ae-undocumented) Missing documentation for "nowMs".
-// dist/signals/update-service.d.ts:84:5 - (ae-undocumented) Missing documentation for "sleep".
-// dist/sticky/run-cache.d.ts:8:5 - (ae-undocumented) Missing documentation for "maxRuns".
-// dist/sticky/run-cache.d.ts:9:5 - (ae-undocumented) Missing documentation for "stickyTimeoutMs".
-// dist/sticky/run-cache.d.ts:10:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/sticky/run-cache.d.ts:16:5 - (ae-undocumented) Missing documentation for "hits".
-// dist/sticky/run-cache.d.ts:17:5 - (ae-undocumented) Missing documentation for "misses".
-// dist/sticky/run-cache.d.ts:18:5 - (ae-undocumented) Missing documentation for "evictions".
-// dist/sticky/run-cache.d.ts:19:5 - (ae-undocumented) Missing documentation for "expirations".
-// dist/sticky/run-cache.d.ts:25:5 - (ae-undocumented) Missing documentation for "size".
-// dist/sticky/run-cache.d.ts:26:5 - (ae-undocumented) Missing documentation for "get".
-// dist/sticky/run-cache.d.ts:27:5 - (ae-undocumented) Missing documentation for "set".
-// dist/sticky/run-cache.d.ts:28:5 - (ae-undocumented) Missing documentation for "delete".
-// dist/sticky/run-cache.d.ts:29:5 - (ae-undocumented) Missing documentation for "clear".
-// dist/sticky/run-cache.d.ts:30:5 - (ae-undocumented) Missing documentation for "stats".
-// dist/sticky/sticky-decider.d.ts:16:5 - (ae-undocumented) Missing documentation for "decision".
-// dist/sticky/sticky-decider.d.ts:17:5 - (ae-undocumented) Missing documentation for "source".
-// dist/sticky/sticky-decider.d.ts:27:5 - (ae-undocumented) Missing documentation for "cacheHits".
-// dist/sticky/sticky-decider.d.ts:28:5 - (ae-undocumented) Missing documentation for "cacheMisses".
-// dist/sticky/sticky-decider.d.ts:29:5 - (ae-undocumented) Missing documentation for "fullReplays".
-// dist/sticky/sticky-decider.d.ts:30:5 - (ae-undocumented) Missing documentation for "replayedEvents".
-// dist/sticky/sticky-decider.d.ts:31:5 - (ae-undocumented) Missing documentation for "incrementalEvents".
-// dist/sticky/sticky-decider.d.ts:32:5 - (ae-undocumented) Missing documentation for "invalidations".
-// dist/sticky/sticky-decider.d.ts:39:5 - (ae-undocumented) Missing documentation for "decide".
-// dist/sticky/sticky-decider.d.ts:40:5 - (ae-undocumented) Missing documentation for "invalidate".
-// dist/sticky/sticky-decider.d.ts:41:5 - (ae-undocumented) Missing documentation for "flush".
-// dist/sticky/sticky-decider.d.ts:42:5 - (ae-undocumented) Missing documentation for "stats".
-// dist/sticky/sticky-decider.d.ts:49:5 - (ae-undocumented) Missing documentation for "cache".
-// dist/sticky/sticky-decider.d.ts:50:5 - (ae-undocumented) Missing documentation for "decisionOptions".
-// dist/sticky/sticky-router.d.ts:8:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/sticky/sticky-router.d.ts:9:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/sticky/sticky-router.d.ts:10:5 - (ae-undocumented) Missing documentation for "expiresAt".
-// dist/sticky/sticky-router.d.ts:19:5 - (ae-undocumented) Missing documentation for "claim".
-// dist/sticky/sticky-router.d.ts:20:5 - (ae-undocumented) Missing documentation for "find".
-// dist/sticky/sticky-router.d.ts:21:5 - (ae-undocumented) Missing documentation for "release".
-// dist/sticky/sticky-router.d.ts:22:5 - (ae-undocumented) Missing documentation for "releaseWorker".
-// dist/sticky/worker-heartbeats.d.ts:8:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/sticky/worker-heartbeats.d.ts:9:5 - (ae-undocumented) Missing documentation for "releasedClaims".
-// dist/sticky/worker-heartbeats.d.ts:36:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/timers/monotonic-clock.d.ts:8:5 - (ae-undocumented) Missing documentation for "regressions".
-// dist/timers/monotonic-clock.d.ts:9:5 - (ae-undocumented) Missing documentation for "lastReading".
-// dist/timers/timer-scheduler.d.ts:10:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/timers/timer-scheduler.d.ts:11:5 - (ae-undocumented) Missing documentation for "timerId".
-// dist/timers/timer-scheduler.d.ts:12:5 - (ae-undocumented) Missing documentation for "fireAt".
-// dist/timers/timer-scheduler.d.ts:19:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/timers/timer-scheduler.d.ts:20:5 - (ae-undocumented) Missing documentation for "timerId".
-// dist/timers/timer-scheduler.d.ts:21:5 - (ae-undocumented) Missing documentation for "fireAt".
-// dist/timers/timer-scheduler.d.ts:22:5 - (ae-undocumented) Missing documentation for "firedAt".
-// dist/timers/timer-scheduler.d.ts:23:5 - (ae-undocumented) Missing documentation for "lateMs".
-// dist/timers/timer-scheduler.d.ts:24:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/timers/timer-scheduler.d.ts:32:5 - (ae-undocumented) Missing documentation for "fired".
-// dist/timers/timer-scheduler.d.ts:33:5 - (ae-undocumented) Missing documentation for "cancelled".
-// dist/timers/timer-scheduler.d.ts:39:5 - (ae-undocumented) Missing documentation for "ticks".
-// dist/timers/timer-scheduler.d.ts:48:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/timers/timer-scheduler.d.ts:49:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/timers/timer-scheduler.d.ts:50:5 - (ae-undocumented) Missing documentation for "codec".
-// dist/timers/timer-scheduler.d.ts:51:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/timers/timer-scheduler.d.ts:52:5 - (ae-undocumented) Missing documentation for "tracing".
-// dist/visibility/visibility-query.d.ts:19:5 - (ae-undocumented) Missing documentation for "position".
-// dist/visibility/visibility-query.d.ts:30:5 - (ae-undocumented) Missing documentation for "sql".
-// dist/visibility/visibility-query.d.ts:31:5 - (ae-undocumented) Missing documentation for "values".
-// dist/workflow/commands.d.ts:6:5 - (ae-undocumented) Missing documentation for "type".
-// dist/workflow/commands.d.ts:7:5 - (ae-undocumented) Missing documentation for "stepId".
-// dist/workflow/commands.d.ts:8:5 - (ae-undocumented) Missing documentation for "stepType".
-// dist/workflow/commands.d.ts:9:5 - (ae-undocumented) Missing documentation for "input".
-// dist/workflow/commands.d.ts:16:5 - (ae-undocumented) Missing documentation for "type".
-// dist/workflow/commands.d.ts:17:5 - (ae-undocumented) Missing documentation for "timerId".
-// dist/workflow/commands.d.ts:18:5 - (ae-undocumented) Missing documentation for "fireAt".
-// dist/workflow/commands.d.ts:19:5 - (ae-undocumented) Missing documentation for "durationMs".
-// dist/workflow/commands.d.ts:25:5 - (ae-undocumented) Missing documentation for "type".
-// dist/workflow/commands.d.ts:26:5 - (ae-undocumented) Missing documentation for "childId".
-// dist/workflow/commands.d.ts:27:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/workflow/commands.d.ts:28:5 - (ae-undocumented) Missing documentation for "input".
-// dist/workflow/commands.d.ts:29:5 - (ae-undocumented) Missing documentation for "parentClosePolicy".
-// dist/workflow/commands.d.ts:30:5 - (ae-undocumented) Missing documentation for "runTimeoutMs".
-// dist/workflow/commands.d.ts:31:5 - (ae-undocumented) Missing documentation for "executionTimeoutMs".
-// dist/workflow/commands.d.ts:64:5 - (ae-undocumented) Missing documentation for "type".
-// dist/workflow/commands.d.ts:65:5 - (ae-undocumented) Missing documentation for "updateId".
-// dist/workflow/commands.d.ts:66:5 - (ae-undocumented) Missing documentation for "result".
-// dist/workflow/commands.d.ts:67:5 - (ae-undocumented) Missing documentation for "error".
-// dist/workflow/commands.d.ts:74:5 - (ae-undocumented) Missing documentation for "type".
-// dist/workflow/commands.d.ts:75:5 - (ae-undocumented) Missing documentation for "searchAttributes".
-// dist/workflow/commands.d.ts:81:5 - (ae-undocumented) Missing documentation for "type".
-// dist/workflow/commands.d.ts:82:5 - (ae-undocumented) Missing documentation for "result".
-// dist/workflow/commands.d.ts:88:5 - (ae-undocumented) Missing documentation for "type".
-// dist/workflow/commands.d.ts:89:5 - (ae-undocumented) Missing documentation for "error".
-// dist/workflow/commands.d.ts:114:5 - (ae-undocumented) Missing documentation for "signalName".
-// dist/workflow/commands.d.ts:115:5 - (ae-undocumented) Missing documentation for "payload".
-// dist/workflow/commands.d.ts:116:5 - (ae-undocumented) Missing documentation for "signalId".
-// dist/workflow/commands.d.ts:124:5 - (ae-undocumented) Missing documentation for "type".
-// dist/workflow/commands.d.ts:125:5 - (ae-undocumented) Missing documentation for "waitId".
-// dist/workflow/commands.d.ts:126:5 - (ae-undocumented) Missing documentation for "eventName".
-// dist/workflow/commands.d.ts:127:5 - (ae-undocumented) Missing documentation for "key".
-// dist/workflow/commands.d.ts:128:5 - (ae-undocumented) Missing documentation for "expiresAt".
 // dist/workflow/context.d.ts:12:5 - (ae-undocumented) Missing documentation for "index".
 // dist/workflow/context.d.ts:13:5 - (ae-undocumented) Missing documentation for "value".
 // dist/workflow/context.d.ts:32:5 - (ae-undocumented) Missing documentation for "parentClosePolicy".
@@ -5404,20 +1632,6 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/workflow/context.d.ts:209:5 - (ae-undocumented) Missing documentation for "now".
 // dist/workflow/context.d.ts:210:5 - (ae-undocumented) Missing documentation for "random".
 // dist/workflow/context.d.ts:211:5 - (ae-undocumented) Missing documentation for "uuid".
-// dist/workflow/decision-loop.d.ts:14:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/workflow/decision-loop.d.ts:29:5 - (ae-undocumented) Missing documentation for "maxChildren".
-// dist/workflow/decision-loop.d.ts:30:5 - (ae-undocumented) Missing documentation for "historyWarningThreshold".
-// dist/workflow/decision-loop.d.ts:31:5 - (ae-undocumented) Missing documentation for "buildId".
-// dist/workflow/decision-loop.d.ts:39:5 - (ae-undocumented) Missing documentation for "eventCount".
-// dist/workflow/decision-loop.d.ts:40:5 - (ae-undocumented) Missing documentation for "threshold".
-// dist/workflow/decision-loop.d.ts:120:5 - (ae-undocumented) Missing documentation for "settled".
-// dist/workflow/decision-loop.d.ts:127:5 - (ae-undocumented) Missing documentation for "commands".
-// dist/workflow/decision-loop.d.ts:128:5 - (ae-undocumented) Missing documentation for "queryHandlers".
-// dist/workflow/decision-loop.d.ts:129:5 - (ae-undocumented) Missing documentation for "updateHandlers".
-// dist/workflow/decision-loop.d.ts:130:5 - (ae-undocumented) Missing documentation for "continuation".
-// dist/workflow/decision-loop.d.ts:134:5 - (ae-undocumented) Missing documentation for "unconsultedPatches".
-// dist/workflow/decision-loop.d.ts:135:5 - (ae-undocumented) Missing documentation for "unissuedCommand".
-// dist/workflow/decision-loop.d.ts:136:5 - (ae-undocumented) Missing documentation for "cancellation".
 // dist/workflow/define-signal.d.ts:7:5 - (ae-undocumented) Missing documentation for "signalName".
 // dist/workflow/define-signal.d.ts:8:5 - (ae-undocumented) Missing documentation for "payloadType".
 // dist/workflow/define-signal.d.ts:17:5 - (ae-undocumented) Missing documentation for "queryName".
@@ -5429,31 +1643,19 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/workflow/define-step.d.ts:28:5 - (ae-undocumented) Missing documentation for "scheduleToCloseTimeoutMs".
 // dist/workflow/define-step.d.ts:29:5 - (ae-undocumented) Missing documentation for "heartbeatTimeoutMs".
 // dist/workflow/define-step.d.ts:30:5 - (ae-undocumented) Missing documentation for "retry".
-// dist/workflow/define-step.d.ts:31:5 - (ae-undocumented) Missing documentation for "concurrency".
-// dist/workflow/define-step.d.ts:32:5 - (ae-undocumented) Missing documentation for "rateLimit".
-// dist/workflow/define-step.d.ts:40:5 - (ae-undocumented) Missing documentation for "handler".
-// dist/workflow/define-step.d.ts:41:5 - (ae-undocumented) Missing documentation for "input".
-// dist/workflow/define-step.d.ts:42:5 - (ae-undocumented) Missing documentation for "output".
-// dist/workflow/define-step.d.ts:43:5 - (ae-undocumented) Missing documentation for "timeoutMs".
-// dist/workflow/define-step.d.ts:44:5 - (ae-undocumented) Missing documentation for "startToCloseTimeoutMs".
-// dist/workflow/define-step.d.ts:45:5 - (ae-undocumented) Missing documentation for "scheduleToCloseTimeoutMs".
-// dist/workflow/define-step.d.ts:46:5 - (ae-undocumented) Missing documentation for "heartbeatTimeoutMs".
-// dist/workflow/define-step.d.ts:47:5 - (ae-undocumented) Missing documentation for "retry".
-// dist/workflow/define-step.d.ts:48:5 - (ae-undocumented) Missing documentation for "concurrency".
-// dist/workflow/define-step.d.ts:49:5 - (ae-undocumented) Missing documentation for "rateLimit".
+// dist/workflow/define-step.d.ts:50:5 - (ae-undocumented) Missing documentation for "handler".
+// dist/workflow/define-step.d.ts:51:5 - (ae-undocumented) Missing documentation for "input".
+// dist/workflow/define-step.d.ts:52:5 - (ae-undocumented) Missing documentation for "output".
+// dist/workflow/define-step.d.ts:53:5 - (ae-undocumented) Missing documentation for "timeoutMs".
+// dist/workflow/define-step.d.ts:54:5 - (ae-undocumented) Missing documentation for "startToCloseTimeoutMs".
+// dist/workflow/define-step.d.ts:55:5 - (ae-undocumented) Missing documentation for "scheduleToCloseTimeoutMs".
+// dist/workflow/define-step.d.ts:56:5 - (ae-undocumented) Missing documentation for "heartbeatTimeoutMs".
+// dist/workflow/define-step.d.ts:57:5 - (ae-undocumented) Missing documentation for "retry".
 // dist/workflow/define-update.d.ts:19:5 - (ae-undocumented) Missing documentation for "updateName".
 // dist/workflow/define-update.d.ts:20:5 - (ae-undocumented) Missing documentation for "validate".
 // dist/workflow/define-update.d.ts:21:5 - (ae-undocumented) Missing documentation for "handler".
 // dist/workflow/define-update.d.ts:28:5 - (ae-undocumented) Missing documentation for "validate".
 // dist/workflow/define-update.d.ts:29:5 - (ae-undocumented) Missing documentation for "handler".
-// dist/workflow/define-update.d.ts:36:5 - (ae-undocumented) Missing documentation for "updateName".
-// dist/workflow/define-update.d.ts:44:5 - (ae-undocumented) Missing documentation for "updateName".
-// dist/workflow/define-workflow.d.ts:11:5 - (ae-undocumented) Missing documentation for "concurrency".
-// dist/workflow/error-serialization.d.ts:11:5 - (ae-undocumented) Missing documentation for "name".
-// dist/workflow/error-serialization.d.ts:12:5 - (ae-undocumented) Missing documentation for "message".
-// dist/workflow/error-serialization.d.ts:13:5 - (ae-undocumented) Missing documentation for "stack".
-// dist/workflow/error-serialization.d.ts:14:5 - (ae-undocumented) Missing documentation for "details".
-// dist/workflow/error-serialization.d.ts:15:5 - (ae-undocumented) Missing documentation for "cause".
 // dist/workflow/errors.d.ts:17:5 - (ae-undocumented) Missing documentation for "stepId".
 // dist/workflow/errors.d.ts:18:5 - (ae-undocumented) Missing documentation for "expected".
 // dist/workflow/errors.d.ts:22:5 - (ae-undocumented) Missing documentation for "found".
@@ -5469,24 +1671,15 @@ export type WorkflowTimeoutOutcome = "timed_out" | "within_deadline" | "closed";
 // dist/workflow/errors.d.ts:97:5 - (ae-undocumented) Missing documentation for "key".
 // dist/workflow/errors.d.ts:98:5 - (ae-undocumented) Missing documentation for "timeoutMs".
 // dist/workflow/errors.d.ts:108:5 - (ae-undocumented) Missing documentation for "timeoutMs".
-// dist/workflow/query.d.ts:9:5 - (ae-undocumented) Missing documentation for "queryName".
-// dist/workflow/run-workflow.d.ts:12:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/workflow/run-workflow.d.ts:13:5 - (ae-undocumented) Missing documentation for "random".
-// dist/workflow/run-workflow.d.ts:14:5 - (ae-undocumented) Missing documentation for "steps".
-// dist/workflow/run-workflow.d.ts:15:5 - (ae-undocumented) Missing documentation for "workflows".
-// dist/workflow/run-workflow.d.ts:16:5 - (ae-undocumented) Missing documentation for "maxChildren".
 // dist/workflow/sandbox.d.ts:15:5 - (ae-undocumented) Missing documentation for "api".
 // dist/workflow/sources.d.ts:7:5 - (ae-undocumented) Missing documentation for "now".
 // dist/workflow/sources.d.ts:15:5 - (ae-undocumented) Missing documentation for "random".
 // dist/workflow/sources.d.ts:16:5 - (ae-undocumented) Missing documentation for "uuid".
 // dist/workflow/step-registry.d.ts:9:5 - (ae-undocumented) Missing documentation for "signal".
-// dist/workflow/step-registry.d.ts:47:5 - (ae-undocumented) Missing documentation for "register".
-// dist/workflow/step-registry.d.ts:48:5 - (ae-undocumented) Missing documentation for "get".
 // dist/workflow/workflow-registry.d.ts:8:5 - (ae-undocumented) Missing documentation for "workflowType".
 // dist/workflow/workflow-registry.d.ts:9:5 - (ae-undocumented) Missing documentation for "handler".
-// dist/workflow/workflow-registry.d.ts:10:5 - (ae-undocumented) Missing documentation for "concurrency".
-// dist/workflow/workflow-registry.d.ts:19:5 - (ae-undocumented) Missing documentation for "register".
-// dist/workflow/workflow-registry.d.ts:20:5 - (ae-undocumented) Missing documentation for "get".
+// dist/workflow/workflow-registry.d.ts:24:5 - (ae-undocumented) Missing documentation for "register".
+// dist/workflow/workflow-registry.d.ts:25:5 - (ae-undocumented) Missing documentation for "get".
 
 // (No @packageDocumentation comment for this package)
 

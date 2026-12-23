@@ -4,42 +4,20 @@
 
 ```ts
 
-import type { CatchUpReport } from '@dee/core';
 import { ClockSource } from '@dee/core';
-import type { CompactionReport } from '@dee/core';
 import { DequeueFeatures } from '@dee/core';
 import { EngineMetrics } from '@dee/core';
-import { HealthChecks } from '@dee/core';
-import type { HistoryCompactor } from '@dee/core';
-import type { Janitor } from '@dee/core';
-import type { LeasedTask } from '@dee/core';
-import type { PartitionMaintainer } from '@dee/core';
-import type { PartitionMaintenanceReport } from '@dee/core';
+import type { HealthChecks } from '@dee/core';
 import { PayloadCodec } from '@dee/core';
-import type { PendingStartFirer } from '@dee/core';
 import { Pool } from '@dee/core';
 import { RandomSource } from '@dee/core';
 import { RateLimitRule } from '@dee/core';
-import type { RecoverStalledRunsOptions } from '@dee/core';
-import type { RecoverWaitingRunsOptions } from '@dee/core';
 import { RecoveryMetrics } from '@dee/core';
 import { RetentionPolicy } from '@dee/core';
-import type { RetentionReport } from '@dee/core';
-import type { RetentionSweeper } from '@dee/core';
 import { RunEventArchive } from '@dee/core';
 import { ScheduleManager } from '@dee/core';
-import type { ScheduleTickReport } from '@dee/core';
-import type { SessionConnector } from '@dee/core';
-import { SharedRateLimiter } from '@dee/core';
 import { StepDefinition } from '@dee/core';
-import { StickyRouter } from '@dee/core';
-import type { SweepReport } from '@dee/core';
-import { TaskQueue } from '@dee/core';
-import type { TaskType } from '@dee/core';
-import { TimeoutTimers } from '@dee/core';
-import type { TimerScheduler } from '@dee/core';
 import { Tracing } from '@dee/core';
-import type { WorkerHeartbeats } from '@dee/core';
 import { WorkflowDefinition } from '@dee/core';
 
 // @public
@@ -57,40 +35,6 @@ export interface CompactionOptions {
     // (undocumented)
     readonly policy: RetentionPolicy;
 }
-
-// @public
-export interface CompactorLoop {
-    runOnce(): Promise<boolean>;
-    stop(): Promise<void>;
-}
-
-// @public
-export interface CompactorLoopOptions {
-    // (undocumented)
-    readonly batchSize?: number;
-    // (undocumented)
-    readonly compactor: HistoryCompactor;
-    // (undocumented)
-    readonly intervalMs: number;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly onSweep?: (report: CompactionReport) => void;
-    // (undocumented)
-    readonly timers?: Timers;
-}
-
-// @public
-export function createDepthBackpressure(options: DepthBackpressureOptions): (free: number) => Promise<number>;
-
-// @public
-export function createEngineTaskHandler(options: EngineTaskHandlerOptions): TaskHandler;
-
-// @public
-export function createWorker(options: WorkerOptions): Worker;
-
-// @public
-export function createWorkerIdentity(options: WorkerIdentityOptions): WorkerIdentity;
 
 // @public
 export interface DecisionReport {
@@ -115,31 +59,7 @@ export interface DecisionTotals {
 }
 
 // @public
-export const DEFAULT_LEADER_LEASE_MS = 1000;
-
-// @public
-export const DEFAULT_PARTITION_INTERVAL_MS: number;
-
-// @public
 export const DEFAULT_QUEUE_NAME = "default";
-
-// @public
-export const DEFAULT_WAITING_RUN_SWEEP_EVERY = 60;
-
-// @public
-export const DEFAULT_WORKER_HEARTBEAT_MS = 1000;
-
-// @public
-export interface DepthBackpressureOptions {
-    // (undocumented)
-    readonly highWatermark: number;
-    // (undocumented)
-    readonly lowWatermark: number;
-    // (undocumented)
-    readonly minBatch?: number;
-    // (undocumented)
-    readonly readDepth: () => Promise<number>;
-}
 
 // @public
 export interface Engine {
@@ -166,6 +86,7 @@ export type EngineLoopName = "timer" | "schedule" | "janitor" | "compactor" | "r
 
 // @public
 export interface EngineOptions {
+    // @experimental
     readonly batchOperations?: boolean;
     // (undocumented)
     readonly buildId?: string;
@@ -175,6 +96,7 @@ export interface EngineOptions {
     readonly compaction?: CompactionOptions;
     // (undocumented)
     readonly concurrency?: number;
+    // @experimental
     readonly dequeueFeatures?: Partial<DequeueFeatures>;
     // (undocumented)
     readonly hostClock?: ClockSource;
@@ -207,7 +129,7 @@ export interface EngineOptions {
     readonly pool: Pool;
     // (undocumented)
     readonly queueName?: string;
-    // (undocumented)
+    // @experimental
     readonly queueRateLimit?: RateLimitRule;
     // (undocumented)
     readonly random?: RandomSource;
@@ -270,100 +192,6 @@ export interface EngineRetentionOptions {
 }
 
 // @public
-export interface EngineTaskHandlerOptions {
-    // (undocumented)
-    readonly buildId?: string;
-    // (undocumented)
-    readonly clock?: ClockSource;
-    // (undocumented)
-    readonly hostClock?: ClockSource;
-    // (undocumented)
-    readonly maxCachedRuns?: number;
-    // (undocumented)
-    readonly onDecision?: (decision: DecisionReport) => void;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    readonly payloadCodec?: PayloadCodec;
-    // (undocumented)
-    readonly pool: Pool;
-    // (undocumented)
-    readonly queue: TaskQueue;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly queueRateLimit?: RateLimitRule;
-    // (undocumented)
-    readonly random?: RandomSource;
-    // (undocumented)
-    readonly rateLimiter?: SharedRateLimiter;
-    // (undocumented)
-    readonly router?: StickyRouter;
-    // (undocumented)
-    readonly steps: readonly AnyStepDefinition[];
-    // (undocumented)
-    readonly stepTimers?: TimeoutTimers;
-    // (undocumented)
-    readonly stickyTimeoutMs?: number;
-    // (undocumented)
-    readonly tracing?: Tracing;
-    // (undocumented)
-    readonly workerId?: string;
-    // (undocumented)
-    readonly workflows: readonly AnyWorkflowDefinition[];
-}
-
-// @public
-export function installShutdownHandlers(worker: Worker, processLike: ProcessLike, signals?: readonly string[]): () => void;
-
-// @public
-export interface JanitorLoop {
-    runOnce(): Promise<boolean>;
-    stop(): Promise<void>;
-}
-
-// @public
-export interface JanitorLoopOptions {
-    // (undocumented)
-    readonly intervalMs: number;
-    // (undocumented)
-    readonly janitor: Janitor;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly onSweep?: (report: SweepReport) => void;
-    // (undocumented)
-    readonly stalledRuns?: RecoverStalledRunsOptions;
-    // (undocumented)
-    readonly timers?: Timers;
-    // (undocumented)
-    readonly waitingRuns?: WaitingRunSweepOptions;
-}
-
-// @public
-export interface LeaderElection {
-    readonly isLeader: boolean;
-    stop(): Promise<void>;
-}
-
-// @public
-export interface LeaderElectionOptions {
-    // (undocumented)
-    readonly connect: SessionConnector;
-    // (undocumented)
-    readonly key: string;
-    // (undocumented)
-    readonly leasePeriodMs?: number;
-    // (undocumented)
-    readonly onDeposed: () => Promise<void>;
-    // (undocumented)
-    readonly onElected: () => void;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly timers?: Timers;
-}
-
-// @public
 export class LeaseLostError extends Error {
     constructor(taskId: string);
     // (undocumented)
@@ -377,9 +205,6 @@ export interface NackBackoff {
     // (undocumented)
     readonly maxMs: number;
 }
-
-// @public
-export function nackDelayFor(attempts: number, backoff: NackBackoff): number;
 
 // @public
 export interface OpsServer {
@@ -411,98 +236,6 @@ export interface OpsServerOptions {
 export const packageName = "@dee/worker";
 
 // @public
-export class ParkTaskError extends Error {
-    constructor(reason: string, options?: {
-        readonly cause?: unknown;
-    });
-}
-
-// @public
-export interface PartitionLoop {
-    runOnce(): Promise<boolean>;
-    stop(): Promise<void>;
-}
-
-// @public
-export interface PartitionLoopOptions {
-    // (undocumented)
-    readonly intervalMs: number;
-    // (undocumented)
-    readonly maintainer: PartitionMaintainer;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly onReport?: (report: PartitionMaintenanceReport) => void;
-    // (undocumented)
-    readonly timers?: Timers;
-}
-
-// @public
-export function pollBudgetForDepth(depth: number, free: number, options: Pick<DepthBackpressureOptions, "lowWatermark" | "highWatermark" | "minBatch">): number;
-
-// @public
-export interface ProcessLike {
-    // (undocumented)
-    exit(code: number): unknown;
-    // (undocumented)
-    on(signal: string, listener: () => void): unknown;
-    // (undocumented)
-    removeListener(signal: string, listener: () => void): unknown;
-}
-
-// @public
-export interface RetentionLoop {
-    runOnce(): Promise<boolean>;
-    stop(): Promise<void>;
-}
-
-// @public
-export interface RetentionLoopOptions {
-    // (undocumented)
-    readonly intervalMs: number;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly onSweep?: (report: RetentionReport) => void;
-    // (undocumented)
-    readonly sweeper: RetentionSweeper;
-    // (undocumented)
-    readonly timers?: Timers;
-}
-
-// @public
-export interface ScheduleLoop {
-    runOnce(): Promise<boolean>;
-    stop(): Promise<void>;
-}
-
-// @public
-export interface ScheduleLoopOptions {
-    // (undocumented)
-    readonly intervalMs: number;
-    // (undocumented)
-    readonly manager: ScheduleManager;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly onTick?: (report: ScheduleTickReport) => void;
-    // (undocumented)
-    readonly pendingStarts?: PendingStartFirer;
-    // (undocumented)
-    readonly timers?: Timers;
-}
-
-// @public
-export interface SettledTask {
-    // (undocumented)
-    readonly latencySeconds: number;
-    // (undocumented)
-    readonly outcome: "completed" | "failed";
-    // (undocumented)
-    readonly task: LeasedTask;
-}
-
-// @public
 export class ShutdownTimeoutError extends Error {
     constructor(taskId: string);
     // (undocumented)
@@ -510,37 +243,10 @@ export class ShutdownTimeoutError extends Error {
 }
 
 // @public
-export function startCompactorLoop(options: CompactorLoopOptions): CompactorLoop;
-
-// @public
 export function startEngine(options: EngineOptions): Engine;
 
 // @public
-export function startJanitorLoop(options: JanitorLoopOptions): JanitorLoop;
-
-// @public
-export function startLeaderElection(options: LeaderElectionOptions): LeaderElection;
-
-// @public
 export function startOpsServer(options: OpsServerOptions): Promise<OpsServer>;
-
-// @public
-export function startPartitionLoop(options: PartitionLoopOptions): PartitionLoop;
-
-// @public
-export function startRetentionLoop(options: RetentionLoopOptions): RetentionLoop;
-
-// @public
-export function startScheduleLoop(options: ScheduleLoopOptions): ScheduleLoop;
-
-// @public
-export function startTimerLoop(options: TimerLoopOptions): TimerLoop;
-
-// @public
-export function startWakeupListener(options: WakeupListenerOptions): WakeupListener;
-
-// @public
-export function startWorkerHeartbeatLoop(options: WorkerHeartbeatLoopOptions): WorkerHeartbeatLoop;
 
 // @public
 export interface StopResult {
@@ -548,191 +254,6 @@ export interface StopResult {
     readonly completed: number;
     // (undocumented)
     readonly dropped: number;
-}
-
-// @public
-export const systemTimers: Timers;
-
-// @public
-export interface TaskContext {
-    readonly markSettled?: () => void;
-    // (undocumented)
-    readonly signal: AbortSignal;
-}
-
-// @public
-export type TaskHandler = (task: LeasedTask, context: TaskContext) => Promise<void>;
-
-// @public
-export class TaskReleasedError extends Error {
-    constructor(taskId: string, reason: string);
-    // (undocumented)
-    readonly taskId: string;
-}
-
-// @public
-export interface TimerLoop {
-    runOnce(): Promise<boolean>;
-    stop(): Promise<void>;
-}
-
-// @public
-export interface TimerLoopOptions {
-    // (undocumented)
-    readonly intervalMs: number;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly onTick?: (report: CatchUpReport) => void;
-    // (undocumented)
-    readonly scheduler: TimerScheduler;
-    // (undocumented)
-    readonly timers?: Timers;
-}
-
-// @public
-export interface Timers {
-    // (undocumented)
-    clearTimeout(handle: unknown): void;
-    // (undocumented)
-    setTimeout(callback: () => void, delayMs: number): unknown;
-}
-
-// @public
-export class UnknownWorkflowError extends Error {
-    constructor(workflowType: string);
-}
-
-// @public
-export interface WaitingRunSweepOptions extends RecoverWaitingRunsOptions {
-    // (undocumented)
-    readonly everySweeps: number;
-}
-
-// @public
-export const WAKEUP_CHANNEL = "dee_wakeup";
-
-// @public
-export interface WakeupListener {
-    readonly listening: boolean;
-    readonly ready: Promise<void>;
-    stop(): Promise<void>;
-}
-
-// @public
-export interface WakeupListenerOptions {
-    // (undocumented)
-    readonly connect: SessionConnector;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly onWake: () => void;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly reconnectDelayMs?: number;
-    // (undocumented)
-    readonly timers?: Timers;
-}
-
-// @public
-export interface Worker {
-    readonly activeCount: number;
-    pollOnce(): Promise<number>;
-    start(): void;
-    stop(): Promise<StopResult>;
-    wake(): void;
-}
-
-// @public
-export const WORKER_HEARTBEAT_TTL_FACTOR = 2.5;
-
-// @public
-export interface WorkerHeartbeatLoop {
-    runOnce(): Promise<boolean>;
-    stop(): Promise<void>;
-}
-
-// @public
-export interface WorkerHeartbeatLoopOptions {
-    // (undocumented)
-    readonly heartbeats: WorkerHeartbeats;
-    // (undocumented)
-    readonly intervalMs: number;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly timers?: Timers;
-    // (undocumented)
-    readonly workerId: string;
-}
-
-// @public
-export interface WorkerIdentity {
-    // (undocumented)
-    readonly id: string;
-    // (undocumented)
-    readonly version: string;
-}
-
-// @public
-export interface WorkerIdentityOptions {
-    // (undocumented)
-    readonly host?: string;
-    // (undocumented)
-    readonly pid?: number;
-    // (undocumented)
-    readonly suffix?: string;
-    // (undocumented)
-    readonly version: string;
-}
-
-// @public
-export interface WorkerOptions {
-    // (undocumented)
-    readonly abortGraceMs?: number;
-    // (undocumented)
-    readonly clock?: {
-        now(): Date;
-    };
-    // (undocumented)
-    readonly concurrency?: number;
-    // (undocumented)
-    readonly handler: TaskHandler;
-    // (undocumented)
-    readonly heartbeatIntervalMs?: number;
-    // (undocumented)
-    readonly identity?: WorkerIdentity;
-    // (undocumented)
-    readonly maxHandlerAttempts?: number;
-    // (undocumented)
-    readonly maxPollIntervalMs?: number;
-    // (undocumented)
-    readonly nackBackoff?: NackBackoff;
-    // (undocumented)
-    readonly nackDelayMs?: number;
-    // (undocumented)
-    readonly onError?: (error: unknown) => void;
-    // (undocumented)
-    readonly onTaskSettled?: (settled: SettledTask) => void;
-    // (undocumented)
-    readonly pollBudget?: (free: number) => Promise<number>;
-    // (undocumented)
-    readonly pollIntervalMs?: number;
-    // (undocumented)
-    readonly queue: TaskQueue;
-    // (undocumented)
-    readonly queueName: string;
-    // (undocumented)
-    readonly shutdownTimeoutMs?: number;
-    // (undocumented)
-    readonly stickyRouting?: boolean;
-    // (undocumented)
-    readonly taskTypes?: readonly TaskType[];
-    // (undocumented)
-    readonly timers?: Timers;
-    // (undocumented)
-    readonly visibilityTimeoutMs?: number;
 }
 
 // @public
@@ -744,16 +265,6 @@ export class ZombieAttemptError extends Error {
 
 // Warnings were encountered during analysis:
 //
-// dist/backpressure.d.ts:8:5 - (ae-undocumented) Missing documentation for "readDepth".
-// dist/backpressure.d.ts:9:5 - (ae-undocumented) Missing documentation for "lowWatermark".
-// dist/backpressure.d.ts:10:5 - (ae-undocumented) Missing documentation for "highWatermark".
-// dist/backpressure.d.ts:11:5 - (ae-undocumented) Missing documentation for "minBatch".
-// dist/compactor-loop.d.ts:9:5 - (ae-undocumented) Missing documentation for "compactor".
-// dist/compactor-loop.d.ts:10:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/compactor-loop.d.ts:11:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/compactor-loop.d.ts:12:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/compactor-loop.d.ts:13:5 - (ae-undocumented) Missing documentation for "onSweep".
-// dist/compactor-loop.d.ts:14:5 - (ae-undocumented) Missing documentation for "onError".
 // dist/engine/runtime.d.ts:80:5 - (ae-undocumented) Missing documentation for "pool".
 // dist/engine/runtime.d.ts:86:5 - (ae-undocumented) Missing documentation for "queueName".
 // dist/engine/runtime.d.ts:87:5 - (ae-undocumented) Missing documentation for "workflows".
@@ -764,106 +275,59 @@ export class ZombieAttemptError extends Error {
 // dist/engine/runtime.d.ts:92:5 - (ae-undocumented) Missing documentation for "concurrency".
 // dist/engine/runtime.d.ts:93:5 - (ae-undocumented) Missing documentation for "workflowConcurrency".
 // dist/engine/runtime.d.ts:94:5 - (ae-undocumented) Missing documentation for "stepConcurrency".
-// dist/engine/runtime.d.ts:95:5 - (ae-undocumented) Missing documentation for "queueRateLimit".
-// dist/engine/runtime.d.ts:96:5 - (ae-undocumented) Missing documentation for "pollIntervalMs".
-// dist/engine/runtime.d.ts:97:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
-// dist/engine/runtime.d.ts:98:5 - (ae-undocumented) Missing documentation for "loopIntervalMs".
-// dist/engine/runtime.d.ts:99:5 - (ae-undocumented) Missing documentation for "stalledRunGraceMs".
-// dist/engine/runtime.d.ts:100:5 - (ae-undocumented) Missing documentation for "waitingRunSweepEvery".
-// dist/engine/runtime.d.ts:101:5 - (ae-undocumented) Missing documentation for "shutdownTimeoutMs".
-// dist/engine/runtime.d.ts:102:5 - (ae-undocumented) Missing documentation for "nackBackoff".
-// dist/engine/runtime.d.ts:103:5 - (ae-undocumented) Missing documentation for "maxHandlerAttempts".
-// dist/engine/runtime.d.ts:104:5 - (ae-undocumented) Missing documentation for "poisonThreshold".
-// dist/engine/runtime.d.ts:105:5 - (ae-undocumented) Missing documentation for "stickyRouting".
-// dist/engine/runtime.d.ts:113:5 - (ae-undocumented) Missing documentation for "workerHeartbeatMs".
-// dist/engine/runtime.d.ts:114:5 - (ae-undocumented) Missing documentation for "compaction".
-// dist/engine/runtime.d.ts:115:5 - (ae-undocumented) Missing documentation for "retention".
-// dist/engine/runtime.d.ts:116:5 - (ae-undocumented) Missing documentation for "partitions".
-// dist/engine/runtime.d.ts:123:5 - (ae-undocumented) Missing documentation for "leaderElection".
-// dist/engine/runtime.d.ts:124:5 - (ae-undocumented) Missing documentation for "leaderLeaseMs".
-// dist/engine/runtime.d.ts:125:5 - (ae-undocumented) Missing documentation for "wakeups".
-// dist/engine/runtime.d.ts:126:5 - (ae-undocumented) Missing documentation for "sessionConnectionString".
-// dist/engine/runtime.d.ts:127:5 - (ae-undocumented) Missing documentation for "manual".
-// dist/engine/runtime.d.ts:128:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/engine/runtime.d.ts:129:5 - (ae-undocumented) Missing documentation for "hostClock".
-// dist/engine/runtime.d.ts:130:5 - (ae-undocumented) Missing documentation for "random".
-// dist/engine/runtime.d.ts:131:5 - (ae-undocumented) Missing documentation for "tracing".
-// dist/engine/runtime.d.ts:132:5 - (ae-undocumented) Missing documentation for "onDecision".
-// dist/engine/runtime.d.ts:133:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/engine/runtime.d.ts:141:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/engine/runtime.d.ts:142:5 - (ae-undocumented) Missing documentation for "finishedTaskGraceMs".
-// dist/engine/runtime.d.ts:143:5 - (ae-undocumented) Missing documentation for "closedRunRetentionMs".
-// dist/engine/runtime.d.ts:144:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/engine/runtime.d.ts:153:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/engine/runtime.d.ts:154:5 - (ae-undocumented) Missing documentation for "aheadDays".
-// dist/engine/runtime.d.ts:155:5 - (ae-undocumented) Missing documentation for "settleMs".
-// dist/engine/runtime.d.ts:156:5 - (ae-undocumented) Missing documentation for "archive".
-// dist/engine/runtime.d.ts:157:5 - (ae-undocumented) Missing documentation for "archiveDirectory".
-// dist/engine/runtime.d.ts:163:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/engine/runtime.d.ts:164:5 - (ae-undocumented) Missing documentation for "policy".
-// dist/engine/runtime.d.ts:165:5 - (ae-undocumented) Missing documentation for "batchSize".
-// dist/engine/runtime.d.ts:172:5 - (ae-undocumented) Missing documentation for "cache".
-// dist/engine/runtime.d.ts:173:5 - (ae-undocumented) Missing documentation for "replay".
-// dist/engine/runtime.d.ts:187:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/engine/runtime.d.ts:188:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/engine/runtime.d.ts:189:5 - (ae-undocumented) Missing documentation for "schedules".
-// dist/engine/runtime.d.ts:190:5 - (ae-undocumented) Missing documentation for "metrics".
-// dist/engine/runtime.d.ts:191:5 - (ae-undocumented) Missing documentation for "recovery".
-// dist/engine/runtime.d.ts:194:5 - (ae-undocumented) Missing documentation for "decisionTotals".
-// dist/engine/task-handler.d.ts:33:5 - (ae-undocumented) Missing documentation for "pool".
-// dist/engine/task-handler.d.ts:34:5 - (ae-undocumented) Missing documentation for "queue".
-// dist/engine/task-handler.d.ts:35:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/engine/task-handler.d.ts:36:5 - (ae-undocumented) Missing documentation for "workflows".
-// dist/engine/task-handler.d.ts:37:5 - (ae-undocumented) Missing documentation for "steps".
-// dist/engine/task-handler.d.ts:38:5 - (ae-undocumented) Missing documentation for "buildId".
-// dist/engine/task-handler.d.ts:39:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/engine/task-handler.d.ts:40:5 - (ae-undocumented) Missing documentation for "hostClock".
-// dist/engine/task-handler.d.ts:41:5 - (ae-undocumented) Missing documentation for "random".
-// dist/engine/task-handler.d.ts:42:5 - (ae-undocumented) Missing documentation for "stepTimers".
-// dist/engine/task-handler.d.ts:43:5 - (ae-undocumented) Missing documentation for "tracing".
-// dist/engine/task-handler.d.ts:44:5 - (ae-undocumented) Missing documentation for "maxCachedRuns".
-// dist/engine/task-handler.d.ts:45:5 - (ae-undocumented) Missing documentation for "stickyTimeoutMs".
-// dist/engine/task-handler.d.ts:46:5 - (ae-undocumented) Missing documentation for "queueRateLimit".
-// dist/engine/task-handler.d.ts:47:5 - (ae-undocumented) Missing documentation for "rateLimiter".
-// dist/engine/task-handler.d.ts:48:5 - (ae-undocumented) Missing documentation for "router".
-// dist/engine/task-handler.d.ts:49:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/engine/task-handler.d.ts:50:5 - (ae-undocumented) Missing documentation for "onDecision".
-// dist/engine/task-handler.d.ts:51:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/engine/task-handler.d.ts:60:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/engine/task-handler.d.ts:61:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/engine/task-handler.d.ts:62:5 - (ae-undocumented) Missing documentation for "outcome".
-// dist/engine/task-handler.d.ts:63:5 - (ae-undocumented) Missing documentation for "recordedEvents".
-// dist/engine/task-handler.d.ts:64:5 - (ae-undocumented) Missing documentation for "source".
+// dist/engine/runtime.d.ts:101:5 - (ae-undocumented) Missing documentation for "pollIntervalMs".
+// dist/engine/runtime.d.ts:102:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
+// dist/engine/runtime.d.ts:103:5 - (ae-undocumented) Missing documentation for "loopIntervalMs".
+// dist/engine/runtime.d.ts:104:5 - (ae-undocumented) Missing documentation for "stalledRunGraceMs".
+// dist/engine/runtime.d.ts:105:5 - (ae-undocumented) Missing documentation for "waitingRunSweepEvery".
+// dist/engine/runtime.d.ts:106:5 - (ae-undocumented) Missing documentation for "shutdownTimeoutMs".
+// dist/engine/runtime.d.ts:107:5 - (ae-undocumented) Missing documentation for "nackBackoff".
+// dist/engine/runtime.d.ts:108:5 - (ae-undocumented) Missing documentation for "maxHandlerAttempts".
+// dist/engine/runtime.d.ts:109:5 - (ae-undocumented) Missing documentation for "poisonThreshold".
+// dist/engine/runtime.d.ts:110:5 - (ae-undocumented) Missing documentation for "stickyRouting".
+// dist/engine/runtime.d.ts:120:5 - (ae-undocumented) Missing documentation for "workerHeartbeatMs".
+// dist/engine/runtime.d.ts:121:5 - (ae-undocumented) Missing documentation for "compaction".
+// dist/engine/runtime.d.ts:122:5 - (ae-undocumented) Missing documentation for "retention".
+// dist/engine/runtime.d.ts:123:5 - (ae-undocumented) Missing documentation for "partitions".
+// dist/engine/runtime.d.ts:132:5 - (ae-undocumented) Missing documentation for "leaderElection".
+// dist/engine/runtime.d.ts:133:5 - (ae-undocumented) Missing documentation for "leaderLeaseMs".
+// dist/engine/runtime.d.ts:134:5 - (ae-undocumented) Missing documentation for "wakeups".
+// dist/engine/runtime.d.ts:135:5 - (ae-undocumented) Missing documentation for "sessionConnectionString".
+// dist/engine/runtime.d.ts:136:5 - (ae-undocumented) Missing documentation for "manual".
+// dist/engine/runtime.d.ts:137:5 - (ae-undocumented) Missing documentation for "clock".
+// dist/engine/runtime.d.ts:138:5 - (ae-undocumented) Missing documentation for "hostClock".
+// dist/engine/runtime.d.ts:139:5 - (ae-undocumented) Missing documentation for "random".
+// dist/engine/runtime.d.ts:140:5 - (ae-undocumented) Missing documentation for "tracing".
+// dist/engine/runtime.d.ts:141:5 - (ae-undocumented) Missing documentation for "onDecision".
+// dist/engine/runtime.d.ts:142:5 - (ae-undocumented) Missing documentation for "onError".
+// dist/engine/runtime.d.ts:150:5 - (ae-undocumented) Missing documentation for "intervalMs".
+// dist/engine/runtime.d.ts:151:5 - (ae-undocumented) Missing documentation for "finishedTaskGraceMs".
+// dist/engine/runtime.d.ts:152:5 - (ae-undocumented) Missing documentation for "closedRunRetentionMs".
+// dist/engine/runtime.d.ts:153:5 - (ae-undocumented) Missing documentation for "batchSize".
+// dist/engine/runtime.d.ts:162:5 - (ae-undocumented) Missing documentation for "intervalMs".
+// dist/engine/runtime.d.ts:163:5 - (ae-undocumented) Missing documentation for "aheadDays".
+// dist/engine/runtime.d.ts:164:5 - (ae-undocumented) Missing documentation for "settleMs".
+// dist/engine/runtime.d.ts:165:5 - (ae-undocumented) Missing documentation for "archive".
+// dist/engine/runtime.d.ts:166:5 - (ae-undocumented) Missing documentation for "archiveDirectory".
+// dist/engine/runtime.d.ts:172:5 - (ae-undocumented) Missing documentation for "intervalMs".
+// dist/engine/runtime.d.ts:173:5 - (ae-undocumented) Missing documentation for "policy".
+// dist/engine/runtime.d.ts:174:5 - (ae-undocumented) Missing documentation for "batchSize".
+// dist/engine/runtime.d.ts:181:5 - (ae-undocumented) Missing documentation for "cache".
+// dist/engine/runtime.d.ts:182:5 - (ae-undocumented) Missing documentation for "replay".
+// dist/engine/runtime.d.ts:196:5 - (ae-undocumented) Missing documentation for "queueName".
+// dist/engine/runtime.d.ts:197:5 - (ae-undocumented) Missing documentation for "workerId".
+// dist/engine/runtime.d.ts:198:5 - (ae-undocumented) Missing documentation for "schedules".
+// dist/engine/runtime.d.ts:199:5 - (ae-undocumented) Missing documentation for "metrics".
+// dist/engine/runtime.d.ts:200:5 - (ae-undocumented) Missing documentation for "recovery".
+// dist/engine/runtime.d.ts:203:5 - (ae-undocumented) Missing documentation for "decisionTotals".
+// dist/engine/task-handler.d.ts:61:5 - (ae-undocumented) Missing documentation for "runId".
+// dist/engine/task-handler.d.ts:62:5 - (ae-undocumented) Missing documentation for "workflowType".
+// dist/engine/task-handler.d.ts:63:5 - (ae-undocumented) Missing documentation for "outcome".
+// dist/engine/task-handler.d.ts:64:5 - (ae-undocumented) Missing documentation for "recordedEvents".
+// dist/engine/task-handler.d.ts:65:5 - (ae-undocumented) Missing documentation for "source".
 // dist/errors.d.ts:6:5 - (ae-undocumented) Missing documentation for "taskId".
 // dist/errors.d.ts:14:5 - (ae-undocumented) Missing documentation for "taskId".
 // dist/errors.d.ts:25:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/errors.d.ts:45:5 - (ae-undocumented) Missing documentation for "taskId".
-// dist/heartbeat-loop.d.ts:19:5 - (ae-undocumented) Missing documentation for "heartbeats".
-// dist/heartbeat-loop.d.ts:20:5 - (ae-undocumented) Missing documentation for "workerId".
-// dist/heartbeat-loop.d.ts:21:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/heartbeat-loop.d.ts:22:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/heartbeat-loop.d.ts:23:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/identity.d.ts:7:5 - (ae-undocumented) Missing documentation for "id".
-// dist/identity.d.ts:8:5 - (ae-undocumented) Missing documentation for "version".
-// dist/identity.d.ts:15:5 - (ae-undocumented) Missing documentation for "version".
-// dist/identity.d.ts:16:5 - (ae-undocumented) Missing documentation for "host".
-// dist/identity.d.ts:17:5 - (ae-undocumented) Missing documentation for "pid".
-// dist/identity.d.ts:18:5 - (ae-undocumented) Missing documentation for "suffix".
-// dist/janitor-loop.d.ts:13:5 - (ae-undocumented) Missing documentation for "everySweeps".
-// dist/janitor-loop.d.ts:22:5 - (ae-undocumented) Missing documentation for "janitor".
-// dist/janitor-loop.d.ts:23:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/janitor-loop.d.ts:24:5 - (ae-undocumented) Missing documentation for "stalledRuns".
-// dist/janitor-loop.d.ts:25:5 - (ae-undocumented) Missing documentation for "waitingRuns".
-// dist/janitor-loop.d.ts:26:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/janitor-loop.d.ts:27:5 - (ae-undocumented) Missing documentation for "onSweep".
-// dist/janitor-loop.d.ts:28:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/leader-election.d.ts:19:5 - (ae-undocumented) Missing documentation for "connect".
-// dist/leader-election.d.ts:20:5 - (ae-undocumented) Missing documentation for "key".
-// dist/leader-election.d.ts:21:5 - (ae-undocumented) Missing documentation for "leasePeriodMs".
-// dist/leader-election.d.ts:22:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/leader-election.d.ts:23:5 - (ae-undocumented) Missing documentation for "onElected".
-// dist/leader-election.d.ts:24:5 - (ae-undocumented) Missing documentation for "onDeposed".
-// dist/leader-election.d.ts:25:5 - (ae-undocumented) Missing documentation for "onError".
 // dist/ops-server.d.ts:9:5 - (ae-undocumented) Missing documentation for "health".
 // dist/ops-server.d.ts:10:5 - (ae-undocumented) Missing documentation for "metrics".
 // dist/ops-server.d.ts:11:5 - (ae-undocumented) Missing documentation for "port".
@@ -873,65 +337,8 @@ export class ZombieAttemptError extends Error {
 // dist/ops-server.d.ts:20:5 - (ae-undocumented) Missing documentation for "port".
 // dist/ops-server.d.ts:21:5 - (ae-undocumented) Missing documentation for "host".
 // dist/ops-server.d.ts:22:5 - (ae-undocumented) Missing documentation for "stop".
-// dist/partition-loop.d.ts:13:5 - (ae-undocumented) Missing documentation for "maintainer".
-// dist/partition-loop.d.ts:14:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/partition-loop.d.ts:15:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/partition-loop.d.ts:16:5 - (ae-undocumented) Missing documentation for "onReport".
-// dist/partition-loop.d.ts:17:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/retention-loop.d.ts:8:5 - (ae-undocumented) Missing documentation for "sweeper".
-// dist/retention-loop.d.ts:9:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/retention-loop.d.ts:10:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/retention-loop.d.ts:11:5 - (ae-undocumented) Missing documentation for "onSweep".
-// dist/retention-loop.d.ts:12:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/schedule-loop.d.ts:9:5 - (ae-undocumented) Missing documentation for "manager".
-// dist/schedule-loop.d.ts:10:5 - (ae-undocumented) Missing documentation for "pendingStarts".
-// dist/schedule-loop.d.ts:11:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/schedule-loop.d.ts:12:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/schedule-loop.d.ts:13:5 - (ae-undocumented) Missing documentation for "onTick".
-// dist/schedule-loop.d.ts:14:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/shutdown.d.ts:7:5 - (ae-undocumented) Missing documentation for "on".
-// dist/shutdown.d.ts:8:5 - (ae-undocumented) Missing documentation for "removeListener".
-// dist/shutdown.d.ts:9:5 - (ae-undocumented) Missing documentation for "exit".
-// dist/timer-loop.d.ts:8:5 - (ae-undocumented) Missing documentation for "scheduler".
-// dist/timer-loop.d.ts:9:5 - (ae-undocumented) Missing documentation for "intervalMs".
-// dist/timer-loop.d.ts:10:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/timer-loop.d.ts:11:5 - (ae-undocumented) Missing documentation for "onTick".
-// dist/timer-loop.d.ts:12:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/timers.d.ts:7:5 - (ae-undocumented) Missing documentation for "setTimeout".
-// dist/timers.d.ts:8:5 - (ae-undocumented) Missing documentation for "clearTimeout".
-// dist/wakeup-listener.d.ts:15:5 - (ae-undocumented) Missing documentation for "connect".
-// dist/wakeup-listener.d.ts:16:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/wakeup-listener.d.ts:17:5 - (ae-undocumented) Missing documentation for "onWake".
-// dist/wakeup-listener.d.ts:18:5 - (ae-undocumented) Missing documentation for "reconnectDelayMs".
-// dist/wakeup-listener.d.ts:19:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/wakeup-listener.d.ts:20:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/worker.d.ts:10:5 - (ae-undocumented) Missing documentation for "signal".
 // dist/worker.d.ts:31:5 - (ae-undocumented) Missing documentation for "initialMs".
 // dist/worker.d.ts:32:5 - (ae-undocumented) Missing documentation for "maxMs".
-// dist/worker.d.ts:93:5 - (ae-undocumented) Missing documentation for "queue".
-// dist/worker.d.ts:94:5 - (ae-undocumented) Missing documentation for "queueName".
-// dist/worker.d.ts:95:5 - (ae-undocumented) Missing documentation for "handler".
-// dist/worker.d.ts:96:5 - (ae-undocumented) Missing documentation for "concurrency".
-// dist/worker.d.ts:97:5 - (ae-undocumented) Missing documentation for "pollIntervalMs".
-// dist/worker.d.ts:98:5 - (ae-undocumented) Missing documentation for "maxPollIntervalMs".
-// dist/worker.d.ts:99:5 - (ae-undocumented) Missing documentation for "visibilityTimeoutMs".
-// dist/worker.d.ts:100:5 - (ae-undocumented) Missing documentation for "heartbeatIntervalMs".
-// dist/worker.d.ts:101:5 - (ae-undocumented) Missing documentation for "shutdownTimeoutMs".
-// dist/worker.d.ts:102:5 - (ae-undocumented) Missing documentation for "abortGraceMs".
-// dist/worker.d.ts:103:5 - (ae-undocumented) Missing documentation for "nackDelayMs".
-// dist/worker.d.ts:104:5 - (ae-undocumented) Missing documentation for "nackBackoff".
-// dist/worker.d.ts:105:5 - (ae-undocumented) Missing documentation for "maxHandlerAttempts".
-// dist/worker.d.ts:106:5 - (ae-undocumented) Missing documentation for "timers".
-// dist/worker.d.ts:107:5 - (ae-undocumented) Missing documentation for "identity".
-// dist/worker.d.ts:108:5 - (ae-undocumented) Missing documentation for "stickyRouting".
-// dist/worker.d.ts:109:5 - (ae-undocumented) Missing documentation for "taskTypes".
-// dist/worker.d.ts:110:5 - (ae-undocumented) Missing documentation for "pollBudget".
-// dist/worker.d.ts:111:5 - (ae-undocumented) Missing documentation for "onTaskSettled".
-// dist/worker.d.ts:112:5 - (ae-undocumented) Missing documentation for "clock".
-// dist/worker.d.ts:115:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/worker.d.ts:121:5 - (ae-undocumented) Missing documentation for "task".
-// dist/worker.d.ts:122:5 - (ae-undocumented) Missing documentation for "outcome".
-// dist/worker.d.ts:123:5 - (ae-undocumented) Missing documentation for "latencySeconds".
 // dist/worker.d.ts:130:5 - (ae-undocumented) Missing documentation for "completed".
 // dist/worker.d.ts:131:5 - (ae-undocumented) Missing documentation for "dropped".
 
