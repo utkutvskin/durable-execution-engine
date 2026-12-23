@@ -18,6 +18,8 @@ import {
 /**
  * The SQLSTATE `start_run` raises when a refusing singleton start finds its
  * key open or queued. The error's detail is the open run id, or empty.
+ *
+ * @experimental
  */
 export const SINGLETON_RUN_OPEN_SQLSTATE = "DEE02";
 

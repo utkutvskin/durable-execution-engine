@@ -29,7 +29,17 @@ export interface StepDefinition<TInput = unknown, TResult = unknown> {
   readonly scheduleToCloseTimeoutMs?: number;
   readonly heartbeatTimeoutMs?: number;
   readonly retry?: RetryPolicy;
+  /**
+   * Limits how many executions with the same key run at once (see `ConcurrencyRule`).
+   *
+   * @experimental
+   */
   readonly concurrency?: ConcurrencyRule<TInput>;
+  /**
+   * Caps how many executions start per period (see `KeyedRateLimitRule`).
+   *
+   * @experimental
+   */
   readonly rateLimit?: KeyedRateLimitRule<TInput>;
 }
 
@@ -47,7 +57,17 @@ export interface DefineStepOptions<TInput, TResult> {
   readonly scheduleToCloseTimeoutMs?: number;
   readonly heartbeatTimeoutMs?: number;
   readonly retry?: Partial<RetryPolicy>;
+  /**
+   * Limits how many executions with the same key run at once (see `ConcurrencyRule`).
+   *
+   * @experimental
+   */
   readonly concurrency?: ConcurrencyRule<TInput>;
+  /**
+   * Caps how many executions start per period (see `KeyedRateLimitRule`).
+   *
+   * @experimental
+   */
   readonly rateLimit?: KeyedRateLimitRule<TInput>;
 }
 

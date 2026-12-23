@@ -1,16 +1,22 @@
 /**
  * The lowest and highest priority a run can have. Higher runs first.
+ *
+ * @experimental
  */
 export const PRIORITY_RANGE = { min: -1000, max: 1000 } as const;
 
 /**
  * The priority of a run started without one.
+ *
+ * @experimental
  */
 export const DEFAULT_PRIORITY = 0;
 
 /**
  * Thrown when a start asks for a priority that is not an integer within
  * `PRIORITY_RANGE`.
+ *
+ * @experimental
  */
 export class InvalidPriorityError extends RangeError {
   readonly priority: unknown;
@@ -28,6 +34,8 @@ export class InvalidPriorityError extends RangeError {
  * Returns the priority a run is started with: `DEFAULT_PRIORITY` when none is
  * given, the given one when it is an integer within `PRIORITY_RANGE`. Rejects
  * anything else with `InvalidPriorityError`.
+ *
+ * @experimental
  */
 export function validatePriority(priority: number | undefined): number {
   if (priority === undefined) {

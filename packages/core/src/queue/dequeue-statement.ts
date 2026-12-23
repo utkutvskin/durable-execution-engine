@@ -42,6 +42,8 @@ export interface DequeueStatement {
  * that serves the feature instead of running past its limit. `stickiness`
  * off ignores sticky claims and `DequeueOptions.stickyFor`. `pauses` off
  * reads no pause and skips none.
+ *
+ * @experimental
  */
 export interface DequeueFeatures {
   readonly priorities: boolean;
@@ -52,6 +54,8 @@ export interface DequeueFeatures {
 
 /**
  * Every dequeue feature on, the default of `createTaskQueue`.
+ *
+ * @experimental
  */
 export const ALL_DEQUEUE_FEATURES: DequeueFeatures = Object.freeze({
   priorities: true,

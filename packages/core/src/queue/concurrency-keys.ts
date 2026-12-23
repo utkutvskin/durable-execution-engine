@@ -11,6 +11,8 @@ import { requeueTaskOnClient } from "./workflow-task-enqueue.ts";
  * separate pools, so a workflow key and a step key with the same text never
  * share slots. Within a pool, every waiting run or step is held to its own
  * `limit`.
+ *
+ * @experimental
  */
 export interface ConcurrencyRule<TInput = never> {
   readonly key: (input: TInput) => string;
@@ -20,6 +22,8 @@ export interface ConcurrencyRule<TInput = never> {
 /**
  * A concurrency rule evaluated for one input: the key it gave and the limit
  * that goes with it.
+ *
+ * @experimental
  */
 export interface ResolvedConcurrency {
   readonly key: string;
@@ -28,6 +32,8 @@ export interface ResolvedConcurrency {
 
 /**
  * The longest key, in characters, that a concurrency rule may return.
+ *
+ * @experimental
  */
 export const MAX_CONCURRENCY_KEY_LENGTH = 256;
 
@@ -35,6 +41,8 @@ export const MAX_CONCURRENCY_KEY_LENGTH = 256;
  * Thrown when a concurrency rule has a limit that is not a positive integer,
  * or its key function returns something other than a non-empty string of at
  * most `MAX_CONCURRENCY_KEY_LENGTH` characters.
+ *
+ * @experimental
  */
 export class InvalidConcurrencyRuleError extends RangeError {
   constructor(message: string) {
@@ -46,6 +54,8 @@ export class InvalidConcurrencyRuleError extends RangeError {
 /**
  * Checks a rule at definition time: `limit` must be a positive integer and
  * `key` a function. `owner` names the definition in the error message.
+ *
+ * @experimental
  */
 export function validateConcurrencyRule<TInput>(
   owner: string,
@@ -67,6 +77,8 @@ export function validateConcurrencyRule<TInput>(
  * when the key is not a non-empty string of at most
  * `MAX_CONCURRENCY_KEY_LENGTH` characters; an error thrown by the key
  * function itself is passed on unchanged.
+ *
+ * @experimental
  */
 export function resolveConcurrency<TInput>(
   owner: string,
@@ -86,6 +98,8 @@ export function resolveConcurrency<TInput>(
  * What `requeueWithConcurrency` records: the leased task, and the run key,
  * the step key or both. `run` is written on the run and on every open task
  * of the run, `step` on the task alone.
+ *
+ * @experimental
  */
 export interface ConcurrencyAssignment {
   readonly taskId: string;
@@ -101,6 +115,8 @@ export interface ConcurrencyAssignment {
  * next dequeue leases it only once it holds a slot. It locks the run before
  * the task (ADR-0072). Nothing ran under the lease that is given back. Resolves `false`, writing nothing, when the
  * lease is no longer current.
+ *
+ * @experimental
  */
 export async function requeueWithConcurrency(
   pool: Pool,
@@ -159,6 +175,8 @@ async function assignRunConcurrency(
  * one (`waitingForSlot`): an open task that is due but cannot be leased
  * because `limit` other runs hold the key's slots. `holders` counts the
  * runs holding a slot of the key.
+ *
+ * @experimental
  */
 export interface RunConcurrencyState {
   readonly key: string;
@@ -171,6 +189,8 @@ export interface RunConcurrencyState {
 /**
  * Reads the `RunConcurrencyState` of a run, or `undefined` when the run has
  * no workflow concurrency key (or does not exist).
+ *
+ * @experimental
  */
 export async function readRunConcurrency(
   pool: Pool,
@@ -217,6 +237,8 @@ export async function readRunConcurrency(
  * One concurrency key as `readConcurrencyBacklog` reports it: the pool
  * (`run` or `step`), the namespace, the key, how many slots are held and how
  * many due tasks wait for a slot.
+ *
+ * @experimental
  */
 export interface ConcurrencyBacklogEntry {
   readonly scope: "run" | "step";
@@ -231,6 +253,8 @@ export interface ConcurrencyBacklogEntry {
  * keys with the most queued tasks first, at most `limit` keys (default 100).
  * A task counts as queued when it is due and not leased; a task of a run that
  * already holds its run slot does not count for the run pool.
+ *
+ * @experimental
  */
 export async function readConcurrencyBacklog(
   pool: Pool,

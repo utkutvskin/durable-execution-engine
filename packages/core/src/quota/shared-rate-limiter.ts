@@ -8,6 +8,8 @@ import { requeueTaskOnClient } from "../queue/workflow-task-enqueue.ts";
  * `limitPerPeriod` admissions in any window of `periodMs` milliseconds.
  * The window slides, so no instant lets more than `limitPerPeriod` through
  * within one period, not even across the edge of a fixed window.
+ *
+ * @experimental
  */
 export interface RateLimitRule {
   readonly limitPerPeriod: number;
@@ -18,6 +20,8 @@ export interface RateLimitRule {
  * A rate limit whose bucket is chosen per input, for example
  * `(request) => request.tenantId`. Without `key` every input shares one
  * bucket.
+ *
+ * @experimental
  */
 export interface KeyedRateLimitRule<TInput = never> extends RateLimitRule {
   readonly key?: (input: TInput) => string;
@@ -26,6 +30,8 @@ export interface KeyedRateLimitRule<TInput = never> extends RateLimitRule {
 /**
  * Thrown when a rate limit rule has a limit or a period that is not a
  * positive integer, or a key function that does not give a non-empty string.
+ *
+ * @experimental
  */
 export class InvalidRateLimitError extends RangeError {
   constructor(message: string) {
@@ -36,11 +42,15 @@ export class InvalidRateLimitError extends RangeError {
 
 /**
  * The longest bucket name, in characters, that a rate limit may use.
+ *
+ * @experimental
  */
 export const MAX_RATE_LIMIT_BUCKET_LENGTH = 512;
 
 /**
  * Checks `rule`, naming `owner` in the error message. Returns the rule.
+ *
+ * @experimental
  */
 export function validateRateLimitRule<TRule extends RateLimitRule>(
   owner: string,
@@ -68,6 +78,8 @@ export function validateRateLimitRule<TRule extends RateLimitRule>(
  * key function, `prefix:key` with one. Rejects with `InvalidRateLimitError`
  * when the key is not a non-empty string or the bucket gets longer than
  * `MAX_RATE_LIMIT_BUCKET_LENGTH`.
+ *
+ * @experimental
  */
 export function resolveRateLimitBucket<TInput>(
   owner: string,
@@ -96,6 +108,8 @@ export function resolveRateLimitBucket<TInput>(
 /**
  * Takes admissions from buckets kept in Postgres, so every process that
  * shares the database shares the limit.
+ *
+ * @experimental
  */
 export interface SharedRateLimiter {
   /**
@@ -114,6 +128,8 @@ export interface SharedRateLimiter {
  * transaction scoped advisory lock, admissions that left the window are
  * deleted, and the call is admitted or refused, so a bucket holds at most
  * `limitPerPeriod` rows.
+ *
+ * @experimental
  */
 export function createSharedRateLimiter(
   pool: Pool,
@@ -151,6 +167,8 @@ export function createSharedRateLimiter(
  * `burst` admissions (by default the rate rounded up, at least 1) per the
  * period in which `ratePerSecond` refills them, so the long-run rate stays
  * `ratePerSecond`.
+ *
+ * @experimental
  */
 export function quotaRateLimitRule(ratePerSecond: number, burst: number | null): RateLimitRule {
   if (!Number.isFinite(ratePerSecond) || ratePerSecond <= 0) {
@@ -168,6 +186,8 @@ export function quotaRateLimitRule(ratePerSecond: number, burst: number | null):
  * at `visibleAt`, for example when a rate limit refused it. Nothing ran
  * under the lease and no attempt is counted. Resolves `false`, writing
  * nothing, when the lease is no longer current.
+ *
+ * @experimental
  */
 export async function deferLeasedTask(
   pool: Pool,

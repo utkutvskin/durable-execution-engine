@@ -70,9 +70,17 @@ export interface StartWorkflowInput extends EmbeddedOptions {
   readonly idempotencyKey?: string | undefined;
   /** How long `idempotencyKey` keeps mapping to the run it started. */
   readonly idempotencyTtlMs?: number | undefined;
-  /** Folds the starts of one key in a window into one run (see `DebounceStart`). */
+  /**
+   * Folds the starts of one key in a window into one run (see `DebounceStart`).
+   *
+   * @experimental
+   */
   readonly debounce?: DebounceStart | undefined;
-  /** Allows one open run per key (see `SingletonStart`). */
+  /**
+   * Allows one open run per key (see `SingletonStart`).
+   *
+   * @experimental
+   */
   readonly singleton?: SingletonStart | undefined;
   readonly runTimeoutMs?: number | undefined;
   readonly executionTimeoutMs?: number | undefined;
@@ -80,7 +88,11 @@ export interface StartWorkflowInput extends EmbeddedOptions {
   readonly searchAttributes?: SearchAttributes | undefined;
   /** A JSON value shown with the run and never indexed. */
   readonly memo?: unknown;
-  /** The run's priority, inherited by its tasks and children (see `validatePriority`). */
+  /**
+   * The run's priority, inherited by its tasks and children (see `validatePriority`).
+   *
+   * @experimental
+   */
   readonly priority?: number | undefined;
   /** Encodes the input before it is stored. */
   readonly payloadCodec?: PayloadCodec | undefined;
@@ -97,6 +109,11 @@ export interface StartWorkflowInput extends EmbeddedOptions {
 export interface StartWorkflowResult {
   readonly runId: string;
   readonly created: boolean;
+  /**
+   * The debounced or queued start that will create the run later.
+   *
+   * @experimental
+   */
   readonly pending?: PendingStart;
 }
 

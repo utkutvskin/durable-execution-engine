@@ -4,6 +4,8 @@ import { systemClock, type ClockSource } from "../workflow/sources.ts";
  * The refill rate and capacity of one bucket. A bucket starts full, so a
  * burst of up to `burst` calls passes at once and the long-run rate is
  * `ratePerSecond`.
+ *
+ * @experimental
  */
 export interface TokenBucketConfig {
   readonly ratePerSecond: number;
@@ -13,6 +15,8 @@ export interface TokenBucketConfig {
 /**
  * The outcome of `RateLimiter.take`. When `allowed` is false,
  * `retryAfterMs` is the time until one token is available.
+ *
+ * @experimental
  */
 export interface RateLimitDecision {
   readonly allowed: boolean;
@@ -23,6 +27,8 @@ export interface RateLimitDecision {
 /**
  * Keeps one token bucket per key, in process memory. Buckets of different
  * keys never share tokens.
+ *
+ * @experimental
  */
 export interface RateLimiter {
   take(key: string, config: TokenBucketConfig): RateLimitDecision;
@@ -46,6 +52,8 @@ function assertConfig(config: TokenBucketConfig): void {
 /**
  * Creates a `RateLimiter`. `clock` supplies "now", so tests move time
  * without waiting. A clock that steps backwards refills nothing.
+ *
+ * @experimental
  */
 export function createRateLimiter(options: { readonly clock?: ClockSource } = {}): RateLimiter {
   const clock = options.clock ?? systemClock;

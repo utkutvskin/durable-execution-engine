@@ -8,6 +8,11 @@ import type { WorkflowHandler } from "./context.ts";
 export interface WorkflowDefinition<TInput = unknown, TResult = unknown> {
   readonly workflowType: string;
   readonly handler: WorkflowHandler<TInput, TResult>;
+  /**
+   * Limits how many runs with the same key run at once (see `ConcurrencyRule`).
+   *
+   * @experimental
+   */
   readonly concurrency?: ConcurrencyRule<TInput>;
 }
 

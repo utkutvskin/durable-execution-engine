@@ -9,6 +9,11 @@ import type { WorkflowDefinition } from "./workflow-registry.ts";
  * sleeps or waits.
  */
 export interface DefineWorkflowOptions<TInput> {
+  /**
+   * Limits how many runs with the same key run at once (see `ConcurrencyRule`).
+   *
+   * @experimental
+   */
   readonly concurrency?: ConcurrencyRule<TInput>;
 }
 

@@ -5,12 +5,16 @@ import { RunNotFoundError } from "../signals/signal-service.ts";
 /**
  * What a pause holds back: every task of a `namespace`, every task of one
  * queue in a namespace, or every task of one `run`.
+ *
+ * @experimental
  */
 export type PauseScope = "namespace" | "queue" | "run";
 
 /**
  * The thing to pause or resume. A queue is named as tasks carry it, and is
  * paused for one namespace only.
+ *
+ * @experimental
  */
 export type PauseTarget =
   | { readonly scope: "namespace"; readonly namespaceId: string }
@@ -20,6 +24,8 @@ export type PauseTarget =
 /**
  * A pause as stored. `queueName` is set for a queue pause and `runId` for a
  * run pause.
+ *
+ * @experimental
  */
 export interface PauseRecord {
   readonly id: string;
@@ -34,6 +40,8 @@ export interface PauseRecord {
 /**
  * What `PauseControl.pause` reports: the pause in force and whether this
  * call created it. Pausing what is already paused keeps the first pause.
+ *
+ * @experimental
  */
 export interface PauseReceipt {
   readonly pause: PauseRecord;
@@ -46,6 +54,8 @@ export interface PauseReceipt {
  * their workflow task, signals and events are still recorded, and a task
  * already leased runs to its end. Resuming deletes the pause, and the next
  * poll leases the held tasks.
+ *
+ * @experimental
  */
 export interface PauseControl {
   /**
@@ -122,6 +132,8 @@ async function assertOpenRun(db: Pool, namespaceId: string, runId: string): Prom
 
 /**
  * Creates a `PauseControl` over `pool`.
+ *
+ * @experimental
  */
 export function createPauseControl(pool: Pool): PauseControl {
   return {

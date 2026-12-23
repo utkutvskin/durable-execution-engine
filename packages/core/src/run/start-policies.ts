@@ -12,6 +12,8 @@ import { runStartedEvent } from "./insert-run.ts";
  * window of `windowMs`, every start inside the window replaces the input,
  * and when the window closes one run starts with the last input. The window
  * is counted from the first start and is not extended by later ones.
+ *
+ * @experimental
  */
 export interface DebounceStart {
   readonly key: string;
@@ -22,12 +24,16 @@ export interface DebounceStart {
  * What a singleton start does while a run with its key is open: `refuse`
  * rejects it with `SingletonRunOpenError`, `queue` records it and starts it
  * once no run of the key is open, in the order the starts arrived.
+ *
+ * @experimental
  */
 export type SingletonWhenOpen = "refuse" | "queue";
 
 /**
  * Allows at most one open run per `key` in a namespace.
  * `whenOpen` defaults to `refuse`.
+ *
+ * @experimental
  */
 export interface SingletonStart {
   readonly key: string;
@@ -41,6 +47,8 @@ export interface SingletonStart {
  * `debounce` cannot be combined with `singleton` or an idempotency key, and
  * a queued singleton cannot carry an idempotency key, because neither
  * creates its run during the call.
+ *
+ * @experimental
  */
 export interface StartPolicies {
   readonly idempotencyKey?: string | undefined;
@@ -51,6 +59,8 @@ export interface StartPolicies {
 
 /**
  * The options of a run that a pending start keeps until it fires.
+ *
+ * @experimental
  */
 export interface PendingRunOptions {
   readonly runTimeoutMs?: number | undefined;
@@ -65,6 +75,8 @@ export interface PendingRunOptions {
  * when it starts. `fireAt` is when a debounced start fires; a queued
  * singleton start has none. `startCount` counts the starts a debounced
  * window absorbed.
+ *
+ * @experimental
  */
 export interface PendingStart {
   readonly runId: string;
@@ -77,12 +89,16 @@ export interface PendingStart {
 
 /**
  * The longest debounce or singleton key, in characters.
+ *
+ * @experimental
  */
 export const MAX_START_KEY_LENGTH = 256;
 
 /**
  * Thrown when start policies are malformed or combined in a way that is not
  * supported.
+ *
+ * @experimental
  */
 export class InvalidStartPolicyError extends RangeError {
   constructor(message: string) {
@@ -95,6 +111,8 @@ export class InvalidStartPolicyError extends RangeError {
  * Thrown when a singleton start with `whenOpen: "refuse"` finds a run with
  * its key open, or starts queued before it. `runId` is the open run, when
  * there is one.
+ *
+ * @experimental
  */
 export class SingletonRunOpenError extends Error {
   readonly key: string;
@@ -129,6 +147,8 @@ function validateDuration(owner: string, value: unknown): void {
 /**
  * Checks `policies` and rejects with `InvalidStartPolicyError` when one is
  * malformed or the combination is not supported (see `StartPolicies`).
+ *
+ * @experimental
  */
 export function validateStartPolicies(policies: StartPolicies): void {
   if (policies.idempotencyTtlMs !== undefined) {
@@ -239,6 +259,8 @@ async function openSingletonRun(
 /**
  * What one `firePendingStarts` pass started: the run ids of fired debounced
  * windows and of queued singleton starts whose key had no open run.
+ *
+ * @experimental
  */
 export interface PendingStartReport {
   readonly debounced: readonly string[];
@@ -248,6 +270,8 @@ export interface PendingStartReport {
 /**
  * Options for `createPendingStartFirer`. `batchSize` (default 100) caps the
  * debounced windows and the singleton keys handled per pass.
+ *
+ * @experimental
  */
 export interface PendingStartFirerOptions {
   readonly clock?: ClockSource;
@@ -257,6 +281,8 @@ export interface PendingStartFirerOptions {
 
 /**
  * Starts the runs of pending starts that may start now.
+ *
+ * @experimental
  */
 export interface PendingStartFirer {
   /**
@@ -270,6 +296,8 @@ export interface PendingStartFirer {
 
 /**
  * Creates a `PendingStartFirer` over `pool`.
+ *
+ * @experimental
  */
 export function createPendingStartFirer(
   pool: Pool,
@@ -345,6 +373,8 @@ export function createPendingStartFirer(
 /**
  * Reads a pending start by the run id it will start, or `undefined` when no
  * start is pending under that id (it fired, or never existed).
+ *
+ * @experimental
  */
 export async function readPendingStart(
   pool: Pool,
