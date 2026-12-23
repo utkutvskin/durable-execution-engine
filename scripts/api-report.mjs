@@ -14,8 +14,10 @@ for (const directory of PACKAGE_DIRECTORIES) {
     update,
   });
   const { stable, experimental } = result.declarations;
-  total.stable += stable;
-  total.experimental += experimental;
+  if (!directory.startsWith("examples/")) {
+    total.stable += stable;
+    total.experimental += experimental;
+  }
   if (result.ok) {
     process.stdout.write(
       `${result.name}: ${result.changed ? "report updated" : "unchanged"}, ` +
@@ -32,6 +34,6 @@ for (const directory of PACKAGE_DIRECTORIES) {
   );
 }
 process.stdout.write(
-  `all packages: ${String(total.stable)} stable, ${String(total.experimental)} experimental\n`,
+  `covered packages (without the examples): ${String(total.stable)} stable, ${String(total.experimental)} experimental\n`,
 );
 process.exitCode = failed === 0 ? 0 : 1;
