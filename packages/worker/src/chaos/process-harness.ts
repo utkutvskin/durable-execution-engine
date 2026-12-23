@@ -41,7 +41,11 @@ export interface ChaosChild {
   send(signal: NodeJS.Signals): void;
   /** Whether the process has exited. */
   readonly exited: boolean;
+  /** The exit code, the signal and the last of what the process wrote to stderr, for a process that should not have exited. */
+  describeExit(): string;
 }
+
+const STDERR_TAIL_LENGTH = 2_000;
 
 const childPath = fileURLToPath(new URL("./child-worker.ts", import.meta.url));
 
@@ -108,6 +112,9 @@ export function spawnChaosChild(options: ChaosChildOptions): ChaosChild {
     pid: child.pid ?? -1,
     get exited(): boolean {
       return child.exitCode !== null || child.signalCode !== null;
+    },
+    describeExit(): string {
+      return `code ${String(child.exitCode)}, signal ${String(child.signalCode)}, stderr: ${stderr.trim().slice(-STDERR_TAIL_LENGTH) || "empty"}`;
     },
     waitForLine(prefix: string, timeoutMs?: number): Promise<string> {
       return new Promise<string>((resolve, reject) => {

@@ -56,6 +56,28 @@ describe("chaos process harness", () => {
     await expect(waiting).rejects.toThrow("child exited before printing");
   });
 
+  it("tells how a child exited and what it wrote to stderr", async () => {
+    const broken = spawnChaosChild({
+      schema: world.database.schema,
+      queueName: "",
+      runtime: "engine",
+    });
+    await expect(broken.waitForLine("ready", 20_000)).rejects.toThrow("child exited before");
+    expect(broken.describeExit()).toMatch(/^code 1, signal null, stderr: /);
+    await vi.waitFor(() => {
+      expect(broken.describeExit()).toContain("DEE_CHAOS_QUEUE is required");
+    });
+
+    const killed = spawnChaosChild({
+      schema: world.database.schema,
+      queueName: "killed-queue",
+      runtime: "engine",
+    });
+    await killed.waitForLine("ready");
+    await killed.kill("SIGKILL");
+    expect(killed.describeExit()).toMatch(/^code null, signal SIGKILL, stderr: /);
+  });
+
   it("stops and resumes a child with a signal that does not wait for it to exit", async () => {
     const child = spawnChaosChild({
       schema: world.database.schema,

@@ -1079,7 +1079,7 @@ async function runProcessFaults(
       .map((child) => ({
         check: "process-survived",
         runId: null,
-        detail: `engine process ${String(child.pid)} exited without being killed`,
+        detail: `engine process ${String(child.pid)} exited without being killed (${child.describeExit()})`,
       }));
     return { converged, faults, violations };
   } finally {
