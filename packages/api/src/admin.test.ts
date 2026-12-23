@@ -4,7 +4,7 @@ import { createDeadLetterQueue } from "@dee/core";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { createApiKeyStore, type ApiKeyStore } from "./api-keys.ts";
 import { validateOpenApiDocument } from "./openapi-validator.ts";
-import { createApiServer, type ApiHandler } from "./server.ts";
+import { createApiServerFromParts, type ApiHandler } from "./server.ts";
 
 interface Reply {
   readonly status: number;
@@ -90,7 +90,7 @@ describe("admin surface and key scopes", () => {
   beforeAll(async () => {
     database = await createIsolatedDatabase();
     keys = createApiKeyStore(database.pool, { clock: { now: () => now } });
-    const server = createApiServer(database.pool, { queueName: QUEUE, apiKeys: keys });
+    const server = createApiServerFromParts(database.pool, { queueName: QUEUE, apiKeys: keys });
     api = server;
     expect(validateOpenApiDocument(server.openApiDocument)).toEqual([]);
     await new Promise<void>((resolve) => server.server.listen(0, "127.0.0.1", resolve));

@@ -4,7 +4,7 @@ import { createTaskQueue, type TaskQueue } from "@dee/core";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { validateOpenApiDocument } from "./openapi-validator.ts";
 import { createRunService } from "./run-service.ts";
-import { createApiServer } from "./server.ts";
+import { createApiServerFromParts } from "./server.ts";
 import { issueTestKey } from "./test-keys.ts";
 
 interface Reply {
@@ -70,10 +70,13 @@ describe("pauses and schedules over http", () => {
 
   beforeAll(async () => {
     database = await createIsolatedDatabase();
-    const api = createApiServer(database.pool, {
-      queueName: QUEUE,
-      service: createRunService(database.pool, { queueName: QUEUE, clock }),
-    });
+    const api = createApiServerFromParts(
+      database.pool,
+      { queueName: QUEUE },
+      {
+        service: createRunService(database.pool, { queueName: QUEUE, clock }),
+      },
+    );
     expect(validateOpenApiDocument(api.openApiDocument)).toEqual([]);
     await new Promise<void>((resolve) => api.server.listen(0, "127.0.0.1", resolve));
     const { port } = api.server.address() as AddressInfo;

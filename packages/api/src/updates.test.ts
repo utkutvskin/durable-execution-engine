@@ -12,7 +12,7 @@ import { defineWorkflow } from "../../core/src/workflow/define-workflow.ts";
 import { systemClock } from "../../core/src/workflow/sources.ts";
 import { createWorkflowRegistry } from "../../core/src/workflow/workflow-registry.ts";
 import { createRunService } from "./run-service.ts";
-import { createApiServer } from "./server.ts";
+import { createApiServer, createApiServerFromParts } from "./server.ts";
 import { issueTestKey } from "./test-keys.ts";
 
 interface Reply {
@@ -117,7 +117,11 @@ describe("update and query endpoints", () => {
       workflows,
       updateWait: { pollMs: 10, nowMs: () => 0, sleep: () => decideOpenRuns() },
     });
-    const api = createApiServer(database.pool, { queueName: "default", service, workflows });
+    const api = createApiServerFromParts(
+      database.pool,
+      { queueName: "default", workflows },
+      { service },
+    );
     await new Promise<void>((resolve) => api.server.listen(0, "127.0.0.1", resolve));
     const { port } = api.server.address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${String(port)}`;

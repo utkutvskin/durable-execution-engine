@@ -83,7 +83,7 @@ export type SideHandler = (request: IncomingMessage, response: ServerResponse) =
  * like an unknown one. Each successful admin or operator action (a route
  * with `audit`) is appended to `auditLog` with the calling key as its actor;
  * the entry is written after the action, so a failed write is logged and
- * the action stands. `admin` replaces the service behind the admin routes.
+ * the action stands.
  *
  * `readPool` is a pool on a read replica: run lists, run descriptions,
  * histories (the ui's reads among them) and the metrics scrape read from it,
@@ -103,8 +103,6 @@ export interface ApiOptions {
   readonly queueName: string;
   readonly maxBodyBytes?: number;
   readonly apiKeys?: ApiKeyStore;
-  readonly service?: RunService;
-  readonly quotaGuard?: QuotaGuard;
   readonly maxQueueDepth?: number;
   readonly tracing?: Tracing;
   readonly health?: HealthChecks;
@@ -121,8 +119,31 @@ export interface ApiOptions {
   readonly nowMs?: () => number;
   readonly readPool?: Pool;
   readonly readYourWritesMs?: number;
+}
+
+/**
+ * Replacements for the services `createApiHandler` builds over its pool:
+ * the run service, the quota guard, the audit log and the service behind
+ * the admin routes. A service that is left out is built from `ApiOptions`.
+ */
+export interface ApiParts {
+  readonly service?: RunService;
+  readonly quotaGuard?: QuotaGuard;
   readonly auditLog?: AuditLog;
   readonly admin?: AdminService;
+}
+
+/**
+ * What `createApiServer` returns: the http `server`, which the caller
+ * listens on, the `listener` to mount in a server of your own instead, the
+ * api key store, the OpenAPI document and the metrics behind `/metrics`.
+ */
+export interface ApiServer {
+  readonly server: Server;
+  readonly listener: (request: IncomingMessage, response: ServerResponse) => void;
+  readonly apiKeys: ApiKeyStore;
+  readonly openApiDocument: JsonObject;
+  readonly metrics: EngineMetrics;
 }
 
 /**
@@ -303,10 +324,14 @@ function sendError(response: ServerResponse, status: number, code: string, messa
  * `GET /openapi.json`. Everything under `/v1` needs a bearer api key and is
  * scoped to that key's namespace.
  */
-export function createApiHandler(pool: Pool, options: ApiOptions): ApiHandler {
+export function createApiHandler(
+  pool: Pool,
+  options: ApiOptions,
+  parts: ApiParts = {},
+): ApiHandler {
   const apiKeys = options.apiKeys ?? createApiKeyStore(pool);
   const service =
-    options.service ??
+    parts.service ??
     createRunService(pool, {
       queueName: options.queueName,
       ...(options.tracing === undefined ? {} : { tracing: options.tracing }),
@@ -318,12 +343,12 @@ export function createApiHandler(pool: Pool, options: ApiOptions): ApiHandler {
       ...(options.payloadCodec === undefined ? {} : { payloadCodec: options.payloadCodec }),
       ...(options.maskFields === undefined ? {} : { maskFields: options.maskFields }),
     });
-  const auditLog = options.auditLog ?? createAuditLog(pool);
-  const admin = options.admin ?? createAdminService(pool, apiKeys, auditLog);
+  const auditLog = parts.auditLog ?? createAuditLog(pool);
+  const admin = parts.admin ?? createAdminService(pool, apiKeys, auditLog);
   const routes = [...createRoutes(service), ...createAdminRoutes(admin)];
   const openApiDocument = buildOpenApiDocument(routes);
   const quotaGuard =
-    options.quotaGuard ??
+    parts.quotaGuard ??
     createQuotaGuard(pool, {
       queueName: options.queueName,
       ...(options.maxQueueDepth === undefined ? {} : { maxQueueDepth: options.maxQueueDepth }),
@@ -767,9 +792,22 @@ export function createApiHandler(pool: Pool, options: ApiOptions): ApiHandler {
 }
 
 /**
- * Creates an http server around `createApiHandler`. The caller listens.
+ * Creates the api over `pool` with an http server around it. The caller
+ * listens.
  */
-export function createApiServer(pool: Pool, options: ApiOptions): { server: Server } & ApiHandler {
-  const handler = createApiHandler(pool, options);
+export function createApiServer(pool: Pool, options: ApiOptions): ApiServer {
+  return createApiServerFromParts(pool, options);
+}
+
+/**
+ * `createApiServer` with some of its services replaced by `parts`. Its result
+ * also has the routes and the audit log.
+ */
+export function createApiServerFromParts(
+  pool: Pool,
+  options: ApiOptions,
+  parts: ApiParts = {},
+): { server: Server } & ApiHandler {
+  const handler = createApiHandler(pool, options, parts);
   return { ...handler, server: createServer(handler.listener) };
 }

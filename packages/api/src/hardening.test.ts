@@ -13,7 +13,7 @@ import {
 } from "@dee/core";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { createApiKeyStore, type ApiKeyStore } from "./api-keys.ts";
-import { createApiServer, type ApiOptions } from "./server.ts";
+import { createApiServerFromParts, type ApiOptions, type ApiParts } from "./server.ts";
 import { issueTestKey } from "./test-keys.ts";
 
 interface Harness {
@@ -41,15 +41,19 @@ describe("api hardening", () => {
     await database.close();
   });
 
-  async function serve(options: Partial<ApiOptions> = {}): Promise<Harness> {
+  async function serve(options: Partial<ApiOptions> = {}, parts: ApiParts = {}): Promise<Harness> {
     const logLines: Record<string, unknown>[] = [];
-    const api = createApiServer(database.pool, {
-      queueName: "default",
-      logger: createLogger({
-        sink: (line) => logLines.push(JSON.parse(line) as Record<string, unknown>),
-      }),
-      ...options,
-    });
+    const api = createApiServerFromParts(
+      database.pool,
+      {
+        queueName: "default",
+        logger: createLogger({
+          sink: (line) => logLines.push(JSON.parse(line) as Record<string, unknown>),
+        }),
+        ...options,
+      },
+      parts,
+    );
     await new Promise<void>((resolve) => api.server.listen(0, "127.0.0.1", resolve));
     const { port } = api.server.address() as AddressInfo;
     const harness: Harness = {
@@ -121,8 +125,8 @@ describe("api hardening", () => {
     it("logs a 500 with the correlation id of the response and hides the cause from the body", async () => {
       const failing = {
         describeRun: () => Promise.reject(new Error("connection reset by peer")),
-      } as unknown as NonNullable<ApiOptions["service"]>;
-      const harness = await serve({ service: failing });
+      } as unknown as NonNullable<ApiParts["service"]>;
+      const harness = await serve({}, { service: failing });
       const key = await namespaceKey(harness, "boom");
 
       const response = await fetch(

@@ -96,5 +96,5 @@ export type {
   StartRunInput,
   StartRunResult,
 } from "./run-service.ts";
-export { createApiHandler, createApiServer } from "./server.ts";
-export type { ApiHandler, ApiOptions, SideHandler } from "./server.ts";
+export { createApiHandler, createApiServer, createApiServerFromParts } from "./server.ts";
+export type { ApiHandler, ApiOptions, ApiParts, ApiServer, SideHandler } from "./server.ts";

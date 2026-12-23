@@ -26,7 +26,7 @@ import {
   type StepDefinition,
   type TaskQueue,
 } from "@dee/core";
-import { createApiServer, type ApiHandler } from "../../packages/api/src/index.ts";
+import { createApiServer, type ApiServer } from "../../packages/api/src/index.ts";
 import {
   createIsolatedDatabase,
   type IsolatedSchema,
@@ -69,7 +69,7 @@ const DISPLAY_ONLY_TYPES = ["unregistered", "paged", "odd-one"];
 
 describe.skipIf(BROWSER.mode === "skip")("run explorer in a browser", () => {
   let database: IsolatedSchema;
-  let api: ApiHandler & { server: import("node:http").Server };
+  let api: ApiServer;
   let baseUrl: string;
   let serverPool: Pool;
   let browser: Browser;

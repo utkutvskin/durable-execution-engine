@@ -4,7 +4,7 @@ import { createQuotaStore, createSharedRateLimiter, createTaskQueue } from "@dee
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { validateOpenApiDocument } from "./openapi-validator.ts";
 import { createQuotaGuard } from "./quota-guard.ts";
-import { createApiServer } from "./server.ts";
+import { createApiServerFromParts } from "./server.ts";
 import { issueTestKey } from "./test-keys.ts";
 
 interface Reply {
@@ -60,7 +60,11 @@ describe("quotas and rate limiting over http", () => {
       queueName: "default",
       maxQueueDepth: 50,
     });
-    const api = createApiServer(database.pool, { queueName: "default", quotaGuard: guard });
+    const api = createApiServerFromParts(
+      database.pool,
+      { queueName: "default" },
+      { quotaGuard: guard },
+    );
     await new Promise<void>((resolve) => api.server.listen(0, "127.0.0.1", resolve));
     baseUrl = `http://127.0.0.1:${String((api.server.address() as AddressInfo).port)}`;
     closeServer = () =>

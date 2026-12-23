@@ -11,7 +11,7 @@ import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/t
 import { validateOpenApiDocument } from "./openapi-validator.ts";
 import { createQuotaGuard } from "./quota-guard.ts";
 import { createRunService } from "./run-service.ts";
-import { createApiServer } from "./server.ts";
+import { createApiServerFromParts } from "./server.ts";
 import { issueTestKey } from "./test-keys.ts";
 
 interface Reply {
@@ -35,11 +35,14 @@ describe("shared rate limits and start policies over http", () => {
 
   async function startProcess(): Promise<Process> {
     const pool = createPool(process.env, { schema: database.schema, max: 10 });
-    const api = createApiServer(pool, {
-      queueName: "default",
-      service: createRunService(pool, { queueName: "default", clock }),
-      quotaGuard: createQuotaGuard(pool, { limiter: createSharedRateLimiter(pool, { clock }) }),
-    });
+    const api = createApiServerFromParts(
+      pool,
+      { queueName: "default" },
+      {
+        service: createRunService(pool, { queueName: "default", clock }),
+        quotaGuard: createQuotaGuard(pool, { limiter: createSharedRateLimiter(pool, { clock }) }),
+      },
+    );
     await new Promise<void>((resolve) => api.server.listen(0, "127.0.0.1", resolve));
     expect(validateOpenApiDocument(api.openApiDocument)).toEqual([]);
     return {
@@ -87,7 +90,7 @@ describe("shared rate limits and start policies over http", () => {
   beforeAll(async () => {
     database = await createIsolatedDatabase();
     processes = await Promise.all([startProcess(), startProcess(), startProcess()]);
-    const issuer = createApiServer(database.pool, { queueName: "default" });
+    const issuer = createApiServerFromParts(database.pool, { queueName: "default" });
     const issued = await issueTestKey(issuer.apiKeys, "policies");
     key = issued.key;
     namespaceId = issued.namespaceId;
