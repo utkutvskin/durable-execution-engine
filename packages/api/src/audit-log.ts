@@ -5,6 +5,8 @@ import type { ApiKeyScope, AuthenticatedNamespace } from "./api-keys.ts";
  * One admin or operator action to record. `namespace` is the namespace the
  * action changed, `target` what inside it (a run, a key, a task), and
  * `details` the parameters that matter, never a secret.
+ *
+ * @experimental
  */
 export interface AuditEntryInput {
   readonly actor: AuthenticatedNamespace;
@@ -17,6 +19,8 @@ export interface AuditEntryInput {
 /**
  * A recorded action. The actor is copied into the entry, so it stays
  * readable after the key is revoked.
+ *
+ * @experimental
  */
 export interface AuditEntry {
   readonly id: string;
@@ -34,6 +38,8 @@ export interface AuditEntry {
 /**
  * Which entries `AuditLog.list` returns: those of one namespace, before the
  * entry id `before` (the cursor of the previous page), newest first.
+ *
+ * @experimental
  */
 export interface AuditQuery {
   readonly namespace?: string | undefined;
@@ -44,6 +50,8 @@ export interface AuditQuery {
 /**
  * The append-only record of admin and operator actions. The table refuses
  * updates and deletes.
+ *
+ * @experimental
  */
 export interface AuditLog {
   /** Appends one entry and resolves its id. */
@@ -55,6 +63,8 @@ export interface AuditLog {
 
 /**
  * The most entries one `AuditLog.list` call returns.
+ *
+ * @experimental
  */
 export const MAX_AUDIT_PAGE = 500;
 
@@ -75,6 +85,8 @@ interface AuditRow {
 
 /**
  * Creates the `AuditLog` over `pool`.
+ *
+ * @experimental
  */
 export function createAuditLog(pool: Pool): AuditLog {
   return {

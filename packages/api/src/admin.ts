@@ -66,6 +66,8 @@ export interface QuotaView {
 
 /**
  * An audit log entry as the admin api shows it.
+ *
+ * @experimental
  */
 export interface AuditEntryView {
   readonly id: string;

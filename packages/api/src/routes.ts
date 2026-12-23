@@ -74,6 +74,8 @@ export interface ResponseSpec {
  * What the audit log records about a successful call. Fields left out
  * default to the caller's namespace, the first path parameter and the
  * request body.
+ *
+ * @experimental
  */
 export interface AuditDescription {
   readonly namespace?: string | null;
@@ -84,6 +86,8 @@ export interface AuditDescription {
 /**
  * Marks a route as an admin or operator action: each successful call is
  * written to the audit log as `action`, described by `describe`.
+ *
+ * @experimental
  */
 export interface AuditSpec {
   readonly action: string;

@@ -67,6 +67,8 @@ export interface QuarantinedTaskDescription {
 /**
  * A pause as the api shows it. `queueName` is set for a queue pause and
  * `runId` for a run pause.
+ *
+ * @experimental
  */
 export interface PauseDescription {
   readonly scope: PauseScope;
@@ -79,6 +81,8 @@ export interface PauseDescription {
 /**
  * What a pause or resume request names. A queue pause without `queueName`
  * means the api's own queue.
+ *
+ * @experimental
  */
 export interface PauseRequest {
   readonly scope: PauseScope;

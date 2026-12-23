@@ -202,12 +202,25 @@ export interface StartRunInput {
   readonly executionTimeoutMs?: number;
   readonly searchAttributes?: SearchAttributes;
   readonly memo?: unknown;
+  /**
+   * The priority of the run, inherited by its tasks and children.
+   *
+   * @experimental
+   */
   readonly priority?: number;
   /** How long `idempotencyKey` keeps mapping to the run it started. */
   readonly idempotencyTtlMs?: number;
-  /** Folds the starts of one key in a window into one run (see `DebounceStart`). */
+  /**
+   * Folds the starts of one key in a window into one run (see `DebounceStart`).
+   *
+   * @experimental
+   */
   readonly debounce?: DebounceStart;
-  /** Allows one open run per key (see `SingletonStart`). */
+  /**
+   * Allows one open run per key (see `SingletonStart`).
+   *
+   * @experimental
+   */
   readonly singleton?: SingletonStart;
 }
 
@@ -533,6 +546,8 @@ export interface RunService extends Operations {
 /**
  * What a reset or fork request names: the cut and, for a reset of an open
  * run, the reason recorded on its `run_terminated` event.
+ *
+ * @experimental
  */
 export interface ResetRequest {
   readonly point: ResetPoint;
@@ -541,6 +556,8 @@ export interface ResetRequest {
 
 /**
  * What `RunService.startBatch` takes. See `StartBatchInput`.
+ *
+ * @experimental
  */
 export interface StartBatchRequest {
   readonly operation: BatchOperationKind;
