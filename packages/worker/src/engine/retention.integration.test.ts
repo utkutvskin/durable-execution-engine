@@ -1,12 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { defineStep, defineWorkflow, type Pool } from "@dee/core";
 import {
   createInvariantChecker,
   createPostgresEventStore,
-  defineStep,
-  defineWorkflow,
   setNamespaceRetention,
-  type Pool,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { createRunService, type RunService } from "../../../api/src/index.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createShiftableClock, type ShiftableClock } from "../chaos/world.ts";

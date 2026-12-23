@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createPool, type Pool } from "@dee/core";
 import {
-  createPool,
   createSessionConnector,
   createTaskQueue,
-  type Pool,
   type SessionConnection,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { createMemoryQueue, createVirtualTime, waitFor } from "./test-support.ts";
 import { WAKEUP_CHANNEL, startWakeupListener } from "./wakeup-listener.ts";

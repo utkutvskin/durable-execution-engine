@@ -1,4 +1,4 @@
-import { INVARIANT_NAMES, type InvariantName } from "@dee/core";
+import { INVARIANT_NAMES, type InvariantName } from "@dee/core/internal";
 import type { ChaosScenario, RepetitionResult } from "./scenarios.ts";
 
 const INVARIANT_TEXT: Record<InvariantName, string> = {

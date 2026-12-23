@@ -2,12 +2,8 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  createTaskQueue,
-  ENGINE_METRIC_NAMES,
-  loadMigrations,
-  defaultMigrationsDir,
-} from "@dee/core";
+import { defaultMigrationsDir } from "@dee/core";
+import { createTaskQueue, ENGINE_METRIC_NAMES, loadMigrations } from "@dee/core/internal";
 import { parsePrometheusText } from "../../core/src/observability/prometheus-text.ts";
 import { createIsolatedSchema, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import type { CliIo } from "./io.ts";

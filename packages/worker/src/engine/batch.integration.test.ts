@@ -1,20 +1,22 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  BATCH_WORKFLOW_TYPE,
-  createInvariantChecker,
-  createPostgresEventStore,
   defineStep,
   defineWorkflow,
   jsonCodec,
-  listBatchTargets,
   NonRetryableError,
+  withTransaction,
+  type Pool,
+} from "@dee/core";
+import {
+  BATCH_WORKFLOW_TYPE,
+  createInvariantChecker,
+  createPostgresEventStore,
+  listBatchTargets,
   readBatchOperation,
   startBatchOperationOnClient,
-  withTransaction,
   type BatchOperation,
-  type Pool,
   type StartBatchInput,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { createRunService, type RunService } from "../../../api/src/index.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createSeverablePool } from "../chaos/severable-pool.ts";

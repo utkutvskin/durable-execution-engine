@@ -1,4 +1,5 @@
-import { rollbackQuietly, type Pool } from "@dee/core";
+import type { Pool } from "@dee/core";
+import { rollbackQuietly } from "@dee/core/internal";
 
 /**
  * A query the engine runs on its hot path, with the parameters to run it

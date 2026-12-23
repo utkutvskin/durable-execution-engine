@@ -1,14 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { defineStep, defineWorkflow, type Pool } from "@dee/core";
 import {
   createJanitor,
   createPostgresEventStore,
   createTaskQueue,
-  defineStep,
-  defineWorkflow,
   type LeasedTask,
-  type Pool,
   type TaskQueue,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { createRunService, type RunService } from "../../../api/src/index.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { startEngine } from "./runtime.ts";

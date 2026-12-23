@@ -1,16 +1,14 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeAll, afterAll, describe, expect, it } from "vitest";
 import {
-  createDeadLetterQueue,
   createLogger,
-  createPostgresEventStore,
   createWorkflowRegistry,
   defineWorkflow,
-  noopTracing,
   type EngineMetrics,
   type Tracing,
   type TraceSpan,
 } from "@dee/core";
+import { createDeadLetterQueue, createPostgresEventStore, noopTracing } from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { createApiKeyStore, type ApiKeyStore } from "./api-keys.ts";
 import { createApiServerFromParts, type ApiOptions, type ApiParts } from "./server.ts";

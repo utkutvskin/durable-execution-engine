@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { METRICS_CONTENT_TYPE, type EngineMetrics, type HealthChecks } from "@dee/core";
+import type { EngineMetrics, HealthChecks } from "@dee/core";
+import { METRICS_CONTENT_TYPE } from "@dee/core/internal";
 
 /**
  * Configuration of `startOpsServer`: the `health` probes and the `metrics`

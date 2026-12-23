@@ -1,4 +1,4 @@
-import type { LeasedTask, TaskQueue, TaskType } from "@dee/core";
+import type { LeasedTask, TaskQueue, TaskType } from "@dee/core/internal";
 import type { WorkerIdentity } from "./identity.ts";
 import {
   LeaseLostError,

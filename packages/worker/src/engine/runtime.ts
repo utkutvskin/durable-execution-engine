@@ -1,19 +1,6 @@
 import {
-  createBatchOperationDefinitions,
-  createBatchOperationRunner,
   createEngineMetrics,
-  createHistoryCompactor,
-  createJanitor,
-  createPendingStartFirer,
   createDirectoryArchive,
-  createPartitionMaintainer,
-  createRetentionSweeper,
-  createStickyRouter,
-  createWorkerHeartbeats,
-  createScheduleManager,
-  createTaskQueue,
-  createSessionConnector,
-  createTimerScheduler,
   systemClock,
   type ClockSource,
   type DequeueFeatures,
@@ -25,10 +12,25 @@ import {
   type RetentionPolicy,
   type RunEventArchive,
   type ScheduleManager,
-  type TaskType,
   type Tracing,
   type PayloadCodec,
 } from "@dee/core";
+import {
+  createBatchOperationDefinitions,
+  createBatchOperationRunner,
+  createHistoryCompactor,
+  createJanitor,
+  createPendingStartFirer,
+  createPartitionMaintainer,
+  createRetentionSweeper,
+  createStickyRouter,
+  createWorkerHeartbeats,
+  createScheduleManager,
+  createTaskQueue,
+  createSessionConnector,
+  createTimerScheduler,
+  type TaskType,
+} from "@dee/core/internal";
 import { startCompactorLoop, type CompactorLoop } from "../compactor-loop.ts";
 import { startRetentionLoop, type RetentionLoop } from "../retention-loop.ts";
 import {

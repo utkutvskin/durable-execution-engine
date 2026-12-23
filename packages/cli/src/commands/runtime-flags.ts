@@ -9,10 +9,10 @@ import {
   createTracingProvider,
   type LogLevel,
   type Logger,
-  type NamespaceQuota,
   type RetentionPolicy,
   type TracingProvider,
 } from "@dee/core";
+import type { NamespaceQuota } from "@dee/core/internal";
 import { CliError } from "../errors.ts";
 import type { CliIo } from "../io.ts";
 import { stringFlag, type OptionSpec, type ParsedCommand } from "./shared.ts";

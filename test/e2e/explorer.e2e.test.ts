@@ -3,29 +3,31 @@ import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  commandToEvent,
-  ConcurrencyError,
-  createAttemptLog,
-  createDeadLetterQueue,
   createEncryptionCodec,
   createPool,
-  createPostgresEventStore,
-  createResultRecorder,
-  createStepTaskProcessor,
-  createTaskQueue,
   createWorkflowRegistry,
   defineStep,
   defineUpdate,
   defineWorkflow,
-  runDecisionLoop,
-  silentLogger,
   systemClock,
   systemRandomSource,
-  type EventStore,
   type Pool,
   type StepDefinition,
-  type TaskQueue,
 } from "@dee/core";
+import {
+  commandToEvent,
+  ConcurrencyError,
+  createAttemptLog,
+  createDeadLetterQueue,
+  createPostgresEventStore,
+  createResultRecorder,
+  createStepTaskProcessor,
+  createTaskQueue,
+  runDecisionLoop,
+  silentLogger,
+  type EventStore,
+  type TaskQueue,
+} from "@dee/core/internal";
 import { createApiServer, type ApiServer } from "../../packages/api/src/index.ts";
 import {
   createIsolatedDatabase,

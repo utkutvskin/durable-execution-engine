@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createTaskQueue, defineStep, type LeasedTask, type Pool, type TaskQueue } from "@dee/core";
+import { defineStep, type Pool } from "@dee/core";
+import { createTaskQueue, type LeasedTask, type TaskQueue } from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createEngineTaskHandler } from "./task-handler.ts";
 

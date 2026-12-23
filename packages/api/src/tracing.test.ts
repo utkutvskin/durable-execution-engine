@@ -1,7 +1,8 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
-import { createTracingProvider, parseTraceparent, type TracingProvider } from "@dee/core";
+import { createTracingProvider, type TracingProvider } from "@dee/core";
+import { parseTraceparent } from "@dee/core/internal";
 import { createApiServer } from "./server.ts";
 import { issueTestKey } from "./test-keys.ts";
 

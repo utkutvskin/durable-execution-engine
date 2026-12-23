@@ -15,18 +15,16 @@ import { createAdminRoutes } from "./admin-routes.ts";
 import { createAuditLog, type AuditLog } from "./audit-log.ts";
 import { buildOpenApiDocument, type JsonObject } from "./openapi.ts";
 import {
-  METRICS_CONTENT_TYPE,
   createEngineMetrics,
   createHealthChecks,
   createLogger,
-  resolveCorrelationId,
-  withCorrelationId,
   type EngineMetrics,
   type HealthChecks,
   type Logger,
   type Tracing,
   type WorkflowRegistry,
 } from "@dee/core";
+import { METRICS_CONTENT_TYPE, resolveCorrelationId, withCorrelationId } from "@dee/core/internal";
 import { createQuotaGuard, type QuotaGuard, type RequestKind } from "./quota-guard.ts";
 import {
   createRoutes,

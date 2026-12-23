@@ -1,12 +1,11 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { createPool, type Pool } from "@dee/core";
 import {
   createPendingStartFirer,
-  createPool,
   createQuotaStore,
   createSharedRateLimiter,
-  type Pool,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { validateOpenApiDocument } from "./openapi-validator.ts";
 import { createQuotaGuard } from "./quota-guard.ts";

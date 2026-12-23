@@ -1,4 +1,4 @@
-import { createTaskQueue, type LeasedTask, type TaskQueue } from "@dee/core";
+import { createTaskQueue, type LeasedTask, type TaskQueue } from "@dee/core/internal";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parsePlantedBug, plantBug } from "./planted-bugs.ts";
 import { createChaosWorld, createShiftableClock, startFlowRuns, type ChaosWorld } from "./world.ts";

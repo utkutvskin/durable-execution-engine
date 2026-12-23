@@ -8,15 +8,14 @@ import {
   startEngines,
   type EngineFlowHooks,
 } from "./engine-kit.ts";
+import { createPool, type ClockSource } from "@dee/core";
 import {
   createJanitor,
-  createPool,
   createPostgresEventStore,
   createTaskQueue,
   createTimerScheduler,
-  type ClockSource,
   type LeasedTask,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { CRASH_POINTS, createFlowHandler } from "./flow.ts";
 import {
   childWorkflows,

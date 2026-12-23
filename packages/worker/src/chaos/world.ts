@@ -1,17 +1,15 @@
+import type { ClockSource, DatabaseUrlEnv, Pool } from "@dee/core";
 import {
   createInvariantChecker,
   createPostgresEventStore,
   createResultRecorder,
   createTaskQueue,
   resolveDatabaseUrl,
-  type ClockSource,
-  type DatabaseUrlEnv,
   type EventStore,
   type InvariantChecker,
   type InvariantViolation,
   type LeasedTask,
-  type Pool,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createWorkerIdentity } from "../identity.ts";
 import { createWorker, type TaskHandler, type Worker } from "../worker.ts";

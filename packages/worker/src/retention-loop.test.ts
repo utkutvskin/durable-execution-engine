@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RetentionReport, RetentionSweeper } from "@dee/core";
+import type { RetentionReport, RetentionSweeper } from "@dee/core/internal";
 import { startRetentionLoop } from "./retention-loop.ts";
 import { createDeferred, createVirtualTime, waitFor } from "./test-support.ts";
 

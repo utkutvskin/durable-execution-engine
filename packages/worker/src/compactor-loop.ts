@@ -1,4 +1,4 @@
-import type { CompactionReport, HistoryCompactor } from "@dee/core";
+import type { CompactionReport, HistoryCompactor } from "@dee/core/internal";
 import { startPeriodicLoop } from "./periodic-loop.ts";
 import type { Timers } from "./timers.ts";
 

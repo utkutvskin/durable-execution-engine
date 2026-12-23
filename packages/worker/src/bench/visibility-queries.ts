@@ -1,4 +1,5 @@
-import { compileVisibilityQuery, type Pool } from "@dee/core";
+import type { Pool } from "@dee/core";
+import { compileVisibilityQuery } from "@dee/core/internal";
 import { explainQuery, type HotQuery, type QueryPlan } from "./hot-queries.ts";
 
 /**

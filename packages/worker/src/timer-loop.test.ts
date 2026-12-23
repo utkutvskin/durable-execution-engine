@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CatchUpReport, TimerScheduler } from "@dee/core";
+import type { CatchUpReport, TimerScheduler } from "@dee/core/internal";
 import { startTimerLoop } from "./timer-loop.ts";
 import { createVirtualTime, waitFor } from "./test-support.ts";
 

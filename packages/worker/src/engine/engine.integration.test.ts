@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createTaskQueue, defineStep, defineWorkflow, type Pool } from "@dee/core";
+import { defineStep, defineWorkflow, type Pool } from "@dee/core";
+import { createTaskQueue } from "@dee/core/internal";
 import { createRunService, type RunService } from "../../../api/src/index.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createShiftableClock, type ShiftableClock } from "../chaos/world.ts";

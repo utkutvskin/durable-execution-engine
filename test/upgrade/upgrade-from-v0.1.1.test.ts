@@ -4,16 +4,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  createHistoryExport,
-  createInvariantChecker,
-  createPostgresEventStore,
   defaultMigrationsDir,
-  loadMigrations,
   migrateUp,
   pendingMigrations,
   replayHistories,
   type Pool,
 } from "../../packages/core/src/index.ts";
+import {
+  createHistoryExport,
+  createInvariantChecker,
+  createPostgresEventStore,
+  loadMigrations,
+} from "../../packages/core/src/internal.ts";
 import { createApiKeyStore, createRunService } from "../../packages/api/src/index.ts";
 import { startEngine, type Engine } from "../../packages/worker/src/index.ts";
 import {

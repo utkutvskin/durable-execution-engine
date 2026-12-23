@@ -1,4 +1,4 @@
-import type { SessionConnection, SessionConnector } from "@dee/core";
+import type { SessionConnection, SessionConnector } from "@dee/core/internal";
 import { systemTimers, type Timers } from "./timers.ts";
 
 /**

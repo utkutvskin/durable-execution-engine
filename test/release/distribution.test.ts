@@ -15,6 +15,17 @@ const PACKAGES = [
   "packages/cli",
 ] as const;
 
+const WITH_INTERNAL_ENTRY: readonly string[] = ["packages/core"];
+
+function entries(directory: string): readonly (readonly [string, string])[] {
+  return WITH_INTERNAL_ENTRY.includes(directory)
+    ? [
+        [".", "index"],
+        ["./internal", "internal"],
+      ]
+    : [[".", "index"]];
+}
+
 function readJson(relative: string): Record<string, unknown> {
   return JSON.parse(readFileSync(`${root}${relative}`, "utf8")) as Record<string, unknown>;
 }
@@ -28,11 +39,16 @@ describe("the built distribution", () => {
     const manifest = readJson(`${directory}/package.json`);
     expect(manifest["private"]).toBeUndefined();
     expect(manifest["exports"]).toEqual({
-      ".": {
-        development: "./src/index.ts",
-        types: "./dist/index.d.ts",
-        default: "./dist/index.js",
-      },
+      ...Object.fromEntries(
+        entries(directory).map(([subpath, module]) => [
+          subpath,
+          {
+            development: `./src/${module}.ts`,
+            types: `./dist/${module}.d.ts`,
+            default: `./dist/${module}.js`,
+          },
+        ]),
+      ),
       "./package.json": "./package.json",
     });
   });
@@ -47,6 +63,20 @@ describe("the built distribution", () => {
       expect(publishConfig["access"]).toBe("public");
     },
   );
+
+  it.each(PACKAGES)("%s publishes the entry points it develops against", (directory) => {
+    const manifest = readJson(`${directory}/package.json`);
+    const publishConfig = manifest["publishConfig"] as Record<string, unknown>;
+    expect(publishConfig["exports"]).toEqual({
+      ...Object.fromEntries(
+        entries(directory).map(([subpath, module]) => [
+          subpath,
+          { types: `./dist/${module}.d.ts`, default: `./dist/${module}.js` },
+        ]),
+      ),
+      "./package.json": "./package.json",
+    });
+  });
 
   it.each(PACKAGES)("%s ships dist, LICENSE and NOTICE identical to the root ones", (directory) => {
     const manifest = readJson(`${directory}/package.json`);

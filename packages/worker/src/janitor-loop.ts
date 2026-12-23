@@ -3,7 +3,7 @@ import type {
   RecoverStalledRunsOptions,
   RecoverWaitingRunsOptions,
   SweepReport,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { requireLoopInterval, startPeriodicLoop } from "./periodic-loop.ts";
 import type { Timers } from "./timers.ts";
 

@@ -1,4 +1,5 @@
-import { createQuotaStore, type NamespaceQuota, type NamespaceUsage, type Pool } from "@dee/core";
+import type { Pool } from "@dee/core";
+import { createQuotaStore, type NamespaceQuota, type NamespaceUsage } from "@dee/core/internal";
 import type {
   ApiKeyDescription,
   ApiKeyScope,

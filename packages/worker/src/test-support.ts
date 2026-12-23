@@ -1,4 +1,10 @@
-import type { DequeueOptions, EnqueueInput, LeasedTask, TaskQueue, TaskType } from "@dee/core";
+import type {
+  DequeueOptions,
+  EnqueueInput,
+  LeasedTask,
+  TaskQueue,
+  TaskType,
+} from "@dee/core/internal";
 import type { Timers } from "./timers.ts";
 
 export interface VirtualTime {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createWorkerIdentity } from "./identity.ts";
 import { createWorker } from "./worker.ts";
 import { createMemoryQueue, createVirtualTime, waitFor } from "./test-support.ts";
-import type { DequeueOptions } from "@dee/core";
+import type { DequeueOptions } from "@dee/core/internal";
 
 describe("worker identity", () => {
   it("builds the id from host, pid and suffix", () => {

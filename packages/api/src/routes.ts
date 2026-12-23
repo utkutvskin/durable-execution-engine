@@ -1,32 +1,34 @@
 import { z } from "zod";
 import {
   InvalidScheduleError,
-  OVERLAP_POLICIES,
   PayloadDecodeError,
   ScheduleAlreadyExistsError,
   ScheduleNotFoundError,
   InvalidSearchAttributesError,
   InvalidStartPolicyError,
-  MAX_START_KEY_LENGTH,
   SingletonRunOpenError,
   PRIORITY_RANGE,
+  RunAlreadyClosedError,
+  RunNotFoundError,
+  RunNotOpenError,
+} from "@dee/core";
+import {
+  OVERLAP_POLICIES,
+  MAX_START_KEY_LENGTH,
   VisibilityQueryError,
   MAX_EVENT_BUFFER_MS,
   MAX_UPDATE_WAIT_MS,
-  RunAlreadyClosedError,
   InvalidResetPointError,
   InvalidBatchOperationError,
   BatchOperationNotFoundError,
   type BatchOperation,
   RunHistoryCompactedError,
-  RunNotFoundError,
-  RunNotOpenError,
   UnknownQueryError,
   UnknownUpdateError,
   UpdateRejectedError,
   WorkflowKeyConflictError,
   WorkflowNotLoadedError,
-} from "@dee/core";
+} from "@dee/core/internal";
 import {
   DeadLetterNotFoundError,
   IdempotencyConflictError,

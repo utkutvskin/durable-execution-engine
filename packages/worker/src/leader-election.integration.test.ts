@@ -1,5 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createSessionConnector, type SessionConnection, type SessionConnector } from "@dee/core";
+import {
+  createSessionConnector,
+  type SessionConnection,
+  type SessionConnector,
+} from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { startLeaderElection, type LeaderElection } from "./leader-election.ts";
 import { createVirtualTime, waitFor, type VirtualTime } from "./test-support.ts";

@@ -1,12 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import {
-  createHealthChecks,
-  createTaskQueue,
-  defineStep,
-  defineWorkflow,
-  ENGINE_METRIC_NAMES,
-  type Pool,
-} from "@dee/core";
+import { createHealthChecks, defineStep, defineWorkflow, type Pool } from "@dee/core";
+import { createTaskQueue, ENGINE_METRIC_NAMES } from "@dee/core/internal";
 import { parsePrometheusText } from "../../../core/src/observability/prometheus-text.ts";
 import { createRunService, type RunService } from "../../../api/src/index.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";

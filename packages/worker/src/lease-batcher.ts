@@ -1,4 +1,4 @@
-import type { LeaseRef, TaskQueue } from "@dee/core";
+import type { LeaseRef, TaskQueue } from "@dee/core/internal";
 
 /**
  * Coalesces the acks and the lease extensions a worker asks for into one

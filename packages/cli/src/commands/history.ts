@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createHistoryExport, InvalidHistoryExportError, readRunEventArchive } from "@dee/core";
+import { InvalidHistoryExportError } from "@dee/core";
+import { createHistoryExport, readRunEventArchive } from "@dee/core/internal";
 import { CliError } from "../errors.ts";
 import type { CliIo } from "../io.ts";
 import { parseCommand, requirePositional, stringFlag } from "./shared.ts";

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTaskQueue, type TaskQueue } from "@dee/core";
+import { createTaskQueue, type TaskQueue } from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { createDeferred, createVirtualTime, waitFor } from "./test-support.ts";
 import { createWorker } from "./worker.ts";

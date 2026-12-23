@@ -1,10 +1,10 @@
+import type { Pool } from "@dee/core";
 import {
   createResultRecorder,
   refreshProjection,
-  type Pool,
   type EventStore,
   type LeasedTask,
-} from "@dee/core";
+} from "@dee/core/internal";
 import type { TaskHandler } from "../worker.ts";
 
 /**

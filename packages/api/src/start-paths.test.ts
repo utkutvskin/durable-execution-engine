@@ -5,7 +5,6 @@ import {
   InvalidStartPolicyError,
   SingletonRunOpenError,
   createGzipPayloadCodec,
-  createPendingStartFirer,
   identityPayloadCodec,
   startWorkflow,
   withTransaction,
@@ -13,6 +12,7 @@ import {
   type PayloadCodec,
   type SingletonStart,
 } from "@dee/core";
+import { createPendingStartFirer } from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { IdempotencyConflictError, createRunService } from "./run-service.ts";
 

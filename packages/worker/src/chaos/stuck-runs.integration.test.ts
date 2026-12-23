@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTaskQueue } from "@dee/core";
+import { createTaskQueue } from "@dee/core/internal";
 import { createChaosWorld, describeStuckRuns, verifyWorkload, type ChaosWorld } from "./world.ts";
 
 describe("describeStuckRuns", () => {

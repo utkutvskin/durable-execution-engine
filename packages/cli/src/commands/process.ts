@@ -1,12 +1,6 @@
 import path from "node:path";
-import {
-  createHealthChecks,
-  createPool,
-  migrateUp,
-  pendingMigrations,
-  resolveReadDatabaseUrl,
-  type Pool,
-} from "@dee/core";
+import { createHealthChecks, createPool, migrateUp, pendingMigrations, type Pool } from "@dee/core";
+import { resolveReadDatabaseUrl } from "@dee/core/internal";
 import { startEngine, startOpsServer, type OpsServer } from "@dee/worker";
 import { databaseUrl, ensureDatabase, findComposeDirectory, isProduction } from "../database.ts";
 import { logEngineError } from "../engine-errors.ts";

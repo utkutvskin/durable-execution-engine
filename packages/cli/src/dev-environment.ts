@@ -3,12 +3,12 @@ import type { AddressInfo } from "node:net";
 import {
   createWorkflowRegistry,
   migrateUp,
-  silentLogger,
   type ClockSource,
   type Logger,
   type Pool,
   type ScheduleManager,
 } from "@dee/core";
+import { silentLogger } from "@dee/core/internal";
 import { createApiKeyStore, createApiServer } from "@dee/api";
 import { createUiHandler } from "@dee/ui";
 import { startEngine, type Engine } from "@dee/worker";

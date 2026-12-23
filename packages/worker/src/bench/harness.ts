@@ -1,15 +1,14 @@
 import { performance } from "node:perf_hooks";
+import { createPool, type Pool } from "@dee/core";
 import {
-  createPool,
   createPostgresEventStore,
   createResultRecorder,
   createTaskQueue,
   refreshProjection,
   type EventStore,
-  type Pool,
   type ResultRecorder,
   type TaskQueue,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { createIsolatedDatabase } from "../../../core/src/db/test-harness.ts";
 import { createWorkerIdentity } from "../identity.ts";
 import { createWorker } from "../worker.ts";

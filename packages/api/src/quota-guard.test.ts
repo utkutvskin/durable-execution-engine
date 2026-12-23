@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createQuotaStore, createSharedRateLimiter, createTaskQueue } from "@dee/core";
+import { createQuotaStore, createSharedRateLimiter, createTaskQueue } from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { validateOpenApiDocument } from "./openapi-validator.ts";
 import { createQuotaGuard } from "./quota-guard.ts";

@@ -1,13 +1,7 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import {
-  createQuotaStore,
-  type Logger,
-  type PayloadCodec,
-  type Pool,
-  type Tracing,
-  type WorkflowRegistry,
-} from "@dee/core";
+import type { Logger, PayloadCodec, Pool, Tracing, WorkflowRegistry } from "@dee/core";
+import { createQuotaStore } from "@dee/core/internal";
 import { createApiKeyStore, createApiServer } from "@dee/api";
 import { createUiHandler } from "@dee/ui";
 import type { ServeLimits } from "./commands/runtime-flags.ts";

@@ -1,4 +1,4 @@
-import { isEncodedPayload } from "@dee/core";
+import { isEncodedPayload } from "@dee/core/internal";
 import { CliError } from "../errors.ts";
 import { readDevState, resolveClientConfig } from "../config.ts";
 import type { CliIo } from "../io.ts";

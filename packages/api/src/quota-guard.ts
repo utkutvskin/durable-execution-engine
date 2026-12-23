@@ -1,11 +1,11 @@
+import type { Pool } from "@dee/core";
 import {
   createQuotaStore,
   createSharedRateLimiter,
   quotaRateLimitRule,
-  type Pool,
   type QuotaStore,
   type SharedRateLimiter,
-} from "@dee/core";
+} from "@dee/core/internal";
 
 /**
  * What a request will do, as far as limits are concerned. Reads only spend

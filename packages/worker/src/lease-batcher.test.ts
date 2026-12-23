@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LeaseRef, TaskQueue } from "@dee/core";
+import type { LeaseRef, TaskQueue } from "@dee/core/internal";
 import { createLeaseBatcher } from "./lease-batcher.ts";
 
 interface RecordingQueue extends TaskQueue {

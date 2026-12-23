@@ -1,5 +1,6 @@
 import { performance } from "node:perf_hooks";
-import { createTaskQueue, type Pool } from "@dee/core";
+import type { Pool } from "@dee/core";
+import { createTaskQueue } from "@dee/core/internal";
 import { summarizeLatencies } from "./stats.ts";
 
 /**

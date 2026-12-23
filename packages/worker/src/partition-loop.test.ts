@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PartitionMaintainer, PartitionMaintenanceReport } from "@dee/core";
+import type { PartitionMaintainer, PartitionMaintenanceReport } from "@dee/core/internal";
 import { startPartitionLoop } from "./partition-loop.ts";
 import { createDeferred, createVirtualTime, waitFor } from "./test-support.ts";
 

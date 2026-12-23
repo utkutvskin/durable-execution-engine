@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WorkerHeartbeats } from "@dee/core";
+import type { WorkerHeartbeats } from "@dee/core/internal";
 import { startWorkerHeartbeatLoop } from "./heartbeat-loop.ts";
 import { createVirtualTime, waitFor } from "./test-support.ts";
 

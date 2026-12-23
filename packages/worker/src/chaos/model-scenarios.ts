@@ -1,5 +1,6 @@
 import { createRunService, type RunService } from "../../../api/src/index.ts";
-import { createJanitor, createPool, type Pool, type ResetReceipt } from "@dee/core";
+import { createPool, type Pool } from "@dee/core";
+import { createJanitor, type ResetReceipt } from "@dee/core/internal";
 import { startEngineRuns, startEngines } from "./engine-kit.ts";
 import { startFaultProxy, type FaultProxy } from "./fault-proxy.ts";
 import {

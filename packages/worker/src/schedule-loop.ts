@@ -1,4 +1,5 @@
-import type { PendingStartFirer, ScheduleManager, ScheduleTickReport } from "@dee/core";
+import type { ScheduleManager, ScheduleTickReport } from "@dee/core";
+import type { PendingStartFirer } from "@dee/core/internal";
 import { startPeriodicLoop } from "./periodic-loop.ts";
 import type { Timers } from "./timers.ts";
 

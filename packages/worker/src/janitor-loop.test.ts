@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Janitor, SweepReport } from "@dee/core";
-import { createRecoveryMetrics } from "@dee/core";
+import type { Janitor, SweepReport } from "@dee/core/internal";
+import { createRecoveryMetrics } from "@dee/core/internal";
 import { startJanitorLoop } from "./janitor-loop.ts";
 import { createDeferred, createVirtualTime, waitFor } from "./test-support.ts";
 

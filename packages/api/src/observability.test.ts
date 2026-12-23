@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ENGINE_METRIC_NAMES, createLogger, createPool, type Logger, type Pool } from "@dee/core";
+import { createLogger, createPool, type Logger, type Pool } from "@dee/core";
+import { ENGINE_METRIC_NAMES } from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import { parsePrometheusText } from "../../core/src/observability/prometheus-text.ts";
 import { createApiServer, type ApiOptions } from "./server.ts";

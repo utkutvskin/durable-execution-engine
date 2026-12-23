@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { archiveHeaderLine, parseHistoryExport } from "@dee/core";
+import { archiveHeaderLine, parseHistoryExport } from "@dee/core/internal";
 import type { CliIo } from "../io.ts";
 import { main } from "../main.ts";
 import type { HistoryItem, RunClient } from "../run-client.ts";

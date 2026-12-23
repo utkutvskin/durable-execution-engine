@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiServer } from "@dee/api";
-import { createTaskQueue } from "@dee/core";
+import { createTaskQueue } from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../core/src/db/test-harness.ts";
 import type { CliIo } from "./io.ts";
 import { main } from "./main.ts";

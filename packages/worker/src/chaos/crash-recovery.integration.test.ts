@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ClockSource } from "@dee/core";
 import {
   createJanitor,
   createPostgresEventStore,
   createRecoveryMetrics,
   createTaskQueue,
-  type ClockSource,
   type Janitor,
   type EventStore,
-} from "@dee/core";
+} from "@dee/core/internal";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createWorkerIdentity } from "../identity.ts";
 import { createWorker } from "../worker.ts";
