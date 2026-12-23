@@ -151,6 +151,11 @@ export interface EngineOptions {
   readonly concurrency?: number;
   readonly workflowConcurrency?: number;
   readonly stepConcurrency?: number;
+  /**
+   * Caps the steps started from the engine's queue per period (see `RateLimitRule`).
+   *
+   * @experimental
+   */
   readonly queueRateLimit?: RateLimitRule;
   readonly pollIntervalMs?: number;
   readonly visibilityTimeoutMs?: number;
@@ -167,6 +172,8 @@ export interface EngineOptions {
    * `DequeueFeatures`); each defaults to on. A feature left off costs the
    * dequeue none of its joins. `stickiness` follows `stickyRouting` when only
    * one of them is given, and the two must agree when both are.
+   *
+   * @experimental
    */
   readonly dequeueFeatures?: Partial<DequeueFeatures>;
   readonly workerHeartbeatMs?: number;
@@ -177,6 +184,8 @@ export interface EngineOptions {
    * Whether the engine also runs batch operations (the built-in
    * `BATCH_WORKFLOW_TYPE` workflow and its steps, see
    * `createBatchOperationDefinitions`). Defaults to `true`.
+   *
+   * @experimental
    */
   readonly batchOperations?: boolean;
   readonly leaderElection?: boolean;
