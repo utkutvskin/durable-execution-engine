@@ -1429,3 +1429,18 @@ Rejected: throwing the `NonDeterminismError` from the live session itself, which
 Rejected: tagging the internals `@internal` in the one entry point, which leaves them in the completions of every editor and one import away; a separate `@dee/internal` package, which would add a ninth package to release for the same code; treating `@experimental` as API Extractor's `@beta` release tag, which would need `@public` written on every other export.
 
 **Consequence:** 194 stable declarations instead of 810 (core 150, worker 21, API 18, UI 3, CLI 2) and 22 experimental ones, all in core. This breaks an application that imports a moved name from the root: it imports the same name from `/internal`, or uses the engine, the HTTP API or `wf` instead. The release notes of 0.3.0 have to list it as breaking. `test/tooling/stable-surface.test.ts` fails when a report names an internal or unexported type, when a stable type uses an experimental one outside a tagged member, when an export of a frozen module has no tag, when a name is in both entry points and when an example or the README imports from `/internal`. The two entry points load the same modules, so an error class or a registry is the same object through either.
+
+## ADR-0093: lint warns about a function above 150 lines and fails above 300
+
+**Context:** review finding R12 (`docs/REVIEW-0.2.md`) says the factories of the engine are too long to hold in the head: `createReplayContext` had 635 lines, `createRoutes` 609, `createRunService` 530, and lint had no limit. Day 83 split every function above 300 lines outside the tests, eleven of them, without changing behavior. Without a limit they would grow back.
+
+**Decision:**
+
+- `eslint-rules/function-length.ts` holds two rules over the same count (first to last line, comments and blank lines included). `function-length/long-function` warns above 150 lines, `function-length/oversized-function` fails above 300. There are two because ESLint gives a rule one severity.
+- They apply to every linted file, tests included. Only the callback of a `describe` block is left out: it is a list of tests, not a function a reader follows from top to bottom, and each test and helper inside it is measured on its own. Twenty-one such callbacks have more than 300 lines.
+- `pnpm run lint` no longer passes `--max-warnings 0`, because a warning that fails is not a warning. So that nothing else gets weaker, `no-console` and an unused disable directive are errors now, and `verify-script.test.ts` fails when any other rule is set to warn.
+- A factory is split along what its parts own. The parts are functions that take their dependencies, in files next to the factory: the replay context over one `ReplayState` with a `HistoryFeed`, the run service over a `ReadRouter`, the http handler over an `AuthGate`, run streams and operational endpoints, the worker over its `RunningTasks`. The factory composes them, and every exported one keeps its signature.
+
+Rejected: ESLint's own `max-lines-per-function`, which would need to be registered a second time through a deprecated API for the second severity and cannot leave out `describe`; keeping `--max-warnings` at the present count, which fails the next function of 151 lines; exempting test files as a whole, which would let a single test or helper grow without a limit.
+
+**Consequence:** no function outside a `describe` callback is above 300 lines, and 24 are between 150 and 300; lint lists them on every run. The files moved, so `routes.ts`, `run-service.ts`, `decision-loop.ts` and `server.ts` are now short and older ADRs that name them describe code that may sit in a file beside them.
