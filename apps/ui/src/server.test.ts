@@ -61,6 +61,7 @@ describe("ui handler", () => {
       "main.js",
       "app.js",
       "api.js",
+      "run-forms.js",
       "run-view.js",
       "runs-view.js",
       "dead-letters-view.js",
