@@ -3,6 +3,7 @@ import { defineConfig } from "eslint/config";
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import eslintConfigPrettier from "eslint-config-prettier";
+import functionLength from "./eslint-rules/function-length.ts";
 
 export default defineConfig(
   {
@@ -21,6 +22,10 @@ export default defineConfig(
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
   {
+    linterOptions: {
+      reportUnusedDisableDirectives: "error",
+    },
+    plugins: { "function-length": functionLength },
     languageOptions: {
       parserOptions: {
         projectService: {
@@ -36,7 +41,9 @@ export default defineConfig(
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
-      "no-console": "warn",
+      "no-console": "error",
+      "function-length/long-function": "warn",
+      "function-length/oversized-function": "error",
     },
   },
   {

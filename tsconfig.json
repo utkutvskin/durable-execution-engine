@@ -7,5 +7,5 @@
     "incremental": false,
     "noEmit": true
   },
-  "include": ["test/**/*.ts", "vitest.config.ts"]
+  "include": ["test/**/*.ts", "eslint-rules/**/*.ts", "vitest.config.ts"]
 }

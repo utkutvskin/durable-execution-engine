@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { ESLint, type Linter } from "eslint";
 import { describe, expect, it } from "vitest";
 
 interface RootPackageJson {
@@ -26,8 +28,17 @@ describe("root package.json", () => {
     expect(testIndex).toBeGreaterThan(typecheckIndex);
   });
 
-  it("fails lint on a warning, not only on an error", () => {
-    expect(rootPackageJson.scripts["lint"]).toBe("eslint . --max-warnings 0");
+  it("lets lint pass with a warning only from the function length rule", async () => {
+    expect(rootPackageJson.scripts["lint"]).toBe("eslint .");
+    const eslint = new ESLint({ cwd: fileURLToPath(new URL("../../", import.meta.url)) });
+    for (const file of ["packages/core/src/index.ts", "packages/core/src/index.test.ts"]) {
+      const config = (await eslint.calculateConfigForFile(file)) as Linter.Config;
+      const warnings = Object.entries(config.rules ?? {})
+        .filter(([, entry]) => Array.isArray(entry) && entry[0] === 1)
+        .map(([name]) => name);
+      expect(warnings).toEqual(["function-length/long-function"]);
+      expect(config.linterOptions?.reportUnusedDisableDirectives).toBe(2);
+    }
   });
 
   it("checks formatting before anything else in verify", () => {
