@@ -56,9 +56,57 @@ export interface LiveSession {
   advance(history: readonly WorkflowEvent[], triggeredAt?: Date): Promise<LiveAdvance>;
 }
 
+type Attempt<TValue> = (
+  resolve: (value: TValue) => void,
+  reject: (reason: Error) => void,
+) => boolean;
+
 interface Waiter {
   readonly key: string;
   tryResolve(): boolean;
+}
+
+interface Waiters {
+  notify(key: string): boolean;
+  waitFor<TValue>(key: string, attempt: Attempt<TValue>): Promise<TValue>;
+}
+
+function createWaiters(): Waiters {
+  const waiters = new Map<string, Waiter[]>();
+
+  function register(waiter: Waiter): void {
+    if (waiter.tryResolve()) {
+      return;
+    }
+    const existing = waiters.get(waiter.key);
+    if (existing === undefined) {
+      waiters.set(waiter.key, [waiter]);
+    } else {
+      existing.push(waiter);
+    }
+  }
+
+  function notify(key: string): boolean {
+    const pending = waiters.get(key);
+    if (pending === undefined) {
+      return false;
+    }
+    const remaining = pending.filter((waiter) => !waiter.tryResolve());
+    if (remaining.length === 0) {
+      waiters.delete(key);
+    } else {
+      waiters.set(key, remaining);
+    }
+    return remaining.length < pending.length;
+  }
+
+  function waitFor<TValue>(key: string, attempt: Attempt<TValue>): Promise<TValue> {
+    return new Promise<TValue>((resolve, reject) => {
+      register({ key, tryResolve: () => attempt(resolve, reject) });
+    });
+  }
+
+  return { notify, waitFor };
 }
 
 function isSupportedEvent(event: WorkflowEvent): boolean {
@@ -101,7 +149,7 @@ export function createLiveSession<TInput, TResult>(
   const firedTimers = new Set<string>();
   const signals = new Map<string, unknown[]>();
   const signalConsumption = new Map<string, number>();
-  const waiters = new Map<string, Waiter[]>();
+  const waiters = createWaiters();
   const queryHandlers = new Map<string, QueryHandler>();
   const recordedTimes: string[] = [];
   let triggeredAt: Date | undefined;
@@ -121,32 +169,6 @@ export function createLiveSession<TInput, TResult>(
     | { readonly outcome: "failed"; readonly error: Error }
     | undefined;
 
-  function register(waiter: Waiter): void {
-    if (waiter.tryResolve()) {
-      return;
-    }
-    const existing = waiters.get(waiter.key);
-    if (existing === undefined) {
-      waiters.set(waiter.key, [waiter]);
-    } else {
-      existing.push(waiter);
-    }
-  }
-
-  function notify(key: string): boolean {
-    const pending = waiters.get(key);
-    if (pending === undefined) {
-      return false;
-    }
-    const remaining = pending.filter((waiter) => !waiter.tryResolve());
-    if (remaining.length === 0) {
-      waiters.delete(key);
-    } else {
-      waiters.set(key, remaining);
-    }
-    return remaining.length < pending.length;
-  }
-
   function index(event: WorkflowEvent): void {
     history.push(event);
     const command = recordedCommandOf(event);
@@ -163,28 +185,19 @@ export function createLiveSession<TInput, TResult>(
       case "step_completed":
       case "step_failed":
         finishedSteps.set(event.stepId, event);
-        return notify(`step:${event.stepId}`);
+        return waiters.notify(`step:${event.stepId}`);
       case "timer_fired":
         firedTimers.add(event.timerId);
-        return notify(`timer:${event.timerId}`);
+        return waiters.notify(`timer:${event.timerId}`);
       case "signal_received": {
         const list = signals.get(event.signalName) ?? [];
         list.push(event.payload);
         signals.set(event.signalName, list);
-        return notify(`signal:${event.signalName}`);
+        return waiters.notify(`signal:${event.signalName}`);
       }
       default:
         return false;
     }
-  }
-
-  function pendingPromise<TValue>(
-    key: string,
-    attempt: (resolve: (value: TValue) => void, reject: (reason: Error) => void) => boolean,
-  ): Promise<TValue> {
-    return new Promise<TValue>((resolve, reject) => {
-      register({ key, tryResolve: () => attempt(resolve, reject) });
-    });
   }
 
   function flagUnsupported<TValue>(): Promise<TValue> {
@@ -225,7 +238,7 @@ export function createLiveSession<TInput, TResult>(
       if (!recorded) {
         commands.push({ type: "schedule_step", stepId, stepType, input: stepInput });
       }
-      return pendingPromise<TResult>(`step:${stepId}`, (resolve, reject) => {
+      return waiters.waitFor<TResult>(`step:${stepId}`, (resolve, reject) => {
         const done = finishedSteps.get(stepId);
         if (done?.type === "step_completed") {
           resolve(done.result as TResult);
@@ -253,7 +266,7 @@ export function createLiveSession<TInput, TResult>(
         ).toISOString();
         commands.push({ type: "start_timer", timerId, fireAt, durationMs });
       }
-      return pendingPromise<undefined>(`timer:${timerId}`, (resolve) => {
+      return waiters.waitFor<undefined>(`timer:${timerId}`, (resolve) => {
         if (!firedTimers.has(timerId)) {
           return false;
         }
@@ -265,7 +278,7 @@ export function createLiveSession<TInput, TResult>(
       const signalName = signalNameOf(signal);
       const index = signalConsumption.get(signalName) ?? 0;
       signalConsumption.set(signalName, index + 1);
-      return pendingPromise<TPayload>(`signal:${signalName}`, (resolve) => {
+      return waiters.waitFor<TPayload>(`signal:${signalName}`, (resolve) => {
         const list = signals.get(signalName) ?? [];
         if (index >= list.length) {
           return false;
