@@ -10,7 +10,7 @@ const DIRECT_PENDING_MOVE = /\bset\s+state\s*=\s*'PENDING'/i;
 const FRESH_RUN_CREATORS = [
   "packages/core/src/children/child-runs.ts",
   "packages/core/src/continuation/continued-run.ts",
-  "packages/core/src/schedules/schedule-manager.ts",
+  "packages/core/src/schedules/schedule-triggers.ts",
 ];
 
 const FRESH_RUN_FUNCTIONS = ["insert_run"];
