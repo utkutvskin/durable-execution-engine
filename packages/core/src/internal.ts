@@ -64,7 +64,8 @@ export type {
   WaitForEventCommand,
   StartChildCommand,
 } from "./workflow/commands.ts";
-export { runDecisionLoop, replayHistory, DEFAULT_MAX_CHILDREN } from "./workflow/decision-loop.ts";
+export { runDecisionLoop, replayHistory } from "./workflow/decision-loop.ts";
+export { DEFAULT_MAX_CHILDREN } from "./workflow/replay-work.ts";
 export type {
   DecisionLoopOptions,
   DecisionResult,

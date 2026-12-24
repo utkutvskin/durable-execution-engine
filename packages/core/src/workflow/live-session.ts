@@ -2,14 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { WorkflowEvent } from "../event-store/events.ts";
 import type { WorkflowCommand } from "./commands.ts";
 import type { QueryHandler, WorkflowContext, WorkflowHandler } from "./context.ts";
-import {
-  drainToQuiescence,
-  isIntegrityError,
-  reconstructError,
-  toError,
-  type DecisionLoopOptions,
-  type DecisionResult,
-} from "./decision-loop.ts";
+import type { DecisionLoopOptions, DecisionResult } from "./decision-loop.ts";
 import { queryNameOf, signalNameOf, stepTypeOf } from "./define-signal.ts";
 import { toRecordedError } from "./error-serialization.ts";
 import { StepFailedError, sleepDurationError } from "./errors.ts";
@@ -21,6 +14,12 @@ import {
   type CommandShape,
 } from "./command-matcher.ts";
 import { createContextValues } from "./context-values.ts";
+import {
+  drainToQuiescence,
+  isIntegrityError,
+  reconstructError,
+  toError,
+} from "./replay-support.ts";
 import { guardAgainstForbiddenApis, runUnguarded } from "./sandbox.ts";
 
 /**
