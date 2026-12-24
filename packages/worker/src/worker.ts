@@ -1,14 +1,8 @@
 import type { LeasedTask, TaskQueue, TaskType } from "@dee/core/internal";
 import type { WorkerIdentity } from "./identity.ts";
-import {
-  LeaseLostError,
-  ParkTaskError,
-  ShutdownTimeoutError,
-  TaskReleasedError,
-  ZombieAttemptError,
-} from "./errors.ts";
-import { createLeaseBatcher } from "./lease-batcher.ts";
-import { systemTimers, type Timers } from "./timers.ts";
+import type { Timers } from "./timers.ts";
+import { resolveOptions } from "./worker-config.ts";
+import { createRunningTasks } from "./running-tasks.ts";
 
 /**
  * What a task handler receives besides the task. `signal` aborts when the
@@ -189,128 +183,6 @@ interface LeasedBatch {
   readonly requestedAt: number;
 }
 
-interface RunningTask {
-  readonly task: LeasedTask;
-  readonly controller: AbortController;
-  heartbeat: unknown;
-  leaseConfirmedAt: number;
-  finished: boolean;
-  dropped: boolean;
-  settled: boolean;
-  settledByHandler: boolean;
-  done: Promise<void>;
-}
-
-interface ResolvedOptions {
-  readonly queue: TaskQueue;
-  readonly queueName: string;
-  readonly handler: TaskHandler;
-  readonly concurrency: number;
-  readonly pollIntervalMs: number;
-  readonly maxPollIntervalMs: number;
-  readonly visibilityTimeoutMs: number;
-  readonly heartbeatIntervalMs: number;
-  readonly shutdownTimeoutMs: number;
-  readonly abortGraceMs: number;
-  readonly nackDelayMs: number;
-  readonly nackBackoff: NackBackoff | undefined;
-  readonly maxHandlerAttempts: number;
-  readonly timers: Timers;
-  readonly identity: WorkerIdentity | undefined;
-  readonly stickyRouting: boolean;
-  readonly taskTypes: readonly TaskType[] | undefined;
-  readonly pollBudget: ((free: number) => Promise<number>) | undefined;
-  readonly onTaskSettled: ((settled: SettledTask) => void) | undefined;
-  readonly clock: { now(): Date };
-  readonly onError: (error: unknown) => void;
-}
-
-function unref(handle: unknown): void {
-  if (typeof handle === "object" && handle !== null && "unref" in handle) {
-    (handle as { unref?: () => void }).unref?.();
-  }
-}
-
-function requirePositiveInteger(name: string, value: number): number {
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive integer, got ${String(value)}`);
-  }
-  return value;
-}
-
-function requireNonNegativeInteger(name: string, value: number): number {
-  if (!Number.isInteger(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative integer, got ${String(value)}`);
-  }
-  return value;
-}
-
-function resolveOptions(options: WorkerOptions): ResolvedOptions {
-  const pollIntervalMs = requirePositiveInteger("pollIntervalMs", options.pollIntervalMs ?? 1000);
-  const visibilityTimeoutMs = requirePositiveInteger(
-    "visibilityTimeoutMs",
-    options.visibilityTimeoutMs ?? 30_000,
-  );
-  const heartbeatIntervalMs = requirePositiveInteger(
-    "heartbeatIntervalMs",
-    options.heartbeatIntervalMs ?? Math.max(1, Math.floor(visibilityTimeoutMs / 3)),
-  );
-  if (heartbeatIntervalMs >= visibilityTimeoutMs) {
-    throw new RangeError(
-      `heartbeatIntervalMs (${String(heartbeatIntervalMs)}) must be shorter than visibilityTimeoutMs (${String(visibilityTimeoutMs)})`,
-    );
-  }
-  const maxPollIntervalMs = requirePositiveInteger(
-    "maxPollIntervalMs",
-    options.maxPollIntervalMs ?? pollIntervalMs * 10,
-  );
-  if (maxPollIntervalMs < pollIntervalMs) {
-    throw new RangeError("maxPollIntervalMs must not be shorter than pollIntervalMs");
-  }
-  return {
-    queue: options.queue,
-    queueName: options.queueName,
-    handler: options.handler,
-    concurrency: requirePositiveInteger("concurrency", options.concurrency ?? 1),
-    pollIntervalMs,
-    maxPollIntervalMs,
-    visibilityTimeoutMs,
-    heartbeatIntervalMs,
-    shutdownTimeoutMs: requirePositiveInteger(
-      "shutdownTimeoutMs",
-      options.shutdownTimeoutMs ?? 30_000,
-    ),
-    abortGraceMs: requireNonNegativeInteger("abortGraceMs", options.abortGraceMs ?? 1000),
-    nackDelayMs: requireNonNegativeInteger("nackDelayMs", options.nackDelayMs ?? 0),
-    nackBackoff:
-      options.nackBackoff === undefined
-        ? undefined
-        : {
-            initialMs: requirePositiveInteger(
-              "nackBackoff.initialMs",
-              options.nackBackoff.initialMs,
-            ),
-            maxMs: requirePositiveInteger("nackBackoff.maxMs", options.nackBackoff.maxMs),
-          },
-    maxHandlerAttempts: requirePositiveInteger(
-      "maxHandlerAttempts",
-      options.maxHandlerAttempts ?? 10,
-    ),
-    timers: options.timers ?? systemTimers,
-    identity: options.identity,
-    stickyRouting: options.stickyRouting ?? false,
-    taskTypes: options.taskTypes,
-    pollBudget: options.pollBudget,
-    onTaskSettled: options.onTaskSettled,
-    clock: options.clock ?? { now: () => new Date() },
-    onError:
-      options.onError ??
-      ((): void => {
-        return;
-      }),
-  };
-}
-
 /**
  * Creates a `Worker` that polls `options.queueName`, runs up to
  * `concurrency` tasks at once through `options.handler`, and renews each
@@ -325,8 +197,9 @@ function resolveOptions(options: WorkerOptions): ResolvedOptions {
  */
 export function createWorker(options: WorkerOptions): Worker {
   const config = resolveOptions(options);
-  const leases = createLeaseBatcher(config.queue, config.visibilityTimeoutMs);
-  const inFlight = new Map<string, RunningTask>();
+  const running = createRunningTasks(config, () => {
+    wake?.();
+  });
   let state: "idle" | "running" | "stopping" | "stopped" = "idle";
   let loop: Promise<void> | undefined;
   let wake: (() => void) | undefined;
@@ -358,166 +231,6 @@ export function createWorker(options: WorkerOptions): Worker {
         handle = config.timers.setTimeout(done, delayMs);
       }
     });
-  }
-
-  function release(running: RunningTask): void {
-    if (inFlight.get(running.task.id) !== running) {
-      return;
-    }
-    inFlight.delete(running.task.id);
-    wake?.();
-  }
-
-  function whenStillRunning(running: RunningTask, delayMs: number, action: () => void): void {
-    const handle = config.timers.setTimeout(
-      () => {
-        if (!running.settled) {
-          action();
-        }
-      },
-      Math.max(0, delayMs),
-    );
-    unref(handle);
-    void running.done.then(() => {
-      config.timers.clearTimeout(handle);
-    });
-  }
-
-  function stopHeartbeat(running: RunningTask): void {
-    running.finished = true;
-    if (running.heartbeat !== undefined) {
-      config.timers.clearTimeout(running.heartbeat);
-      running.heartbeat = undefined;
-    }
-  }
-
-  async function beat(running: RunningTask): Promise<void> {
-    running.heartbeat = undefined;
-    const sentAt = config.clock.now().getTime();
-    let leaseHeld: boolean;
-    try {
-      leaseHeld = await leases.extend({
-        taskId: running.task.id,
-        leaseToken: running.task.leaseToken,
-      });
-      if (leaseHeld) {
-        running.leaseConfirmedAt = sentAt;
-      }
-    } catch (error) {
-      config.onError(error);
-      leaseHeld =
-        config.clock.now().getTime() - running.leaseConfirmedAt < config.visibilityTimeoutMs;
-    }
-    if (running.finished) {
-      return;
-    }
-    if (!leaseHeld) {
-      running.finished = true;
-      running.controller.abort(new LeaseLostError(running.task.id));
-      whenStillRunning(running, config.abortGraceMs, () => {
-        release(running);
-        config.onError(new ZombieAttemptError(running.task.id));
-      });
-      return;
-    }
-    scheduleHeartbeat(running);
-  }
-
-  function scheduleHeartbeat(running: RunningTask): void {
-    running.heartbeat = config.timers.setTimeout(() => {
-      void beat(running);
-    }, config.heartbeatIntervalMs);
-  }
-
-  async function settleFailure(running: RunningTask, error: unknown): Promise<void> {
-    const { task } = running;
-    if (error instanceof ParkTaskError) {
-      await config.queue.quarantine(task.id, task.leaseToken, error.message);
-      return;
-    }
-    if (task.attempts >= config.maxHandlerAttempts) {
-      const message = error instanceof Error ? error.message : String(error);
-      await config.queue.quarantine(
-        task.id,
-        task.leaseToken,
-        `handler failed ${String(task.attempts)} times: ${message}`,
-      );
-      return;
-    }
-    const delayMs =
-      config.nackBackoff === undefined
-        ? config.nackDelayMs
-        : nackDelayFor(task.attempts, config.nackBackoff);
-    await config.queue.nack(task.id, task.leaseToken, delayMs);
-  }
-
-  async function settle(
-    running: RunningTask,
-    failure: { readonly error: unknown } | undefined,
-  ): Promise<void> {
-    const failed = failure !== undefined;
-    const leaseLost = running.controller.signal.aborted;
-    stopHeartbeat(running);
-    if (running.dropped || leaseLost || failure?.error instanceof TaskReleasedError) {
-      return;
-    }
-    try {
-      if (failure !== undefined) {
-        await settleFailure(running, failure.error);
-      } else if (!running.settledByHandler) {
-        await leases.ack({ taskId: running.task.id, leaseToken: running.task.leaseToken });
-      }
-    } catch (error) {
-      config.onError(error);
-      return;
-    }
-    try {
-      config.onTaskSettled?.({
-        task: running.task,
-        outcome: failed ? "failed" : "completed",
-        latencySeconds: (config.clock.now().getTime() - running.task.visibleAt.getTime()) / 1000,
-      });
-    } catch (error) {
-      config.onError(error);
-    }
-  }
-
-  async function execute(running: RunningTask): Promise<void> {
-    let failure: { readonly error: unknown } | undefined;
-    try {
-      await config.handler(running.task, {
-        signal: running.controller.signal,
-        markSettled: () => {
-          running.settledByHandler = true;
-        },
-      });
-    } catch (error) {
-      failure = { error };
-      if (!(error instanceof TaskReleasedError)) {
-        config.onError(error);
-      }
-    }
-    running.settled = true;
-    await settle(running, failure);
-    release(running);
-  }
-
-  function launch(task: LeasedTask, requestedAt: number): RunningTask {
-    const running: RunningTask = {
-      task,
-      controller: new AbortController(),
-      heartbeat: undefined,
-      leaseConfirmedAt: requestedAt,
-      finished: false,
-      dropped: false,
-      settled: false,
-      settledByHandler: false,
-      done: Promise.resolve(),
-    };
-    inFlight.set(task.id, running);
-    scheduleHeartbeat(running);
-    running.done = execute(running);
-    return running;
   }
 
   async function releaseUnstarted(tasks: readonly LeasedTask[]): Promise<void> {
@@ -571,7 +284,7 @@ export function createWorker(options: WorkerOptions): Worker {
   }
 
   function dequeueFree(): Promise<LeasedBatch> {
-    const next = dequeuing.then(() => dequeueBatch(config.concurrency - inFlight.size));
+    const next = dequeuing.then(() => dequeueBatch(config.concurrency - running.size));
     dequeuing = next;
     return next;
   }
@@ -582,7 +295,7 @@ export function createWorker(options: WorkerOptions): Worker {
 
   async function pollLoop(): Promise<void> {
     while (isRunning()) {
-      const free = config.concurrency - inFlight.size;
+      const free = config.concurrency - running.size;
       if (free <= 0) {
         await waitForWake();
         continue;
@@ -595,7 +308,7 @@ export function createWorker(options: WorkerOptions): Worker {
       if (tasks.length > 0) {
         pollDelay = config.pollIntervalMs;
         tasks.forEach((task) => {
-          launch(task, requestedAt);
+          running.launch(task, requestedAt);
         });
         continue;
       }
@@ -605,61 +318,30 @@ export function createWorker(options: WorkerOptions): Worker {
     }
   }
 
-  async function settledWithin(work: Promise<void>, graceMs: number): Promise<boolean> {
-    let deadline: unknown;
-    const elapsed = new Promise<false>((resolve) => {
-      deadline = config.timers.setTimeout(() => {
-        resolve(false);
-      }, graceMs);
-    });
-    const settled = await Promise.race([work.then(() => true as const), elapsed]);
-    config.timers.clearTimeout(deadline);
-    return settled;
-  }
-
-  async function drop(running: RunningTask): Promise<void> {
-    running.dropped = true;
-    stopHeartbeat(running);
-    running.controller.abort(new ShutdownTimeoutError(running.task.id));
-    if (await settledWithin(running.done, config.abortGraceMs)) {
-      try {
-        await config.queue.nack(running.task.id, running.task.leaseToken);
-      } catch (error) {
-        config.onError(error);
-      }
-    } else {
-      const leaseEndsAt = running.leaseConfirmedAt + config.visibilityTimeoutMs;
-      whenStillRunning(running, leaseEndsAt - config.clock.now().getTime(), () => {
-        config.onError(new ZombieAttemptError(running.task.id));
-      });
-    }
-    release(running);
-  }
-
   async function shutDown(): Promise<StopResult> {
     state = "stopping";
     wake?.();
     await loop;
-    const running = [...inFlight.values()];
+    const unfinished = running.list();
     let deadline: unknown;
     const timeout = new Promise<"timeout">((resolve) => {
       deadline = config.timers.setTimeout(() => {
         resolve("timeout");
       }, config.shutdownTimeoutMs);
     });
-    const finished = Promise.all(running.map((entry) => entry.done)).then(
+    const finished = Promise.all(unfinished.map((entry) => entry.done)).then(
       () => "finished" as const,
     );
     const outcome = await Promise.race([finished, timeout]);
     config.timers.clearTimeout(deadline);
     let dropped = 0;
     if (outcome === "timeout") {
-      const stragglers = running.filter((entry) => inFlight.has(entry.task.id));
+      const stragglers = unfinished.filter((entry) => running.holds(entry));
       dropped = stragglers.length;
-      await Promise.all(stragglers.map(drop));
+      await Promise.all(stragglers.map((entry) => running.drop(entry)));
     }
     state = "stopped";
-    return { completed: running.length - dropped, dropped };
+    return { completed: unfinished.length - dropped, dropped };
   }
 
   return {
@@ -697,13 +379,13 @@ export function createWorker(options: WorkerOptions): Worker {
         await releaseUnstarted(tasks);
         return 0;
       }
-      const launched = tasks.map((task) => launch(task, requestedAt));
-      await Promise.all(launched.map((running) => running.done));
+      const launched = tasks.map((task) => running.launch(task, requestedAt));
+      await Promise.all(launched.map((entry) => entry.done));
       return launched.length;
     },
 
     get activeCount(): number {
-      return inFlight.size;
+      return running.size;
     },
   };
 }
