@@ -28,18 +28,14 @@ import {
   createStepTaskProcessor,
   createStickyDecider,
   createSharedRateLimiter,
-  deferLeasedTask,
   enqueueStepTaskOnClient,
   isTerminalState,
-  requeueWithConcurrency,
   resolveConcurrency,
-  resolveRateLimitBucket,
   type DecisionStickyClaim,
   type EventStore,
   type LeasedTask,
   type LiveSession,
   type SharedRateLimiter,
-  type ResolvedConcurrency,
   type RunState,
   type StickyRouter,
   type StickyDecider,
@@ -48,8 +44,9 @@ import {
   type WorkflowEvent,
   type WaitingOn,
 } from "@dee/core/internal";
-import { ParkTaskError, TaskReleasedError } from "../errors.ts";
+import { ParkTaskError } from "../errors.ts";
 import type { TaskContext, TaskHandler } from "../worker.ts";
+import { createTaskAdmission } from "./task-admission.ts";
 
 /**
  * A workflow definition of any input and result type, as the engine accepts
@@ -138,19 +135,6 @@ interface RunRow {
   concurrency_key: string | null;
 }
 
-interface StepPayload {
-  readonly stepType: string;
-  readonly input: unknown;
-}
-
-function readStepPayload(payload: unknown, codec: PayloadCodec): StepPayload | undefined {
-  if (typeof payload !== "object" || payload === null) {
-    return undefined;
-  }
-  const { stepType, input } = payload as { stepType?: unknown; input?: unknown };
-  return typeof stepType === "string" ? { stepType, input: codec.decode(input) } : undefined;
-}
-
 const DEFAULT_MAX_CACHED_RUNS = 1000;
 const DEFAULT_STICKY_TIMEOUT_MS = 60_000;
 
@@ -223,11 +207,19 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     databaseTime: options.clock === undefined,
     ...(options.tracing === undefined ? {} : { tracing: options.tracing }),
   });
-  const rateLimiter = options.rateLimiter ?? createSharedRateLimiter(options.pool, { clock });
   const workflows = new Map(options.workflows.map((entry) => [entry.workflowType, entry]));
   const steps = new Map(
     options.steps.map((entry) => [entry.stepType, entry as unknown as StepDefinition]),
   );
+  const admission = createTaskAdmission({
+    pool: options.pool,
+    queueName: options.queueName,
+    steps,
+    clock,
+    payloadCodec,
+    rateLimiter: options.rateLimiter ?? createSharedRateLimiter(options.pool, { clock }),
+    queueRateLimit: options.queueRateLimit,
+  });
   const decider: StickyDecider = createStickyDecider({
     cache: createRunCache<LiveSession>({
       maxRuns: options.maxCachedRuns ?? DEFAULT_MAX_CACHED_RUNS,
@@ -378,7 +370,7 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
         definition.concurrency,
         started.input as never,
       );
-      await releaseWithConcurrency(task, { run: assigned });
+      await admission.releaseWithConcurrency(task, { run: assigned });
     }
     const { decision, source } = await decider.decide(
       task.runId,
@@ -431,80 +423,8 @@ export function createEngineTaskHandler(options: EngineTaskHandlerOptions): Task
     }
   }
 
-  async function releaseWithConcurrency(
-    task: LeasedTask,
-    keys: { readonly run?: ResolvedConcurrency; readonly step?: ResolvedConcurrency },
-  ): Promise<never> {
-    const released = await requeueWithConcurrency(
-      options.pool,
-      { taskId: task.id, runId: task.runId, leaseToken: task.leaseToken, ...keys },
-      { clock },
-    );
-    throw new TaskReleasedError(
-      task.id,
-      released ? "its concurrency key was recorded" : "its lease was lost",
-    );
-  }
-
-  async function assignStepConcurrency(task: LeasedTask): Promise<void> {
-    if (task.stepConcurrencyKey !== null) {
-      return;
-    }
-    const payload = readStepPayload(task.payload, payloadCodec);
-    const definition = payload === undefined ? undefined : steps.get(payload.stepType);
-    if (payload === undefined || definition?.concurrency === undefined) {
-      return;
-    }
-    const assigned = resolveConcurrency(
-      `step "${payload.stepType}"`,
-      definition.concurrency,
-      payload.input as never,
-    );
-    await releaseWithConcurrency(task, { step: assigned });
-  }
-
-  function stepRateLimits(task: LeasedTask): [string, RateLimitRule][] {
-    const payload = readStepPayload(task.payload, payloadCodec);
-    const definition = payload === undefined ? undefined : steps.get(payload.stepType);
-    const limits: [string, RateLimitRule][] = [];
-    if (payload !== undefined && definition?.rateLimit !== undefined) {
-      const bucket = resolveRateLimitBucket(
-        `step "${payload.stepType}"`,
-        `step:${payload.stepType}`,
-        definition.rateLimit,
-        payload.input as never,
-      );
-      limits.push([bucket, definition.rateLimit]);
-    }
-    if (options.queueRateLimit !== undefined) {
-      limits.push([`queue:${options.queueName}`, options.queueRateLimit]);
-    }
-    return limits;
-  }
-
-  async function takeStepRateLimits(task: LeasedTask): Promise<void> {
-    for (const [bucket, rule] of stepRateLimits(task)) {
-      const decision = await rateLimiter.take(bucket, rule);
-      if (!decision.allowed) {
-        const visibleAt = new Date(clock.now().getTime() + decision.retryAfterMs);
-        const released = await deferLeasedTask(
-          options.pool,
-          { taskId: task.id, leaseToken: task.leaseToken },
-          visibleAt,
-        );
-        throw new TaskReleasedError(
-          task.id,
-          released
-            ? `rate limit "${bucket}" is spent until ${visibleAt.toISOString()}`
-            : "its lease was lost",
-        );
-      }
-    }
-  }
-
   async function handleStepTask(task: LeasedTask, context: TaskContext): Promise<void> {
-    await assignStepConcurrency(task);
-    await takeStepRateLimits(task);
+    await admission.admitStep(task);
     const outcome = await processor.process(task, { signal: context.signal });
     if (outcome.status !== "lease_lost") {
       context.markSettled?.();
