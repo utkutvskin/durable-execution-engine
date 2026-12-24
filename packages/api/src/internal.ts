@@ -40,17 +40,19 @@ export type {
   ScheduleDescription,
   TriggerDescription,
 } from "./operations.ts";
-export { commonErrors, createRoutes, defineRoute, errorResponse, toErrorResult } from "./routes.ts";
+export { createRoutes } from "./routes.ts";
+export { toErrorResult } from "./routes/errors.ts";
+export type { ErrorResult } from "./routes/errors.ts";
+export { commonErrors, defineRoute, errorResponse } from "./routes/route.ts";
 export type {
   AuditDescription,
   AuditSpec,
-  ErrorResult,
   RawRequest,
   ResponseSpec,
   Route,
   RouteDefinition,
   RouteResult,
-} from "./routes.ts";
+} from "./routes/route.ts";
 export {
   DeadLetterNotFoundError,
   IdempotencyConflictError,

@@ -26,14 +26,9 @@ import {
 } from "@dee/core";
 import { METRICS_CONTENT_TYPE, resolveCorrelationId, withCorrelationId } from "@dee/core/internal";
 import { createQuotaGuard, type QuotaGuard, type RequestKind } from "./quota-guard.ts";
-import {
-  createRoutes,
-  toErrorResult,
-  type ErrorResult,
-  type RawRequest,
-  type Route,
-  type RouteResult,
-} from "./routes.ts";
+import { createRoutes } from "./routes.ts";
+import { toErrorResult, type ErrorResult } from "./routes/errors.ts";
+import type { RawRequest, Route, RouteResult } from "./routes/route.ts";
 import { createRunService, type RunService } from "./run-service.ts";
 
 /**

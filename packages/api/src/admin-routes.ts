@@ -9,7 +9,7 @@ import {
   type RawRequest,
   type Route,
   type RouteResult,
-} from "./routes.ts";
+} from "./routes/route.ts";
 
 const NAMESPACE_NAME = /^[A-Za-z0-9][\w.-]{0,62}$/;
 
