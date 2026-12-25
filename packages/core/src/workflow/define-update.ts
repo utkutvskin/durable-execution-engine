@@ -80,16 +80,19 @@ export class UpdateRejectedError extends Error {
 }
 
 /**
- * Declares an update named `updateName`: a validated, synchronous write
- * into a running workflow that returns a result. Register it from the
- * workflow function with `ctx.setUpdateHandler(definition)`; the latest
- * registration of a name wins. Without a `spec` it names the update only,
- * and the workflow gives the handler with `ctx.setUpdateHandler(update,
- * spec)`.
+ * Names an update without its handler, for a definition the workflow and its
+ * callers share. The workflow gives the handler with
+ * `ctx.setUpdateHandler(update, spec)`.
  */
 export function defineUpdate<TArgument = unknown, TResult = unknown>(
   updateName: string,
 ): UpdateReference<TArgument, TResult>;
+/**
+ * Declares an update named `updateName`: a validated, synchronous write
+ * into a running workflow that returns a result. Register it from the
+ * workflow function with `ctx.setUpdateHandler(definition)`; the latest
+ * registration of a name wins.
+ */
 export function defineUpdate<TArgument = unknown, TResult = unknown>(
   updateName: string,
   spec: UpdateSpec<TArgument, TResult>,
