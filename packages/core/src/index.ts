@@ -98,6 +98,7 @@ export { defineUpdate } from "./workflow/define-update.ts";
 export type {
   UpdateDefinition,
   UpdateHandler,
+  UpdateReference,
   UpdateSpec,
   UpdateValidator,
 } from "./workflow/define-update.ts";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowEvent } from "../event-store/events.ts";
 import { commandToEvent } from "./command-events.ts";
-import { runDecisionLoop } from "./decision-loop.ts";
+import { replayHistory, runDecisionLoop } from "./decision-loop.ts";
 import { defineUpdate, UnknownUpdateError } from "./define-update.ts";
 import { defineWorkflow } from "./define-workflow.ts";
 import { runQuery } from "./query.ts";
@@ -49,6 +49,50 @@ const started: WorkflowEvent = { type: "run_started", workflowType: "cart", inpu
 function accepted(updateId: string, updateName: string, argument: unknown): WorkflowEvent {
   return { type: "update_accepted", updateId, updateName, argument };
 }
+
+describe("an update declared without its handler", () => {
+  const rename = defineUpdate<{ readonly to: string }, string>("rename");
+  const document = defineWorkflow("document", async (ctx) => {
+    let name = "draft";
+    ctx.setQueryHandler("name", () => name);
+    ctx.setUpdateHandler(rename, {
+      validate: ({ to }) => {
+        if (to === name) {
+          throw new Error(`the document is called ${name} already`);
+        }
+      },
+      handler: ({ to }) => {
+        const before = name;
+        name = to;
+        return before;
+      },
+    });
+    await ctx.waitForSignal("publish");
+    return name;
+  });
+
+  it("runs the handler the workflow registered for the reference", async () => {
+    const decision = await runDecisionLoop(
+      document.handler,
+      {},
+      [started, accepted("u-1", "rename", { to: "final" })],
+      sources,
+    );
+
+    expect(decision.commands).toEqual([
+      { type: "complete_update", updateId: "u-1", result: "draft" },
+    ]);
+  });
+
+  it("registers the validator with the handler", async () => {
+    const { updateHandlers } = await replayHistory(document.handler, {}, [started], sources);
+
+    expect(() => updateHandlers.get("rename")?.validate?.({ to: "draft" })).toThrow(
+      "the document is called draft already",
+    );
+    expect(() => updateHandlers.get("rename")?.validate?.({ to: "final" })).not.toThrow();
+  });
+});
 
 describe("updates in the decision loop", () => {
   it("runs the handler at the accepted position and records its result", async () => {
@@ -175,5 +219,6 @@ describe("updates in the decision loop", () => {
 
   it("refuses an empty update name", () => {
     expect(() => defineUpdate("", { handler: () => null })).toThrow("an update needs a name");
+    expect(() => defineUpdate("")).toThrow("an update needs a name");
   });
 });

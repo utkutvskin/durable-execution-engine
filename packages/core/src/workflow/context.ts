@@ -1,7 +1,7 @@
 import type { ParentClosePolicy } from "../event-store/events.ts";
 import type { QueryDefinition, SignalDefinition } from "./define-signal.ts";
 import type { StepDefinition } from "./define-step.ts";
-import type { UpdateDefinition } from "./define-update.ts";
+import type { UpdateDefinition, UpdateReference, UpdateSpec } from "./define-update.ts";
 import type { WorkflowDefinition } from "./workflow-registry.ts";
 import type { SearchAttributeUpsert } from "../visibility/search-attributes.ts";
 
@@ -157,6 +157,14 @@ export interface WorkflowContext {
    * and to the same state. The latest registration of a name wins.
    */
   setUpdateHandler<TArgument, TResult>(definition: UpdateDefinition<TArgument, TResult>): void;
+  /**
+   * Registers the handler, and the validator when there is one, of an update
+   * that `defineUpdate(name)` declared without them.
+   */
+  setUpdateHandler<TArgument, TResult>(
+    update: UpdateReference<TArgument, TResult>,
+    spec: UpdateSpec<TArgument, TResult>,
+  ): void;
   /**
    * Registers a compensation for work done so far. When the run is
    * cancelled, the compensations run one at a time in reverse registration

@@ -14,11 +14,27 @@ export type UpdateValidator<TArgument> = (argument: TArgument) => void;
 export type UpdateHandler<TArgument, TResult> = (argument: TArgument) => TResult | Promise<TResult>;
 
 /**
+ * An update by its name and types, without a handler: what
+ * `defineUpdate(name)` returns. A workflow registers a handler for it with
+ * `ctx.setUpdateHandler(update, spec)` and a caller names it to send the
+ * update, so both share one definition at module level while the handler
+ * closes over the state of the workflow. `argumentType` and `resultType` are
+ * type markers only and are never set.
+ */
+export interface UpdateReference<TArgument = unknown, TResult = unknown> {
+  readonly updateName: string;
+  readonly argumentType?: (argument: TArgument) => void;
+  readonly resultType?: TResult;
+}
+
+/**
  * An update a workflow accepts, as `defineUpdate` returns it and
  * `ctx.setUpdateHandler()` registers it.
  */
-export interface UpdateDefinition<TArgument = unknown, TResult = unknown> {
-  readonly updateName: string;
+export interface UpdateDefinition<TArgument = unknown, TResult = unknown> extends UpdateReference<
+  TArgument,
+  TResult
+> {
   readonly validate?: UpdateValidator<TArgument>;
   readonly handler: UpdateHandler<TArgument, TResult>;
 }
@@ -67,14 +83,26 @@ export class UpdateRejectedError extends Error {
  * Declares an update named `updateName`: a validated, synchronous write
  * into a running workflow that returns a result. Register it from the
  * workflow function with `ctx.setUpdateHandler(definition)`; the latest
- * registration of a name wins.
+ * registration of a name wins. Without a `spec` it names the update only,
+ * and the workflow gives the handler with `ctx.setUpdateHandler(update,
+ * spec)`.
  */
 export function defineUpdate<TArgument = unknown, TResult = unknown>(
   updateName: string,
+): UpdateReference<TArgument, TResult>;
+export function defineUpdate<TArgument = unknown, TResult = unknown>(
+  updateName: string,
   spec: UpdateSpec<TArgument, TResult>,
-): UpdateDefinition<TArgument, TResult> {
+): UpdateDefinition<TArgument, TResult>;
+export function defineUpdate<TArgument, TResult>(
+  updateName: string,
+  spec?: UpdateSpec<TArgument, TResult>,
+): UpdateReference<TArgument, TResult> | UpdateDefinition<TArgument, TResult> {
   if (updateName.length === 0) {
     throw new Error("an update needs a name");
+  }
+  if (spec === undefined) {
+    return { updateName };
   }
   return spec.validate === undefined
     ? { updateName, handler: spec.handler }

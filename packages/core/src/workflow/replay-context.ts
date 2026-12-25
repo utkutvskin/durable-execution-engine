@@ -1,4 +1,9 @@
-import type { UpdateDefinition } from "./define-update.ts";
+import {
+  defineUpdate,
+  type UpdateDefinition,
+  type UpdateReference,
+  type UpdateSpec,
+} from "./define-update.ts";
 import type { CarriedSignal } from "./commands.ts";
 import type {
   ChildOptions,
@@ -125,8 +130,12 @@ function buildContext(
     ): void {
       handlers.queries.set(queryNameOf(query), handler as QueryHandler);
     },
-    setUpdateHandler<TArgument, TResult>(definition: UpdateDefinition<TArgument, TResult>): void {
-      handlers.updates.set(definition.updateName, definition as UpdateDefinition);
+    setUpdateHandler<TArgument, TResult>(
+      update: UpdateReference<TArgument, TResult>,
+      spec?: UpdateSpec<TArgument, TResult>,
+    ): void {
+      const definition = spec === undefined ? update : defineUpdate(update.updateName, spec);
+      handlers.updates.set(update.updateName, definition as UpdateDefinition);
     },
     onCancel(handler: CompensationHandler): void {
       compensations.push(handler);
