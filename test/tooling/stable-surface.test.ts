@@ -172,6 +172,7 @@ describe("the stable surface", () => {
     "examples/etl-pipeline/src/workflows.ts",
     "examples/etl-pipeline/src/steps.ts",
     "docs/EMBEDDING.md",
+    "docs/CLIENT.md",
     "docs/CLI.md",
     "README.md",
   ])("%s shows no internal entry point", (file) => {

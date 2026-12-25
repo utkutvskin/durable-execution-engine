@@ -21,6 +21,7 @@ What you get in v0.2.0: steps with retries, a dead letter queue, heartbeats and 
 | `packages/core`   | event store, replay engine, workflow dsl     |
 | `packages/worker` | poll loop, lease renewal, crash recovery     |
 | `packages/api`    | rest endpoints, scoped keys, quotas, audit   |
+| `packages/client` | typed run handles over the HTTP API          |
 | `packages/cli`    | the `wf` command line (`wf dev`, `wf serve`) |
 | `apps/ui`         | run explorer web ui                          |
 | `examples`        | hello, a payment saga and an etl pipeline    |
@@ -119,6 +120,7 @@ Start here:
 - `docs/UPGRADING.md` — upgrading from 0.1 to 0.2 with open runs, and the test that proves it.
 - `docs/RELEASING.md` — how a tag becomes a release, and the one-time steps for npm and GHCR.
 - `docs/API.md` — the HTTP API reference, authentication, idempotent start, quotas and the OpenAPI document (`/openapi.json`).
+- `docs/CLIENT.md` — starting runs and talking to them from a TypeScript program with typed handles.
 - `docs/CLI.md` — the `wf` command line.
 - `docs/STABILITY.md` — what the project promises not to break, the event format version, deprecation, and how to replay exported histories against new workflow code.
 - `docs/EXAMPLES.md` — the payment saga, the etl pipeline and the outbox.
