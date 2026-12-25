@@ -1,4 +1,5 @@
-import { createApiCall, type ApiClientOptions } from "./run-client.ts";
+import { createApiCall } from "@dee/client/internal";
+import type { ApiClientOptions } from "./run-client.ts";
 
 /**
  * What a key may do: `read`, `operate` or `admin`.

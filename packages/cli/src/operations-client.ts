@@ -1,4 +1,5 @@
-import { createApiCall, type ApiClientOptions } from "./run-client.ts";
+import { createApiCall } from "@dee/client/internal";
+import type { ApiClientOptions } from "./run-client.ts";
 
 /**
  * What a pause or resume names: a run by id, a queue by name (the api's

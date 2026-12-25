@@ -1,4 +1,5 @@
-import { ApiError } from "./errors.ts";
+import type { ClientOptions } from "@dee/client";
+import { createApiCall, rateLimitWaitMs, systemSleep } from "@dee/client/internal";
 
 /**
  * A run as the api reports it.
@@ -119,109 +120,9 @@ export interface RunClient {
 }
 
 /**
- * Options for `createApiClient`. `fetch` defaults to the global one. `now`
- * and `sleep` default to the system clock and are replaced in tests.
+ * Options for `createApiClient`, the same as those of `@dee/client`.
  */
-export interface ApiClientOptions {
-  readonly baseUrl: string;
-  readonly apiKey: string;
-  readonly fetch?: typeof fetch;
-  readonly now?: () => number;
-  readonly sleep?: (ms: number) => Promise<void>;
-}
-
-interface ErrorBody {
-  readonly error?: { readonly code?: string; readonly message?: string };
-}
-
-const BODY_PREVIEW_CHARS = 120;
-const DEFAULT_RETRY_AFTER_MS = 1000;
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
-
-function retryAfterMs(response: Response, now: number): number | undefined {
-  const header = response.headers.get("retry-after");
-  if (header === null) {
-    return undefined;
-  }
-  if (/^\d+$/.test(header.trim())) {
-    return Number(header) * 1000;
-  }
-  const date = Date.parse(header);
-  return Number.isNaN(date) ? undefined : Math.max(0, date - now);
-}
-
-function preview(text: string): string {
-  const flat = text.replaceAll(/\s+/g, " ").trim();
-  return flat.length > BODY_PREVIEW_CHARS ? `${flat.slice(0, BODY_PREVIEW_CHARS)}...` : flat;
-}
-
-/**
- * Sends one request to the api and resolves with its parsed json body.
- */
-export type ApiCall = (
-  method: string,
-  path: string,
-  body?: unknown,
-  headers?: Record<string, string>,
-) => Promise<unknown>;
-
-/**
- * Creates the `ApiCall` every api client of the cli sends its requests
- * through: a bearer key on every request, and error answers turned into
- * `ApiError`s carrying the status, the api's error code and `Retry-After`.
- */
-export function createApiCall(options: ApiClientOptions): ApiCall {
-  const fetchImpl = options.fetch ?? fetch;
-  const base = options.baseUrl.replace(/\/+$/, "");
-  const now = options.now ?? Date.now;
-
-  return async function call(
-    method: string,
-    path: string,
-    body?: unknown,
-    headers: Record<string, string> = {},
-  ): Promise<unknown> {
-    const response = await fetchImpl(`${base}${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${options.apiKey}`,
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-        ...headers,
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const text = await response.text();
-    let parsed: unknown;
-    try {
-      parsed = text === "" ? undefined : JSON.parse(text);
-    } catch {
-      const detail = text === "" ? "" : `: ${preview(text)}`;
-      throw new ApiError(
-        response.status,
-        "invalid_response",
-        response.ok
-          ? `the api answered ${String(response.status)} with a body that is not json${detail}`
-          : `the api answered ${String(response.status)} without a json error body${detail}`,
-        retryAfterMs(response, now()),
-      );
-    }
-    if (!response.ok) {
-      const failure = (parsed ?? {}) as ErrorBody;
-      throw new ApiError(
-        response.status,
-        failure.error?.code ?? "unknown",
-        failure.error?.message ?? `the api answered ${String(response.status)}`,
-        retryAfterMs(response, now()),
-      );
-    }
-    return parsed;
-  };
-}
+export type ApiClientOptions = ClientOptions;
 
 /**
  * Creates a `RunClient` that talks to the http api at `baseUrl` with a
@@ -230,7 +131,7 @@ export function createApiCall(options: ApiClientOptions): ApiCall {
  */
 export function createApiClient(options: ApiClientOptions): RunClient {
   const now = options.now ?? Date.now;
-  const sleep = options.sleep ?? delay;
+  const sleep = options.sleep ?? systemSleep;
 
   const call = createApiCall(options);
 
@@ -332,10 +233,11 @@ export function createApiClient(options: ApiClientOptions): RunClient {
           }
           lastStatus = run.status;
         } catch (error) {
-          if (!(error instanceof ApiError) || error.status !== 429) {
+          const limitedMs = rateLimitWaitMs(error);
+          if (limitedMs === undefined) {
             throw error;
           }
-          waitMs = Math.max(pollMs, error.retryAfterMs ?? DEFAULT_RETRY_AFTER_MS);
+          waitMs = Math.max(pollMs, limitedMs);
         }
         const remaining = deadline - now();
         if (remaining <= 0) {

@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "@dee/api": "workspace:*",
+    "@dee/client": "workspace:*",
     "@dee/core": "workspace:*",
     "@dee/example-etl-pipeline": "workspace:*",
     "@dee/example-payment-saga": "workspace:*",

@@ -5,5 +5,5 @@
  * @packageDocumentation
  */
 
-export { createApiCall, rateLimitWaitMs } from "./api-call.ts";
+export { createApiCall, rateLimitWaitMs, systemSleep } from "./api-call.ts";
 export type { ApiCall } from "./api-call.ts";
