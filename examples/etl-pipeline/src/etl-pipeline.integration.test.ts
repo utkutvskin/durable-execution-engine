@@ -247,7 +247,6 @@ describe("etl pipeline", () => {
     const lines: string[] = [];
     const report = await demo.run({
       api: { baseUrl: current.environment.url, apiKey: current.environment.apiKey },
-      client: current.environment.client,
       schedules: current.environment.schedules,
       namespaceId: current.environment.namespaceId,
       log: (line) => lines.push(line),

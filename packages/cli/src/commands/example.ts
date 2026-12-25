@@ -56,7 +56,6 @@ export async function exampleCommand(
       try {
         const report = await demo.run({
           api: { baseUrl: environment.url, apiKey: environment.apiKey },
-          client: environment.client,
           schedules: environment.schedules,
           namespaceId: environment.namespaceId,
           log: io.stdout,

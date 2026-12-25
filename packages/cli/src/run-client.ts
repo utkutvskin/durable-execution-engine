@@ -85,7 +85,7 @@ export const MAX_LIST_LIMIT = 200;
 
 /**
  * What a program needs to drive runs of a namespace: the surface the cli
- * commands and the example demos share.
+ * commands share.
  */
 export interface RunClient {
   /** Starts a run and resolves with its id. A repeated `idempotencyKey` returns the first run. */
