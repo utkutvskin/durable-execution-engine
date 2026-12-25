@@ -1444,3 +1444,22 @@ Rejected: tagging the internals `@internal` in the one entry point, which leaves
 Rejected: ESLint's own `max-lines-per-function`, which would need to be registered a second time through a deprecated API for the second severity and cannot leave out `describe`; keeping `--max-warnings` at the present count, which fails the next function of 151 lines; exempting test files as a whole, which would let a single test or helper grow without a limit.
 
 **Consequence:** no function outside a `describe` callback is above 300 lines, and 24 are between 150 and 300; lint lists them on every run. The files moved, so `routes.ts`, `run-service.ts`, `decision-loop.ts` and `server.ts` are now short and older ADRs that name them describe code that may sit in a file beside them.
+
+## ADR-0094: a client package with run handles typed from the definitions
+
+**Context:** review finding R11 (`docs/REVIEW-0.2.md`) says an application has no typed way in. It called the HTTP API by hand, or used the `RunClient` of the cli, which is not exported and takes names and `unknown`. Signals, queries, steps and workflows had definitions that carry their types. An update had one too, but only together with its handler, and a handler that changes the state of a run is created inside the workflow function, where a caller cannot import it.
+
+**Decision:**
+
+- `@dee/client` is a package of its own. `createClient({ baseUrl, apiKey })` has `start(workflow, input, options)` and `handle(workflow, runId)`; both give a `RunHandle` with `result`, `signal`, `query`, `update`, `cancel` and `describe`. It speaks HTTP, so it works without database access, and imports only types from `@dee/core`, which a test checks.
+- `defineUpdate(name)` without a handler returns an `UpdateReference`, and `ctx.setUpdateHandler(reference, { validate, handler })` registers its handler, the way queries already work. `UpdateDefinition` extends it, so `defineUpdate(name, spec)` is unchanged and either form can be given to a handle.
+- A handle follows continue-as-new. `GET /v1/runs/{runId}` answers `continuedAsRunId` for a run that continued, so `result()` waits for the last run of the chain, a query goes to the current one, and an update or a cancellation refused with `run_closed` goes to the run that took over. An update that a run accepted and did not finish before it continued is reported as failed, never sent to the next run, because its handler may have run.
+- `update()` always sends an `updateId`, its own when the caller gives none, and repeats the request with it while the API answers `accepted`. Repeating is safe because the API records an id once per run.
+- `result()` resolves only for `COMPLETED` and rejects with `RunNotCompletedError` for any other end, so the resolved type is the return type of the workflow.
+- The cli sends its requests through `createApiCall` of `@dee/client/internal` instead of a copy. Its own untyped `RunClient` stays: its commands take names from the command line.
+- The bundled demos get the address and the key of the API (`DemoContext.api`) instead of a `DemoRunClient`, which is removed with `DemoRunSnapshot`, both experimental.
+- The start options leave out `priority`, `debounce` and `singleton`: they are frozen features (`docs/REVIEW-0.2.md`).
+
+Rejected: exporting the client from `@dee/api`, which would pull the server into every caller; a handle over `@dee/core` and a pool, which `startWorkflow` and its siblings cover for callers that need a transaction; reading the run stream in `result()`, because streams are limited per namespace (`E60.2`).
+
+**Consequence:** there are nine published packages, and the owner has to configure trusted publishing for `@dee/client` before the first release that contains it. `result()` returns a decoded payload as the API masks it (`E60.1`). Removing `DemoRunClient` and `DemoRunSnapshot` and adding `DemoContext.api` belong in the 0.3.0 notes.
