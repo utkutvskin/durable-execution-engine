@@ -170,6 +170,7 @@ describe("payment saga", () => {
     current = await startTestEnvironment({ workflows: [paymentSaga], steps: demoSteps });
     const lines: string[] = [];
     const report = await demo.run({
+      api: { baseUrl: current.environment.url, apiKey: current.environment.apiKey },
       client: current.environment.client,
       schedules: current.environment.schedules,
       namespaceId: current.environment.namespaceId,

@@ -34,11 +34,23 @@ export interface DemoRunClient {
 }
 
 /**
+ * Where a bundled example finds the api, and the key it uses: what
+ * `createClient` of `@dee/client` takes.
+ *
+ * @experimental
+ */
+export interface DemoApi {
+  readonly baseUrl: string;
+  readonly apiKey: string;
+}
+
+/**
  * What a bundled example's scenarios get to work with.
  *
  * @experimental
  */
 export interface DemoContext {
+  readonly api: DemoApi;
   readonly client: DemoRunClient;
   readonly schedules: ScheduleManager;
   readonly namespaceId: string;

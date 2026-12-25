@@ -169,5 +169,11 @@ export type {
   StartWorkflowInput,
   StartWorkflowResult,
 } from "./embedded/transactional.ts";
-export type { DemoContext, DemoReport, DemoRunClient, DemoRunSnapshot } from "./demo/demo-types.ts";
+export type {
+  DemoApi,
+  DemoContext,
+  DemoReport,
+  DemoRunClient,
+  DemoRunSnapshot,
+} from "./demo/demo-types.ts";
 export { InvalidPriorityError, PRIORITY_RANGE } from "./run/priority.ts";
