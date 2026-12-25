@@ -5,6 +5,7 @@ export const PACKAGE_DIRECTORIES = [
   "packages/core",
   "packages/worker",
   "packages/api",
+  "packages/client",
   "apps/ui",
   "examples/hello",
   "examples/payment-saga",

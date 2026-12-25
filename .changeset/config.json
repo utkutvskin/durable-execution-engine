@@ -7,6 +7,7 @@
       "@dee/core",
       "@dee/worker",
       "@dee/api",
+      "@dee/client",
       "@dee/ui",
       "@dee/example-hello",
       "@dee/example-payment-saga",

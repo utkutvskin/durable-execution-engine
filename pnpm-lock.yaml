@@ -116,6 +116,12 @@ importers:
         specifier: workspace:*
         version: link:../worker
 
+  packages/client:
+    dependencies:
+      '@dee/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/core:
     dependencies:
       '@opentelemetry/api':

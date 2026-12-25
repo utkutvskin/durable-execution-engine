@@ -11,6 +11,9 @@
       "path": "./packages/api/tsconfig.build.json"
     },
     {
+      "path": "./packages/client/tsconfig.build.json"
+    },
+    {
       "path": "./apps/ui/tsconfig.build.json"
     },
     {

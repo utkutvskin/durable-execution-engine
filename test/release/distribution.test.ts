@@ -8,6 +8,7 @@ const PACKAGES = [
   "packages/core",
   "packages/worker",
   "packages/api",
+  "packages/client",
   "apps/ui",
   "examples/hello",
   "examples/payment-saga",
@@ -15,7 +16,12 @@ const PACKAGES = [
   "packages/cli",
 ] as const;
 
-const WITH_INTERNAL_ENTRY: readonly string[] = ["packages/core", "packages/worker", "packages/api"];
+const WITH_INTERNAL_ENTRY: readonly string[] = [
+  "packages/core",
+  "packages/worker",
+  "packages/api",
+  "packages/client",
+];
 
 function entries(directory: string): readonly (readonly [string, string])[] {
   return WITH_INTERNAL_ENTRY.includes(directory)

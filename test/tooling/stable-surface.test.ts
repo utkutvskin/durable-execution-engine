@@ -5,8 +5,15 @@ import { reportFileName } from "../../scripts/api-report-lib.mjs";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 
-const COVERED = ["@dee/core", "@dee/worker", "@dee/api", "@dee/ui", "@dee/cli"] as const;
-const WITH_INTERNAL_ENTRY = ["core", "worker", "api"] as const;
+const COVERED = [
+  "@dee/core",
+  "@dee/worker",
+  "@dee/api",
+  "@dee/client",
+  "@dee/ui",
+  "@dee/cli",
+] as const;
+const WITH_INTERNAL_ENTRY = ["core", "worker", "api", "client"] as const;
 
 const FROZEN_MODULES = {
   priorities: "packages/core/src/run/priority.ts",
