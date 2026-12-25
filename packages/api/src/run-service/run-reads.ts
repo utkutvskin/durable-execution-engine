@@ -8,7 +8,14 @@ import type {
   HistoryEntry,
   RunService,
 } from "./contract.ts";
-import { type RunRow, RUN_COLUMNS, toSummary, toDescription, findRun } from "./run-rows.ts";
+import {
+  type RunRow,
+  RUN_COLUMNS,
+  toSummary,
+  toDescription,
+  findRun,
+  findSuccessor,
+} from "./run-rows.ts";
 import { pageSize, parseSequenceCursor, encodeCursor, decodeCursor } from "./paging.ts";
 import { runKey, namespaceKey, type ReadRouter } from "./read-router.ts";
 
@@ -76,13 +83,17 @@ export function createRunReads(
 > {
   return {
     async describeRun(namespaceId: string, runId: string): Promise<RunDescription> {
-      const { description, concurrency } = await router.readThrough(
+      const { description, concurrency, continuedAsRunId } = await router.readThrough(
         runKey(runId),
         async ({ db }) => {
           const row = await findRun(db, namespaceId, runId);
           return row === undefined
             ? undefined
-            : { description: toDescription(row), concurrency: await readRunConcurrency(db, runId) };
+            : {
+                description: toDescription(row),
+                concurrency: await readRunConcurrency(db, runId),
+                continuedAsRunId: await findSuccessor(db, row),
+              };
         },
         () => new RunNotFoundError(runId),
       );
@@ -91,6 +102,7 @@ export function createRunReads(
         ...description,
         ...(concurrency === undefined ? {} : { concurrency }),
         ...(paused.length === 0 ? {} : { paused }),
+        ...(continuedAsRunId === undefined ? {} : { continuedAsRunId }),
       };
     },
 

@@ -82,6 +82,29 @@ export async function findRun(
 }
 
 /**
+ * The run that took over from `row`, or undefined when it did not continue as new.
+ */
+export async function findSuccessor(
+  db: Pool,
+  row: Pick<RunRow, "id" | "status">,
+): Promise<string | undefined> {
+  if (row.status !== "CONTINUED_AS_NEW") {
+    return undefined;
+  }
+  const result = await db.query<{ id: string }>(
+    `select next.id
+     from workflow_runs run
+     join workflow_runs next
+       on next.first_run_id = run.first_run_id
+      and next.chain_index = run.chain_index + 1
+      and next.continued_from_run_id = run.id
+     where run.id = $1`,
+    [row.id],
+  );
+  return result.rows[0]?.id;
+}
+
+/**
  * Reads a run of the namespace; throws `RunNotFoundError` when it has none with this id.
  */
 export async function readRun(pool: Pool, namespaceId: string, runId: string): Promise<RunRow> {

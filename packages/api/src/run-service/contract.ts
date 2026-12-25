@@ -155,6 +155,8 @@ export interface RunDescription extends RunSummary {
   readonly concurrency?: RunConcurrencyState;
   /** The pauses that hold back the run's tasks, its own first. Absent when none does. */
   readonly paused?: readonly PauseDescription[];
+  /** The next run of the chain. Present only for a run that continued as new. */
+  readonly continuedAsRunId?: string;
 }
 
 /**

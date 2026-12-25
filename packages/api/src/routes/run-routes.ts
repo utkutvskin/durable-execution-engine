@@ -55,6 +55,9 @@ const runDescriptionSchema = runSummarySchema
       description:
         "Present when a pause holds back the run's tasks: its own pause, its queue's and its namespace's, run first.",
     }),
+    continuedAsRunId: z.uuid().optional().meta({
+      description: "Present when the run continued as new: the next run of its chain.",
+    }),
   })
   .meta({ id: "RunDescription" });
 
