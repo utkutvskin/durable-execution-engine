@@ -15,12 +15,6 @@ export interface StartOptions {
   readonly executionTimeoutMs?: number;
   readonly searchAttributes?: SearchAttributes;
   readonly memo?: unknown;
-  /**
-   * Orders the run's tasks, higher first (default 0).
-   *
-   * @experimental
-   */
-  readonly priority?: number;
 }
 
 /**
