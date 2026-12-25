@@ -133,8 +133,6 @@ export interface StartOptions {
     readonly idempotencyTtlMs?: number;
     // (undocumented)
     readonly memo?: unknown;
-    // @experimental
-    readonly priority?: number;
     // (undocumented)
     readonly runTimeoutMs?: number;
     // (undocumented)

@@ -6,8 +6,18 @@
 
 import type { DemoContext } from '@dee/core';
 import type { DemoReport } from '@dee/core';
+import { SignalDefinition } from '@dee/core';
 import { StepDefinition } from '@dee/core';
 import { WorkflowDefinition } from '@dee/core';
+
+// @public
+export interface Approval {
+    // (undocumented)
+    readonly approved: boolean;
+}
+
+// @public
+export const approval: SignalDefinition<Approval>;
 
 // @public
 export const APPROVAL_THRESHOLD_CENTS = 100000;
@@ -146,6 +156,7 @@ export const workflows: WorkflowDefinition<PaymentInput, PaymentResult>[];
 // dist/workflow.d.ts:15:5 - (ae-undocumented) Missing documentation for "customerId".
 // dist/workflow.d.ts:16:5 - (ae-undocumented) Missing documentation for "amountCents".
 // dist/workflow.d.ts:17:5 - (ae-undocumented) Missing documentation for "approvalTimeoutMs".
+// dist/workflow.d.ts:38:5 - (ae-undocumented) Missing documentation for "approved".
 
 // (No @packageDocumentation comment for this package)
 

@@ -271,6 +271,9 @@ export interface DefineStepOptions<TInput, TResult> {
 }
 
 // @public
+export function defineUpdate<TArgument = unknown, TResult = unknown>(updateName: string): UpdateReference<TArgument, TResult>;
+
+// @public
 export function defineUpdate<TArgument = unknown, TResult = unknown>(updateName: string, spec: UpdateSpec<TArgument, TResult>): UpdateDefinition<TArgument, TResult>;
 
 // @public
@@ -283,9 +286,17 @@ export interface DefineWorkflowOptions<TInput> {
 }
 
 // @public @experimental
+export interface DemoApi {
+    // (undocumented)
+    readonly apiKey: string;
+    // (undocumented)
+    readonly baseUrl: string;
+}
+
+// @public @experimental
 export interface DemoContext {
     // (undocumented)
-    readonly client: DemoRunClient;
+    readonly api: DemoApi;
     // (undocumented)
     readonly log: (line: string) => void;
     // (undocumented)
@@ -300,46 +311,6 @@ export interface DemoReport {
     readonly ok: boolean;
     // (undocumented)
     readonly problem?: string;
-}
-
-// @public @experimental
-export interface DemoRunClient {
-    // (undocumented)
-    cancel(runId: string, reason?: string): Promise<void>;
-    // (undocumented)
-    describe(runId: string): Promise<DemoRunSnapshot>;
-    // (undocumented)
-    signal(runId: string, name: string, payload?: unknown): Promise<void>;
-    // (undocumented)
-    start(workflowType: string, input?: unknown, idempotencyKey?: string): Promise<string>;
-    // (undocumented)
-    waitForClose(runId: string, options?: {
-        readonly timeoutMs?: number;
-        readonly pollMs?: number;
-    }): Promise<DemoRunSnapshot>;
-}
-
-// @public @experimental
-export interface DemoRunSnapshot {
-    // (undocumented)
-    readonly closedAt: string | null;
-    // (undocumented)
-    readonly error?: {
-        readonly name: string;
-        readonly message: string;
-    } | null;
-    // (undocumented)
-    readonly input?: unknown;
-    // (undocumented)
-    readonly result?: unknown;
-    // (undocumented)
-    readonly runId: string;
-    // (undocumented)
-    readonly startedAt: string;
-    // (undocumented)
-    readonly status: string;
-    // (undocumented)
-    readonly workflowType: string;
 }
 
 // @public @experimental
@@ -1277,17 +1248,25 @@ export class UnsupportedEventError extends Error {
 }
 
 // @public
-export interface UpdateDefinition<TArgument = unknown, TResult = unknown> {
+export interface UpdateDefinition<TArgument = unknown, TResult = unknown> extends UpdateReference<TArgument, TResult> {
     // (undocumented)
     readonly handler: UpdateHandler<TArgument, TResult>;
-    // (undocumented)
-    readonly updateName: string;
     // (undocumented)
     readonly validate?: UpdateValidator<TArgument>;
 }
 
 // @public
 export type UpdateHandler<TArgument, TResult> = (argument: TArgument) => TResult | Promise<TResult>;
+
+// @public
+export interface UpdateReference<TArgument = unknown, TResult = unknown> {
+    // (undocumented)
+    readonly argumentType?: (argument: TArgument) => void;
+    // (undocumented)
+    readonly resultType?: TResult;
+    // (undocumented)
+    readonly updateName: string;
+}
 
 // @public
 export interface UpdateSpec<TArgument, TResult> {
@@ -1343,6 +1322,7 @@ export interface WorkflowContext {
     // (undocumented)
     setQueryHandler(queryName: string, handler: QueryHandler): void;
     setUpdateHandler<TArgument, TResult>(definition: UpdateDefinition<TArgument, TResult>): void;
+    setUpdateHandler<TArgument, TResult>(update: UpdateReference<TArgument, TResult>, spec: UpdateSpec<TArgument, TResult>): void;
     // (undocumented)
     sleep(durationMs: number): Promise<void>;
     startChild<TInput, TResult>(workflow: WorkflowDefinition<TInput, TResult>, input: NoInfer<TInput>, options?: ChildOptions): ChildHandle<TResult>;
@@ -1401,25 +1381,14 @@ export interface WorkflowRegistry {
 // dist/db/pool.d.ts:26:5 - (ae-undocumented) Missing documentation for "acquireTimeoutMillis".
 // dist/db/pool.d.ts:27:5 - (ae-undocumented) Missing documentation for "notifyWakeups".
 // dist/db/pool.d.ts:28:5 - (ae-undocumented) Missing documentation for "onError".
-// dist/demo/demo-types.d.ts:8:5 - (ae-undocumented) Missing documentation for "runId".
-// dist/demo/demo-types.d.ts:9:5 - (ae-undocumented) Missing documentation for "workflowType".
-// dist/demo/demo-types.d.ts:10:5 - (ae-undocumented) Missing documentation for "status".
-// dist/demo/demo-types.d.ts:11:5 - (ae-undocumented) Missing documentation for "startedAt".
-// dist/demo/demo-types.d.ts:12:5 - (ae-undocumented) Missing documentation for "closedAt".
-// dist/demo/demo-types.d.ts:13:5 - (ae-undocumented) Missing documentation for "input".
-// dist/demo/demo-types.d.ts:14:5 - (ae-undocumented) Missing documentation for "result".
-// dist/demo/demo-types.d.ts:15:5 - (ae-undocumented) Missing documentation for "error".
-// dist/demo/demo-types.d.ts:27:5 - (ae-undocumented) Missing documentation for "start".
-// dist/demo/demo-types.d.ts:28:5 - (ae-undocumented) Missing documentation for "signal".
-// dist/demo/demo-types.d.ts:29:5 - (ae-undocumented) Missing documentation for "cancel".
-// dist/demo/demo-types.d.ts:30:5 - (ae-undocumented) Missing documentation for "describe".
-// dist/demo/demo-types.d.ts:31:5 - (ae-undocumented) Missing documentation for "waitForClose".
-// dist/demo/demo-types.d.ts:42:5 - (ae-undocumented) Missing documentation for "client".
-// dist/demo/demo-types.d.ts:43:5 - (ae-undocumented) Missing documentation for "schedules".
-// dist/demo/demo-types.d.ts:44:5 - (ae-undocumented) Missing documentation for "namespaceId".
-// dist/demo/demo-types.d.ts:45:5 - (ae-undocumented) Missing documentation for "log".
-// dist/demo/demo-types.d.ts:54:5 - (ae-undocumented) Missing documentation for "ok".
-// dist/demo/demo-types.d.ts:55:5 - (ae-undocumented) Missing documentation for "problem".
+// dist/demo/demo-types.d.ts:9:5 - (ae-undocumented) Missing documentation for "baseUrl".
+// dist/demo/demo-types.d.ts:10:5 - (ae-undocumented) Missing documentation for "apiKey".
+// dist/demo/demo-types.d.ts:18:5 - (ae-undocumented) Missing documentation for "api".
+// dist/demo/demo-types.d.ts:19:5 - (ae-undocumented) Missing documentation for "schedules".
+// dist/demo/demo-types.d.ts:20:5 - (ae-undocumented) Missing documentation for "namespaceId".
+// dist/demo/demo-types.d.ts:21:5 - (ae-undocumented) Missing documentation for "log".
+// dist/demo/demo-types.d.ts:30:5 - (ae-undocumented) Missing documentation for "ok".
+// dist/demo/demo-types.d.ts:31:5 - (ae-undocumented) Missing documentation for "problem".
 // dist/embedded/transactional.d.ts:35:5 - (ae-undocumented) Missing documentation for "schema".
 // dist/embedded/transactional.d.ts:36:5 - (ae-undocumented) Missing documentation for "codec".
 // dist/embedded/transactional.d.ts:51:5 - (ae-undocumented) Missing documentation for "workflowType".
@@ -1627,11 +1596,11 @@ export interface WorkflowRegistry {
 // dist/workflow/context.d.ts:59:5 - (ae-undocumented) Missing documentation for "timeoutMs".
 // dist/workflow/context.d.ts:90:5 - (ae-undocumented) Missing documentation for "sleep".
 // dist/workflow/context.d.ts:131:5 - (ae-undocumented) Missing documentation for "setQueryHandler".
-// dist/workflow/context.d.ts:157:5 - (ae-undocumented) Missing documentation for "startChild".
-// dist/workflow/context.d.ts:162:5 - (ae-undocumented) Missing documentation for "executeChild".
-// dist/workflow/context.d.ts:209:5 - (ae-undocumented) Missing documentation for "now".
-// dist/workflow/context.d.ts:210:5 - (ae-undocumented) Missing documentation for "random".
-// dist/workflow/context.d.ts:211:5 - (ae-undocumented) Missing documentation for "uuid".
+// dist/workflow/context.d.ts:162:5 - (ae-undocumented) Missing documentation for "startChild".
+// dist/workflow/context.d.ts:167:5 - (ae-undocumented) Missing documentation for "executeChild".
+// dist/workflow/context.d.ts:214:5 - (ae-undocumented) Missing documentation for "now".
+// dist/workflow/context.d.ts:215:5 - (ae-undocumented) Missing documentation for "random".
+// dist/workflow/context.d.ts:216:5 - (ae-undocumented) Missing documentation for "uuid".
 // dist/workflow/define-signal.d.ts:7:5 - (ae-undocumented) Missing documentation for "signalName".
 // dist/workflow/define-signal.d.ts:8:5 - (ae-undocumented) Missing documentation for "payloadType".
 // dist/workflow/define-signal.d.ts:17:5 - (ae-undocumented) Missing documentation for "queryName".
@@ -1651,11 +1620,13 @@ export interface WorkflowRegistry {
 // dist/workflow/define-step.d.ts:55:5 - (ae-undocumented) Missing documentation for "scheduleToCloseTimeoutMs".
 // dist/workflow/define-step.d.ts:56:5 - (ae-undocumented) Missing documentation for "heartbeatTimeoutMs".
 // dist/workflow/define-step.d.ts:57:5 - (ae-undocumented) Missing documentation for "retry".
-// dist/workflow/define-update.d.ts:19:5 - (ae-undocumented) Missing documentation for "updateName".
-// dist/workflow/define-update.d.ts:20:5 - (ae-undocumented) Missing documentation for "validate".
-// dist/workflow/define-update.d.ts:21:5 - (ae-undocumented) Missing documentation for "handler".
-// dist/workflow/define-update.d.ts:28:5 - (ae-undocumented) Missing documentation for "validate".
-// dist/workflow/define-update.d.ts:29:5 - (ae-undocumented) Missing documentation for "handler".
+// dist/workflow/define-update.d.ts:23:5 - (ae-undocumented) Missing documentation for "updateName".
+// dist/workflow/define-update.d.ts:24:5 - (ae-undocumented) Missing documentation for "argumentType".
+// dist/workflow/define-update.d.ts:25:5 - (ae-undocumented) Missing documentation for "resultType".
+// dist/workflow/define-update.d.ts:32:5 - (ae-undocumented) Missing documentation for "validate".
+// dist/workflow/define-update.d.ts:33:5 - (ae-undocumented) Missing documentation for "handler".
+// dist/workflow/define-update.d.ts:40:5 - (ae-undocumented) Missing documentation for "validate".
+// dist/workflow/define-update.d.ts:41:5 - (ae-undocumented) Missing documentation for "handler".
 // dist/workflow/errors.d.ts:17:5 - (ae-undocumented) Missing documentation for "stepId".
 // dist/workflow/errors.d.ts:18:5 - (ae-undocumented) Missing documentation for "expected".
 // dist/workflow/errors.d.ts:22:5 - (ae-undocumented) Missing documentation for "found".
