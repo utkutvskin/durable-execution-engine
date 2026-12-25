@@ -10,7 +10,7 @@ The packages follow semantic versioning, with the usual reading of a `0.x` major
 - **Patch (`0.2.0` to `0.2.1`)**: never breaks the public API. Bug fixes, new optional options, new exports and new migrations that only add.
 - **Pre-releases (`0.2.0-rc.1`)**: no promise beyond the release they lead to.
 
-All eight packages share one version (one Changesets fixed group, see `docs/RELEASING.md`), so `@dee/core@0.2.1` and `@dee/worker@0.2.1` always belong together. Mixing versions across packages is not supported.
+All nine packages share one version (one Changesets fixed group, see `docs/RELEASING.md`), so `@dee/core@0.2.1` and `@dee/worker@0.2.1` always belong together. Mixing versions across packages is not supported.
 
 From `1.0.0` on, the usual rule applies: only a major version breaks the public API.
 
@@ -20,7 +20,7 @@ Only these are covered. Anything else can change in any release.
 
 | Surface              | What is covered                                                                                                                                                                                                                                                                                         |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Package exports      | The exports of the `.` entry point of `@dee/core`, `@dee/worker`, `@dee/api`, `@dee/ui` and `@dee/cli` that are not tagged `@experimental`, exactly as recorded in `api-reports/*.api.md`. The `/internal` entry points and deep imports into `dist` or `src` are not covered.                          |
+| Package exports      | The exports of the `.` entry point of `@dee/core`, `@dee/worker`, `@dee/api`, `@dee/client`, `@dee/ui` and `@dee/cli` that are not tagged `@experimental`, exactly as recorded in `api-reports/*.api.md`. The `/internal` entry points and deep imports into `dist` or `src` are not covered.           |
 | HTTP API             | Every path under `/v1`, except the experimental ones below, with its methods, parameters, status codes and the fields of its bodies, as described by `/openapi.json`. New optional request fields and new response fields may be added in a patch release; clients must ignore fields they do not know. |
 | CLI                  | The `wf` commands, except the experimental ones below, their flags and `WF_<NAME>` variables, their exit codes (0, 1, 2) and the output of `--json`. Text output meant for people may change.                                                                                                           |
 | Database schema      | The tables, columns and functions created by `packages/core/migrations` as far as `docs/EMBEDDING.md` documents them for direct use (the `start_workflow` function, the `schema` placement). Other tables are internal: read them for debugging, never write to them.                                   |
@@ -46,13 +46,13 @@ An experimental feature works and is tested, but its options, results and names 
 | Payload encryption                | `createEncryptionCodec`, `parseEncryptionKeys`, `EncryptionKey`              |                                                               | `WF_ENCRYPTION_KEYS`    |
 | Audit log                         |                                                                              | `/v1/admin/audit-log`                                         | `wf audit`              |
 | Turning off dequeue features      | `EngineOptions.dequeueFeatures`, `DequeueFeatures`                           |                                                               |                         |
-| The contract of the bundled demos | `DemoContext`, `DemoReport`, `DemoRunClient`, `DemoRunSnapshot`              |                                                               |                         |
+| The contract of the bundled demos | `DemoContext`, `DemoReport`, `DemoApi`                                       |                                                               |                         |
 
 The rules for the history event format below cover every event type, also those an experimental feature writes. The `priority`, `debounce_*` and `singleton_*` parameters of `start_workflow` are experimental too.
 
 ### The internal entry points
 
-`@dee/core/internal`, `@dee/worker/internal` and `@dee/api/internal` export what the engine packages are built from: the event store, the decision loop, live sessions, the task queue, the worker loop, the run service, the routes. They exist so the packages can share code and so a deployment that must build its own worker can, at its own risk. They have no API report, and anything in them can change or disappear in any release. If you need something from there to use the engine normally, that is a missing public API: open an issue.
+`@dee/core/internal`, `@dee/worker/internal`, `@dee/api/internal` and `@dee/client/internal` export what the engine packages are built from: the event store, the decision loop, live sessions, the task queue, the worker loop, the run service, the routes, the request code of the client. They exist so the packages can share code and so a deployment that must build its own worker can, at its own risk. They have no API report, and anything in them can change or disappear in any release. If you need something from there to use the engine normally, that is a missing public API: open an issue.
 
 ## How the public API is checked
 

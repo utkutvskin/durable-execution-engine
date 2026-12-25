@@ -10,6 +10,8 @@ pnpm run example:etl           # or: npx wf example etl-pipeline
 npx wf example all
 ```
 
+The demos drive their runs with `createClient` of `@dee/client`, so they are also examples of a program that uses the engine from outside: a typed start, `result()`, a signal sent through its definition, a cancellation, and handles of runs a schedule started (`docs/CLIENT.md`).
+
 `wf example` makes sure Postgres answers, migrates, starts the api and a worker in the process, plays the scenarios through the http api and prints one line per claim. It exits 0 when every claim held. The examples' own tests run with `pnpm run test:examples` and in the `examples` job of CI, which also runs both commands.
 
 ## Payment saga (`examples/payment-saga`)

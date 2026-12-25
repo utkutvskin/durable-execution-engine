@@ -8,12 +8,15 @@ The engine is a set of small libraries and processes around one PostgreSQL datab
 flowchart LR
   cli["packages/cli<br/>wf dev, wf serve, wf worker,<br/>wf run, wf migrate"] --> api
   cli --> worker
+  cli --> client
   ui["apps/ui<br/>run explorer"] --> api
+  client["packages/client<br/>typed run handles"] -. HTTP .-> api
   api["packages/api<br/>HTTP, scoped keys, quotas,<br/>audit, codec"] --> core
   worker["packages/worker<br/>poll loop, engine, loops"] --> core
   core["packages/core<br/>event store, replay, queue,<br/>timers, schedules, retries,<br/>retention, reset, batches"] --> pg[("PostgreSQL 16")]
   api -. reads .-> replica[("read replica<br/>optional")]
   examples["examples/*<br/>workflows and steps"] --> core
+  examples --> client
 ```
 
 | Package           | What lives there                                                                                                                                                                                                                                                   |
@@ -22,6 +25,7 @@ flowchart LR
 | `packages/worker` | A worker (poll loop, lease heartbeat, graceful shutdown), the engine runtime `startEngine` with its decision and step pools, leader election, and the timer, schedule, janitor, compaction, retention and partition loops. Also the chaos and benchmark harnesses. |
 | `packages/api`    | A `node:http` layer over one route table: runs, signals, updates, queries, events, visibility, history, dead letters, quarantine, admin, audit, the codec endpoint, the run stream, health, metrics and the generated OpenAPI document.                            |
 | `apps/ui`         | A run explorer written as typed browser modules and served from the API's origin.                                                                                                                                                                                  |
+| `packages/client` | `createClient`: typed handles to start, await, signal, query, update and cancel runs over the HTTP API. It uses only the types of `packages/core`.                                                                                                                 |
 | `packages/cli`    | `wf`: `dev`, `serve`, `worker`, `migrate`, `run ...`, `schedule`, `pause`, `dlq`, `quarantine`, `reset`, `fork`, `batch`, the admin commands, `history`, `replay` and `example`.                                                                                   |
 | `examples`        | `hello`, `payment-saga`, `etl-pipeline` and `outbox`.                                                                                                                                                                                                              |
 

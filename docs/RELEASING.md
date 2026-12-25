@@ -8,7 +8,7 @@ A release is produced by a tag. Nobody types `npm publish` or `docker push` by h
 
 1. `plan` reads the tag. A plain tag such as `v0.2.0` is a release. A tag with a suffix such as `v0.2.0-rc.1` is a dry run.
 2. `verify` runs `pnpm run verify` against a Postgres service.
-3. `npm` builds the packages, packs them, runs `publint` and `attw`, and publishes the eight tarballs in dependency order with `npm publish --provenance`. It authenticates with the identity of the workflow (npm trusted publishing), so no token is stored.
+3. `npm` builds the packages, packs them, runs `publint` and `attw`, and publishes the nine tarballs in dependency order with `npm publish --provenance`. It authenticates with the identity of the workflow (npm trusted publishing), so no token is stored.
 4. `image` builds the image for amd64 and arm64 with an SBOM and provenance, and pushes it to `ghcr.io/utkutvskin/durable-execution-engine` under the tags `0.2.0`, `0.2` and `0` and `latest`. The image runs from `dist`.
 5. `github-release` cuts the section of the tag out of `CHANGELOG.md` and creates the GitHub release.
 
@@ -16,7 +16,7 @@ A dry run executes every step. `npm publish` runs with `--dry-run`, the login to
 
 ## Cutting a release
 
-1. Add a changeset for every user visible change with `pnpm run changeset`. The eight packages are one fixed version group, so any changeset moves all of them.
+1. Add a changeset for every user visible change with `pnpm run changeset`. The nine packages are one fixed version group, so any changeset moves all of them.
 2. Run `pnpm run release:version`. It bumps every `package.json` to the same version and deletes the used changesets.
 3. Write the section `## [x.y.z] - yyyy-mm-dd` in `CHANGELOG.md`. It becomes the release note.
 4. Commit, push to `main`, wait for CI.
@@ -38,8 +38,8 @@ These need the owner's accounts and cannot be done by the pipeline or by an agen
 
 Trusted publishing exists per package, and a package must exist before it can be configured, so the first version of each package is published once by hand.
 
-1. For each of the eight packages, on npmjs.com open the package, Settings, Trusted publisher, and add a GitHub Actions publisher: organization or user `utkutvskin`, repository `durable-execution-engine`, workflow file `release.yml`, no environment.
-2. Packages to configure: `@dee/core`, `@dee/worker`, `@dee/api`, `@dee/ui`, `@dee/cli`, `@dee/example-hello`, `@dee/example-payment-saga`, `@dee/example-etl-pipeline`.
+1. For each of the nine packages, on npmjs.com open the package, Settings, Trusted publisher, and add a GitHub Actions publisher: organization or user `utkutvskin`, repository `durable-execution-engine`, workflow file `release.yml`, no environment.
+2. Packages to configure: `@dee/core`, `@dee/worker`, `@dee/api`, `@dee/client`, `@dee/ui`, `@dee/cli`, `@dee/example-hello`, `@dee/example-payment-saga`, `@dee/example-etl-pipeline`.
 3. Optionally set each package to require two factor authentication and disallow tokens.
 
 ### GHCR
