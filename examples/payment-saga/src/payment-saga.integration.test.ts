@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { WorkflowModule } from "@dee/cli";
+import { createClient, type Client } from "@dee/client";
 import { createShiftableClock } from "../../../packages/worker/src/chaos/world.ts";
 import {
   startTestEnvironment,
@@ -10,7 +11,7 @@ import { demo, gateway as demoGateway, steps as demoSteps } from "./index.ts";
 import { createPaymentSteps } from "./steps.ts";
 import {
   APPROVAL_THRESHOLD_CENTS,
-  PAYMENT_SAGA,
+  approval,
   paymentSaga,
   type PaymentInput,
   type PaymentResult,
@@ -36,18 +37,18 @@ describe("payment saga", () => {
     return current;
   }
 
+  function clientOf({ environment }: TestEnvironment): Client {
+    return createClient({ baseUrl: environment.url, apiKey: environment.apiKey });
+  }
+
   function order(overrides: Partial<PaymentInput> = {}): PaymentInput {
     return { orderId: "o-1", customerId: "c-1", amountCents: 1_000, ...overrides };
   }
 
   it("reserves, captures and sends a receipt for a small order", async () => {
     const gateway = createInMemoryGateway();
-    const { environment } = await boot(gateway);
-    const run = await environment.client.waitForClose(
-      await environment.client.start(PAYMENT_SAGA, order()),
-    );
-    expect(run.status).toBe("COMPLETED");
-    expect(run.result).toEqual({
+    const run = await clientOf(await boot(gateway)).start(paymentSaga, order());
+    expect(await run.result()).toEqual({
       status: "captured",
       reservationId: "res-o-1",
       captureId: "cap-res-o-1",
@@ -58,34 +59,26 @@ describe("payment saga", () => {
 
   it("waits for an approval before charging a large order", async () => {
     const gateway = createInMemoryGateway();
-    const { environment } = await boot(gateway);
-    const runId = await environment.client.start(
-      PAYMENT_SAGA,
-      order({ amountCents: APPROVAL_THRESHOLD_CENTS }),
-    );
+    const client = clientOf(await boot(gateway));
+    const run = await client.start(paymentSaga, order({ amountCents: APPROVAL_THRESHOLD_CENTS }));
     for (let round = 0; round < 100; round += 1) {
       if (gateway.reservations().get("res-o-1") === "HELD") {
         break;
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 10));
     }
-    expect((await environment.client.describe(runId)).status).toBe("RUNNING");
+    expect((await run.describe()).status).toBe("RUNNING");
     expect(gateway.captureCalls().size).toBe(0);
-    await environment.client.signal(runId, "approval", { approved: true });
-    const run = await environment.client.waitForClose(runId);
-    expect((run.result as PaymentResult).status).toBe("captured");
+    await run.signal(approval, { approved: true });
+    expect((await run.result()).status).toBe("captured");
   });
 
   it("releases the hold when the approval is refused", async () => {
     const gateway = createInMemoryGateway();
-    const { environment } = await boot(gateway);
-    const runId = await environment.client.start(
-      PAYMENT_SAGA,
-      order({ amountCents: APPROVAL_THRESHOLD_CENTS }),
-    );
-    await environment.client.signal(runId, "approval", { approved: false });
-    const run = await environment.client.waitForClose(runId);
-    expect(run.result).toMatchObject({ status: "compensated", reason: "approval refused" });
+    const client = clientOf(await boot(gateway));
+    const run = await client.start(paymentSaga, order({ amountCents: APPROVAL_THRESHOLD_CENTS }));
+    await run.signal(approval, { approved: false });
+    expect(await run.result()).toMatchObject({ status: "compensated", reason: "approval refused" });
     expect(gateway.reservations().get("res-o-1")).toBe("RELEASED");
     expect(gateway.captureCalls().size).toBe(0);
   });
@@ -93,9 +86,10 @@ describe("payment saga", () => {
   it("releases the hold when nobody approves before the timeout", async () => {
     const gateway = createInMemoryGateway();
     const clock = createShiftableClock();
-    const { environment } = await boot(gateway, clock);
-    const runId = await environment.client.start(
-      PAYMENT_SAGA,
+    const test = await boot(gateway, clock);
+    const client = clientOf(test);
+    const run = await client.start(
+      paymentSaga,
       order({ amountCents: APPROVAL_THRESHOLD_CENTS, approvalTimeoutMs: 3_600_000 }),
     );
     for (let round = 0; round < 100; round += 1) {
@@ -105,26 +99,27 @@ describe("payment saga", () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 10));
     }
     for (let round = 0; round < 200; round += 1) {
-      const history = await environment.client.history(runId);
+      const history = await test.environment.client.history(run.runId);
       if (history.some((item) => item.event.type === "timer_started")) {
         break;
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 10));
     }
     clock.shift(3_600_001);
-    const run = await environment.client.waitForClose(runId);
-    expect(run.result).toMatchObject({ status: "compensated", reason: "approval timed out" });
+    expect(await run.result()).toMatchObject({
+      status: "compensated",
+      reason: "approval timed out",
+    });
     expect(gateway.reservations().get("res-o-1")).toBe("RELEASED");
   });
 
   it("does not retry a declined card and compensates at once", async () => {
     const gateway = createInMemoryGateway({ declineCustomers: ["c-1"] });
-    const { environment } = await boot(gateway);
-    const run = await environment.client.waitForClose(
-      await environment.client.start(PAYMENT_SAGA, order()),
-    );
-    expect(run.result).toMatchObject({ status: "compensated" });
-    expect((run.result as { reason: string }).reason).toContain("declined");
+    const run = await clientOf(await boot(gateway)).start(paymentSaga, order());
+    expect(await run.result()).toMatchObject({
+      status: "compensated",
+      reason: expect.stringContaining("declined") as string,
+    });
     expect(gateway.captureCalls().get("res-o-1")).toBe(1);
     expect(gateway.reservations().get("res-o-1")).toBe("RELEASED");
   });
@@ -132,37 +127,33 @@ describe("payment saga", () => {
   it("retries a transient provider failure and still captures once", async () => {
     const gateway = createInMemoryGateway({ failFirstCaptures: ["c-1"] });
     const clock = createShiftableClock();
-    const { environment } = await boot(gateway, clock);
-    const runId = await environment.client.start(PAYMENT_SAGA, order());
+    const test = await boot(gateway, clock);
+    const client = clientOf(test);
+    const run = await client.start(paymentSaga, order());
     for (let round = 0; round < 300; round += 1) {
       clock.shift(200);
-      if ((await environment.client.describe(runId)).status !== "RUNNING") {
+      if ((await run.describe()).status !== "RUNNING") {
         break;
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 10));
     }
-    const run = await environment.client.describe(runId);
-    expect((run.result as PaymentResult).status).toBe("captured");
+    expect((await run.result()).status).toBe("captured");
     expect(gateway.captureCalls().get("res-o-1")).toBe(2);
     expect(gateway.reservations().get("res-o-1")).toBe("CAPTURED");
   });
 
   it("releases the hold of a run that is cancelled while it waits", async () => {
     const gateway = createInMemoryGateway();
-    const { environment } = await boot(gateway);
-    const runId = await environment.client.start(
-      PAYMENT_SAGA,
-      order({ amountCents: APPROVAL_THRESHOLD_CENTS }),
-    );
+    const client = clientOf(await boot(gateway));
+    const run = await client.start(paymentSaga, order({ amountCents: APPROVAL_THRESHOLD_CENTS }));
     for (let round = 0; round < 100; round += 1) {
       if (gateway.reservations().get("res-o-1") === "HELD") {
         break;
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 10));
     }
-    await environment.client.cancel(runId, "customer changed their mind");
-    const run = await environment.client.waitForClose(runId);
-    expect(run.status).toBe("CANCELLED");
+    await run.cancel("customer changed their mind");
+    await expect(run.result()).rejects.toMatchObject({ status: "CANCELLED" });
     expect(gateway.reservations().get("res-o-1")).toBe("RELEASED");
   });
 

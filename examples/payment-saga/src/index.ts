@@ -19,9 +19,10 @@ export {
   APPROVAL_THRESHOLD_CENTS,
   DEFAULT_APPROVAL_TIMEOUT_MS,
   PAYMENT_SAGA,
+  approval,
   paymentSaga,
 } from "./workflow.ts";
-export type { PaymentInput, PaymentResult } from "./workflow.ts";
+export type { Approval, PaymentInput, PaymentResult } from "./workflow.ts";
 export { runPaymentDemo } from "./demo.ts";
 
 /**

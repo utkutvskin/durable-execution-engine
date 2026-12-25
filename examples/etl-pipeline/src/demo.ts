@@ -1,6 +1,7 @@
+import { createClient } from "@dee/client";
 import type { DemoContext, DemoReport } from "@dee/core";
-import { ETL_PIPELINE, NIGHTLY_CRON, type PipelineInput } from "./workflows.ts";
-import type { DaySummary, Warehouse } from "./warehouse.ts";
+import { ETL_PIPELINE, NIGHTLY_CRON, pipelineWorkflow } from "./workflows.ts";
+import type { Warehouse } from "./warehouse.ts";
 
 const DAY = "2026-01-15";
 
@@ -33,7 +34,8 @@ export async function scheduleNightlyEtl(
  * partition `p2`, as the one `createDemoWarehouse` builds does.
  */
 export async function runEtlDemo(context: DemoContext, warehouse: Warehouse): Promise<DemoReport> {
-  const { client, log } = context;
+  const { log } = context;
+  const client = createClient(context.api);
   const problems: string[] = [];
   warehouse.reset();
 
@@ -45,13 +47,10 @@ export async function runEtlDemo(context: DemoContext, warehouse: Warehouse): Pr
   }
 
   log("1. one day is split into four partitions that run in parallel");
-  const first = await client.waitForClose(
-    await client.start(ETL_PIPELINE, { day: DAY } satisfies PipelineInput),
-  );
-  const summary = first.result as DaySummary | undefined;
-  expect(first.status === "COMPLETED", "the pipeline run completed");
-  expect(summary?.partitions === 4, "four partitions were processed");
-  expect(summary?.extracted === 100 && summary.rejected === 8, "100 rows read, 8 rejected");
+  const first = await client.start(pipelineWorkflow, { day: DAY });
+  const summary = await first.result();
+  expect(summary.partitions === 4, "four partitions were processed");
+  expect(summary.extracted === 100 && summary.rejected === 8, "100 rows read, 8 rejected");
   expect(warehouse.loadedRows().size === 92, "92 rows reached the destination");
 
   log("2. a flaky source is retried without redoing finished partitions");
@@ -59,10 +58,8 @@ export async function runEtlDemo(context: DemoContext, warehouse: Warehouse): Pr
   expect((warehouse.extractCalls().get(`${DAY}/p0`) ?? 0) === 1, "partition p0 was read once");
 
   log("3. running the same day again leaves the destination unchanged");
-  const again = await client.waitForClose(
-    await client.start(ETL_PIPELINE, { day: DAY } satisfies PipelineInput),
-  );
-  expect(again.status === "COMPLETED", "the second run completed");
+  const again = await client.start(pipelineWorkflow, { day: DAY });
+  expect((await again.result()).loaded === 92, "the second run loaded the same 92 rows");
   expect(warehouse.loadedRows().size === 92, "the destination still holds 92 rows");
 
   log("4. a nightly schedule is backfilled over three past nights");
@@ -77,10 +74,12 @@ export async function runEtlDemo(context: DemoContext, warehouse: Warehouse): Pr
     trigger.runId === undefined ? [] : [trigger.runId],
   );
   expect(runIds.length >= 3, "the backfill started a run for each night");
-  const closed = await Promise.all(runIds.map((runId) => client.waitForClose(runId)));
+  const nights = await Promise.all(
+    runIds.map((runId) => client.handle(pipelineWorkflow, runId).result()),
+  );
   expect(
-    closed.every((run) => run.status === "COMPLETED"),
-    "every scheduled run completed",
+    nights.every((night) => night.partitions === 4),
+    "every scheduled run processed its partitions",
   );
   const today = now.toISOString().slice(0, 10);
   expect(warehouse.summaries().has(today), "the scheduled runs wrote a summary for their own day");

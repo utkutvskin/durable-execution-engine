@@ -1,4 +1,4 @@
-import { defineWorkflow } from "@dee/core";
+import { defineSignal, defineWorkflow } from "@dee/core";
 import type { Capture, Reservation } from "./gateway.ts";
 import { STEP_TYPES } from "./steps.ts";
 
@@ -42,6 +42,18 @@ export type PaymentResult =
     };
 
 /**
+ * What a person decided about a large order.
+ */
+export interface Approval {
+  readonly approved: boolean;
+}
+
+/**
+ * The signal a large order waits for.
+ */
+export const approval = defineSignal<Approval>("approval");
+
+/**
  * The name the saga is started under.
  */
 export const PAYMENT_SAGA = "payment-saga";
@@ -73,13 +85,13 @@ export const paymentSaga = defineWorkflow(
 
     if (input.amountCents >= APPROVAL_THRESHOLD_CENTS) {
       const verdict = await ctx.select([
-        ctx.waitForSignal<{ approved: boolean }>("approval"),
+        ctx.waitForSignal(approval),
         ctx.sleep(input.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS),
       ]);
       if (verdict.index === 1) {
         return refuse("approval timed out");
       }
-      if (!(verdict.value as { approved: boolean }).approved) {
+      if (!(verdict.value as Approval).approved) {
         return refuse("approval refused");
       }
     }

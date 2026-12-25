@@ -34,6 +34,9 @@
   "dependencies": {
     "@dee/core": "workspace:*"
   },
+  "devDependencies": {
+    "@dee/client": "workspace:*"
+  },
   "engines": {
     "node": ">=22"
   },

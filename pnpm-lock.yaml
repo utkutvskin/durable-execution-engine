@@ -64,6 +64,9 @@ importers:
 
   examples/etl-pipeline:
     dependencies:
+      '@dee/client':
+        specifier: workspace:*
+        version: link:../../packages/client
       '@dee/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -73,6 +76,10 @@ importers:
       '@dee/core':
         specifier: workspace:*
         version: link:../../packages/core
+    devDependencies:
+      '@dee/client':
+        specifier: workspace:*
+        version: link:../../packages/client
 
   examples/outbox:
     dependencies:
@@ -82,6 +89,9 @@ importers:
 
   examples/payment-saga:
     dependencies:
+      '@dee/client':
+        specifier: workspace:*
+        version: link:../../packages/client
       '@dee/core':
         specifier: workspace:*
         version: link:../../packages/core
