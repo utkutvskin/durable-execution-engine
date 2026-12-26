@@ -31,7 +31,7 @@ describe("the calls a reader copies", () => {
     expect(named(examples, "string", "unresolved")).toEqual([]);
   });
 
-  it.fails("name every step, child, signal and query of the docs by its definition", () => {
+  it("name every step, child, signal and query of the docs by its definition", () => {
     expect(named(guides, "string")).toEqual([]);
   });
 

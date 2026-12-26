@@ -38,7 +38,7 @@ Because the load is an upsert, a retried step or a repeated day leaves the desti
 
 ## Writing your own
 
-Copy the shape of an example: pure workflow functions that only use `ctx`, steps that wrap side effects behind an interface and are safe to run twice, and an `index.ts` that exports `workflows` and `steps`. Run it with `npx wf dev --module path/to/index.ts`.
+Copy the shape of an example: pure workflow functions that only use `ctx`, steps named by their definition (`ctx.step(captureFunds, input)`, see `docs/CONCEPTS.md`), step handlers that wrap side effects behind an interface and are safe to run twice, and an `index.ts` that exports `workflows` and `steps`. Run it with `npx wf dev --module path/to/index.ts`.
 
 ## Outbox (`examples/outbox`)
 

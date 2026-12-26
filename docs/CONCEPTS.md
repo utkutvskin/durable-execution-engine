@@ -7,20 +7,53 @@ This page explains the ideas you need to write correct workflows: what durable e
 A **workflow** is a function that describes a process. A **step** is one unit of side effect inside it: charge a card, call an API, write a row.
 
 ```ts
-export const hello = defineWorkflow<HelloInput, HelloResult>("hello", async (ctx, input) => {
-  const greeting = await ctx.step<string>("hello.build-greeting", { name: input.name });
-  await ctx.sleep(1000);
-  return { greeting };
-});
-
 export const buildGreeting = defineStep<HelloInput, string>("hello.build-greeting", {
   handler: ({ name }) => `hello, ${name}`,
 });
+
+export const hello = defineWorkflow<HelloInput, HelloResult>("hello", async (ctx, input) => {
+  const greeting = await ctx.step(buildGreeting, { name: input.name });
+  await ctx.sleep(1000);
+  return { greeting };
+});
 ```
 
-The workflow never performs a side effect itself. It asks for a step by name through `ctx.step` and the engine runs the registered handler somewhere, possibly on another machine and possibly more than once. Workflows and steps are registered by name, so the name is part of your contract with every run already in flight.
+The workflow never performs a side effect itself. It asks for a step through `ctx.step` and the engine runs the registered handler somewhere, possibly on another machine and possibly more than once. Workflows and steps are registered and recorded by name, so the name is part of your contract with every run already in flight.
 
-A step, a child workflow, a signal and a query can also be named by its **definition** instead of its string: `ctx.step(buildGreeting, { name })`, `ctx.executeChild(ship, input)`, `ctx.waitForSignal(approved)` with `approved = defineSignal<Approval>("approved")`, and `ctx.setQueryHandler(status, handler)` with `status = defineQuery<undefined, string>("status")`. The compiler then checks the input and types the result, and a wrong input type does not compile. Updates are typed by `defineUpdate`: `defineUpdate<string, number>("add")` names one, and `ctx.setUpdateHandler(add, { validate, handler })` gives its handler. The same definitions type the calls of a program that starts and talks to runs (`docs/CLIENT.md`). The definition still records the step, child or signal by its name, so both forms write the same history and can replay each other's runs.
+### Typed definitions
+
+`ctx.step` takes the **definition** of the step, so the compiler checks the input and types the result, and a wrong input does not compile. Child workflows, signals, queries and updates work the same way:
+
+| Definition                                                | In the workflow                                                |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| `buildGreeting = defineStep<HelloInput, string>(name, …)` | `ctx.step(buildGreeting, { name })`                            |
+| `ship = defineWorkflow(name, handler)`                    | `ctx.executeChild(ship, input)`, `ctx.startChild(ship, input)` |
+| `approved = defineSignal<Approval>("approved")`           | `ctx.waitForSignal(approved)`                                  |
+| `status = defineQuery<undefined, string>("status")`       | `ctx.setQueryHandler(status, handler)`                         |
+| `add = defineUpdate<string, number>("add")`               | `ctx.setUpdateHandler(add, { validate, handler })`             |
+
+The same definitions type the calls of a program that starts and talks to runs (`docs/CLIENT.md`).
+
+The handler of a step often needs something the workflow must not touch, such as a database pool or an API client. Declare the step without its handler, next to the workflow, and give it the handler where that dependency exists:
+
+```ts
+export const captureFunds = defineStep<CaptureInput, Capture>("payments.capture");
+
+export const paymentSaga = defineWorkflow("payment-saga", async (ctx, input: CaptureInput) =>
+  ctx.step(captureFunds, input),
+);
+
+export const createSteps = (gateway: PaymentGateway) => [
+  defineStep(captureFunds, {
+    retry: { maxAttempts: 4 },
+    handler: ({ reservationId, amountCents }) => gateway.capture(reservationId, amountCents),
+  }),
+];
+```
+
+The compiler holds the handler to the types of the declaration. A worker gets what `defineStep(captureFunds, …)` returns; it cannot run the declaration alone.
+
+A step, child, signal or query can still be named by its string, for example when the name is only known at run time. The compiler then checks nothing. The history holds only the name, so both forms write the same history and can replay each other's runs.
 
 ## The event log
 
@@ -78,9 +111,9 @@ A **schedule** is a cron expression, a time zone and an overlap policy (`skip`, 
 
 ## Signals and queries
 
-A **signal** is an event delivered to a running workflow from outside: `wf run signal`, or `POST /v1/runs/{id}/signal`. The workflow receives it with `ctx.waitForSignal(name)`. Signals of one name are consumed in arrival order, one per wait; a signal that arrives before the wait is delivered when the wait starts. `ctx.select` waits for the first of several things, for example a signal against a timeout.
+A **signal** is an event delivered to a running workflow from outside: `wf run signal`, or `POST /v1/runs/{id}/signal`. The workflow receives it with `ctx.waitForSignal(approved)`, where `approved` is made by `defineSignal`. Signals of one name are consumed in arrival order, one per wait; a signal that arrives before the wait is delivered when the wait starts. `ctx.select` waits for the first of several things, for example a signal against a timeout.
 
-A **query** reads the state of a run without changing it. A workflow registers a handler with `ctx.setQueryHandler`, and a query replays the history to answer; it writes no event.
+A **query** reads the state of a run without changing it. A workflow registers a handler with `ctx.setQueryHandler(status, handler)`, where `status` is made by `defineQuery`, and a query replays the history to answer; it writes no event.
 
 A signal may carry a **signal id**; a repeated id anywhere in the run's continue-as-new chain is recorded once. **Signal-with-start** signals the run that holds a workflow key and starts it first when there is none, so a caller does not need to know whether the run exists. When a run continues as new, the signals it received but did not consume are recorded again at the start of the next run, and a signal sent to the old run is forwarded to the current one, so no signal is lost at the hand-over.
 
