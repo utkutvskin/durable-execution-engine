@@ -1463,3 +1463,20 @@ Rejected: ESLint's own `max-lines-per-function`, which would need to be register
 Rejected: exporting the client from `@dee/api`, which would pull the server into every caller; a handle over `@dee/core` and a pool, which `startWorkflow` and its siblings cover for callers that need a transaction; reading the run stream in `result()`, because streams are limited per namespace (`E60.2`).
 
 **Consequence:** there are nine published packages, and the owner has to configure trusted publishing for `@dee/client` before the first release that contains it. `result()` returns a decoded payload as the API masks it (`E60.1`). Removing `DemoRunClient` and `DemoRunSnapshot` and adding `DemoContext.api` belong in the 0.3.0 notes.
+
+---
+
+## ADR-0095: a step can be declared without its handler
+
+**Context:** review finding R11 (`docs/REVIEW-0.2.md`) says the examples and the docs teach steps named by a string, which the compiler does not check, instead of the definition. Two of the four examples could not use the definition as it was: their handlers need a payment gateway or a warehouse, so `defineStep` ran inside a function that takes it, and the workflow, a constant at module level, had no definition to name. Updates had the same problem until ADR-0094.
+
+**Decision:**
+
+- `defineStep(name)` without options returns a `StepReference` with the input and result types, and `defineStep(reference, { handler, ... })` returns the `StepDefinition` a worker runs. The handler is checked against the types of the reference. `StepDefinition` extends `StepReference`, `ctx.step` takes either, and `defineStep(name, options)` is unchanged.
+- The history still records only the name, so a workflow can move from a string to a definition while its runs are open.
+- The examples, `docs/` and `README.md` name steps, children, signals and queries by definition. `test/tooling/typed-calls.test.ts` checks it with the compiler: a constant that holds a name counts as a string, and in an example an argument whose type cannot be found fails too. `docs/REVIEW.md`, `docs/REVIEW-0.2.md` and `docs/process/` are left out, because they record what the code looked like on their date.
+- Naming by string stays supported and is not deprecated: a name can be known only at run time.
+
+Rejected: building the workflow in a function that takes its steps, because a caller of `@dee/client` could then not import the workflow; reading the gateway from a module variable in the handlers, because the tests run several gateways side by side.
+
+**Consequence:** the core package has three more stable declarations (`StepReference` and two forms of `defineStep`). The example packages export one reference per step in place of `STEP_TYPES`; their exports are not covered by `docs/STABILITY.md`, but the 0.3.0 notes should name the change. `ctx.waitForEvent` and `startWorkflow` still take names (`E32.7`). In a docs page the check cannot type a name the page does not declare, so it finds literals and declared constants there, not every string.
