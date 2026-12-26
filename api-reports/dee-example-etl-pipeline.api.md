@@ -7,6 +7,7 @@
 import type { DemoContext } from '@dee/core';
 import type { DemoReport } from '@dee/core';
 import { StepDefinition } from '@dee/core';
+import { StepReference } from '@dee/core';
 import { WorkflowDefinition } from '@dee/core';
 
 // @public
@@ -49,6 +50,29 @@ export const ETL_PARTITION = "etl-partition";
 
 // @public
 export const ETL_PIPELINE = "etl-pipeline";
+
+// @public
+export const extractPartition: StepReference<    {
+readonly partition: string;
+}, readonly SourceRow[]>;
+
+// @public
+export const listPartitions: StepReference<    {
+readonly day: string;
+}, readonly string[]>;
+
+// @public
+export interface LoadOutcome {
+    // (undocumented)
+    readonly attempted: number;
+    // (undocumented)
+    readonly inserted: number;
+}
+
+// @public
+export const loadRows: StepReference<    {
+readonly rows: readonly TargetRow[];
+}, LoadOutcome>;
 
 // @public
 export const NIGHTLY_CRON = "0 2 * * *";
@@ -111,16 +135,10 @@ export interface SourceRow {
 }
 
 // @public
-export const STEP_TYPES: {
-    readonly listPartitions: "etl.list-partitions";
-    readonly extract: "etl.extract";
-    readonly transform: "etl.transform";
-    readonly load: "etl.load";
-    readonly summarize: "etl.summarize";
-};
+export const steps: readonly StepDefinition<never, unknown>[];
 
 // @public
-export const steps: readonly StepDefinition<never, unknown>[];
+export const summarizeDay: StepReference<SummaryInput, DaySummary>;
 
 // @public
 export interface SummaryInput {
@@ -155,6 +173,12 @@ export interface Transformed {
 }
 
 // @public
+export const transformRows: StepReference<    {
+readonly day: string;
+readonly rows: readonly SourceRow[];
+}, Transformed>;
+
+// @public
 export interface Warehouse {
     extract(partition: string): SourceRow[];
     extractCalls(): ReadonlyMap<string, number>;
@@ -187,10 +211,12 @@ export const workflows: (WorkflowDefinition<PartitionInput, PartitionResult> | W
 
 // Warnings were encountered during analysis:
 //
-// dist/steps.d.ts:18:5 - (ae-undocumented) Missing documentation for "rows".
-// dist/steps.d.ts:19:5 - (ae-undocumented) Missing documentation for "rejected".
-// dist/steps.d.ts:25:5 - (ae-undocumented) Missing documentation for "day".
-// dist/steps.d.ts:26:5 - (ae-undocumented) Missing documentation for "partitions".
+// dist/steps.d.ts:8:5 - (ae-undocumented) Missing documentation for "rows".
+// dist/steps.d.ts:9:5 - (ae-undocumented) Missing documentation for "rejected".
+// dist/steps.d.ts:15:5 - (ae-undocumented) Missing documentation for "day".
+// dist/steps.d.ts:16:5 - (ae-undocumented) Missing documentation for "partitions".
+// dist/steps.d.ts:26:5 - (ae-undocumented) Missing documentation for "inserted".
+// dist/steps.d.ts:27:5 - (ae-undocumented) Missing documentation for "attempted".
 // dist/warehouse.d.ts:5:5 - (ae-undocumented) Missing documentation for "id".
 // dist/warehouse.d.ts:6:5 - (ae-undocumented) Missing documentation for "amountCents".
 // dist/warehouse.d.ts:7:5 - (ae-undocumented) Missing documentation for "currency".

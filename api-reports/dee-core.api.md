@@ -244,6 +244,12 @@ export function defineQuery<TArgument = undefined, TResult = unknown>(queryName:
 export function defineSignal<TPayload = unknown>(signalName: string): SignalDefinition<TPayload>;
 
 // @public
+export function defineStep<TInput = unknown, TResult = unknown>(stepType: string): StepReference<TInput, TResult>;
+
+// @public
+export function defineStep<TInput, TResult>(step: StepReference<TInput, TResult>, options: DefineStepOptions<NoInfer<TInput>, NoInfer<TResult>>): StepDefinition<TInput, TResult>;
+
+// @public
 export function defineStep<TInput = unknown, TResult = unknown>(stepType: string, options: DefineStepOptions<TInput, TResult>): StepDefinition<TInput, TResult>;
 
 // @public
@@ -1134,7 +1140,7 @@ export interface StepContext {
 }
 
 // @public
-export interface StepDefinition<TInput = unknown, TResult = unknown> {
+export interface StepDefinition<TInput = unknown, TResult = unknown> extends StepReference<TInput, TResult> {
     // @experimental
     readonly concurrency?: ConcurrencyRule<TInput>;
     // (undocumented)
@@ -1147,8 +1153,6 @@ export interface StepDefinition<TInput = unknown, TResult = unknown> {
     readonly retry?: RetryPolicy;
     // (undocumented)
     readonly scheduleToCloseTimeoutMs?: number;
-    // (undocumented)
-    readonly stepType: string;
     // (undocumented)
     readonly timeoutMs?: number;
 }
@@ -1170,6 +1174,16 @@ export class StepHeartbeatTimeoutError extends Error {
     constructor(heartbeatTimeoutMs: number);
     // (undocumented)
     readonly heartbeatTimeoutMs: number;
+}
+
+// @public
+export interface StepReference<TInput = unknown, TResult = unknown> {
+    // (undocumented)
+    readonly inputType?: (input: TInput) => void;
+    // (undocumented)
+    readonly resultType?: TResult;
+    // (undocumented)
+    readonly stepType: string;
 }
 
 // @public
@@ -1328,7 +1342,7 @@ export interface WorkflowContext {
     startChild<TInput, TResult>(workflow: WorkflowDefinition<TInput, TResult>, input: NoInfer<TInput>, options?: ChildOptions): ChildHandle<TResult>;
     // (undocumented)
     startChild<TResult = unknown>(workflowType: string, input: unknown, options?: ChildOptions): ChildHandle<TResult>;
-    step<TInput, TResult>(step: StepDefinition<TInput, TResult>, input: NoInfer<TInput>): Promise<TResult>;
+    step<TInput, TResult>(step: StepReference<TInput, TResult>, input: NoInfer<TInput>): Promise<TResult>;
     step<TResult = unknown>(stepType: string, input: unknown): Promise<TResult>;
     upsertSearchAttributes(attributes: SearchAttributeUpsert): void;
     // (undocumented)
@@ -1606,20 +1620,22 @@ export interface WorkflowRegistry {
 // dist/workflow/define-signal.d.ts:17:5 - (ae-undocumented) Missing documentation for "queryName".
 // dist/workflow/define-signal.d.ts:18:5 - (ae-undocumented) Missing documentation for "argumentType".
 // dist/workflow/define-signal.d.ts:19:5 - (ae-undocumented) Missing documentation for "resultType".
-// dist/workflow/define-step.d.ts:25:5 - (ae-undocumented) Missing documentation for "stepType".
-// dist/workflow/define-step.d.ts:26:5 - (ae-undocumented) Missing documentation for "handler".
-// dist/workflow/define-step.d.ts:27:5 - (ae-undocumented) Missing documentation for "timeoutMs".
-// dist/workflow/define-step.d.ts:28:5 - (ae-undocumented) Missing documentation for "scheduleToCloseTimeoutMs".
-// dist/workflow/define-step.d.ts:29:5 - (ae-undocumented) Missing documentation for "heartbeatTimeoutMs".
-// dist/workflow/define-step.d.ts:30:5 - (ae-undocumented) Missing documentation for "retry".
-// dist/workflow/define-step.d.ts:50:5 - (ae-undocumented) Missing documentation for "handler".
-// dist/workflow/define-step.d.ts:51:5 - (ae-undocumented) Missing documentation for "input".
-// dist/workflow/define-step.d.ts:52:5 - (ae-undocumented) Missing documentation for "output".
-// dist/workflow/define-step.d.ts:53:5 - (ae-undocumented) Missing documentation for "timeoutMs".
-// dist/workflow/define-step.d.ts:54:5 - (ae-undocumented) Missing documentation for "startToCloseTimeoutMs".
-// dist/workflow/define-step.d.ts:55:5 - (ae-undocumented) Missing documentation for "scheduleToCloseTimeoutMs".
-// dist/workflow/define-step.d.ts:56:5 - (ae-undocumented) Missing documentation for "heartbeatTimeoutMs".
-// dist/workflow/define-step.d.ts:57:5 - (ae-undocumented) Missing documentation for "retry".
+// dist/workflow/define-step.d.ts:15:5 - (ae-undocumented) Missing documentation for "stepType".
+// dist/workflow/define-step.d.ts:16:5 - (ae-undocumented) Missing documentation for "inputType".
+// dist/workflow/define-step.d.ts:17:5 - (ae-undocumented) Missing documentation for "resultType".
+// dist/workflow/define-step.d.ts:38:5 - (ae-undocumented) Missing documentation for "handler".
+// dist/workflow/define-step.d.ts:39:5 - (ae-undocumented) Missing documentation for "timeoutMs".
+// dist/workflow/define-step.d.ts:40:5 - (ae-undocumented) Missing documentation for "scheduleToCloseTimeoutMs".
+// dist/workflow/define-step.d.ts:41:5 - (ae-undocumented) Missing documentation for "heartbeatTimeoutMs".
+// dist/workflow/define-step.d.ts:42:5 - (ae-undocumented) Missing documentation for "retry".
+// dist/workflow/define-step.d.ts:62:5 - (ae-undocumented) Missing documentation for "handler".
+// dist/workflow/define-step.d.ts:63:5 - (ae-undocumented) Missing documentation for "input".
+// dist/workflow/define-step.d.ts:64:5 - (ae-undocumented) Missing documentation for "output".
+// dist/workflow/define-step.d.ts:65:5 - (ae-undocumented) Missing documentation for "timeoutMs".
+// dist/workflow/define-step.d.ts:66:5 - (ae-undocumented) Missing documentation for "startToCloseTimeoutMs".
+// dist/workflow/define-step.d.ts:67:5 - (ae-undocumented) Missing documentation for "scheduleToCloseTimeoutMs".
+// dist/workflow/define-step.d.ts:68:5 - (ae-undocumented) Missing documentation for "heartbeatTimeoutMs".
+// dist/workflow/define-step.d.ts:69:5 - (ae-undocumented) Missing documentation for "retry".
 // dist/workflow/define-update.d.ts:23:5 - (ae-undocumented) Missing documentation for "updateName".
 // dist/workflow/define-update.d.ts:24:5 - (ae-undocumented) Missing documentation for "argumentType".
 // dist/workflow/define-update.d.ts:25:5 - (ae-undocumented) Missing documentation for "resultType".

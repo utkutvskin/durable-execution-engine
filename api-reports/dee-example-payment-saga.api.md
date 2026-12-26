@@ -8,6 +8,7 @@ import type { DemoContext } from '@dee/core';
 import type { DemoReport } from '@dee/core';
 import { SignalDefinition } from '@dee/core';
 import { StepDefinition } from '@dee/core';
+import { StepReference } from '@dee/core';
 import { WorkflowDefinition } from '@dee/core';
 
 // @public
@@ -26,6 +27,17 @@ export const APPROVAL_THRESHOLD_CENTS = 100000;
 export interface Capture {
     // (undocumented)
     readonly captureId: string;
+}
+
+// @public
+export const captureFunds: StepReference<CaptureInput, Capture>;
+
+// @public
+export interface CaptureInput {
+    // (undocumented)
+    readonly amountCents: number;
+    // (undocumented)
+    readonly reservationId: string;
 }
 
 // @public
@@ -108,6 +120,35 @@ export type PaymentResult = {
 export const paymentSaga: WorkflowDefinition<PaymentInput, PaymentResult>;
 
 // @public
+export interface Receipt {
+    // (undocumented)
+    readonly receiptId: string;
+}
+
+// @public
+export interface ReceiptInput {
+    // (undocumented)
+    readonly captureId: string;
+    // (undocumented)
+    readonly orderId: string;
+}
+
+// @public
+export interface Released {
+    // (undocumented)
+    readonly released: string;
+}
+
+// @public
+export const releaseFunds: StepReference<ReleaseInput, Released>;
+
+// @public
+export interface ReleaseInput {
+    // (undocumented)
+    readonly reservationId: string;
+}
+
+// @public
 export interface Reservation {
     // (undocumented)
     readonly reservationId: string;
@@ -115,6 +156,9 @@ export interface Reservation {
 
 // @public
 export type ReservationState = "HELD" | "CAPTURED" | "RELEASED";
+
+// @public
+export const reserveFunds: StepReference<ReserveRequest, Reservation>;
 
 // @public
 export interface ReserveRequest {
@@ -130,12 +174,7 @@ export interface ReserveRequest {
 export function runPaymentDemo(context: DemoContext, gateway: InMemoryGateway): Promise<DemoReport>;
 
 // @public
-export const STEP_TYPES: {
-    readonly reserve: "payments.reserve";
-    readonly capture: "payments.capture";
-    readonly release: "payments.release";
-    readonly receipt: "payments.send-receipt";
-};
+export const sendReceipt: StepReference<ReceiptInput, Receipt>;
 
 // @public
 export const steps: readonly StepDefinition<never, unknown>[];
@@ -152,6 +191,13 @@ export const workflows: WorkflowDefinition<PaymentInput, PaymentResult>[];
 // dist/gateway.d.ts:39:5 - (ae-undocumented) Missing documentation for "captureId".
 // dist/gateway.d.ts:53:5 - (ae-undocumented) Missing documentation for "declineCustomers".
 // dist/gateway.d.ts:54:5 - (ae-undocumented) Missing documentation for "failFirstCaptures".
+// dist/steps.d.ts:7:5 - (ae-undocumented) Missing documentation for "reservationId".
+// dist/steps.d.ts:8:5 - (ae-undocumented) Missing documentation for "amountCents".
+// dist/steps.d.ts:14:5 - (ae-undocumented) Missing documentation for "reservationId".
+// dist/steps.d.ts:20:5 - (ae-undocumented) Missing documentation for "orderId".
+// dist/steps.d.ts:21:5 - (ae-undocumented) Missing documentation for "captureId".
+// dist/steps.d.ts:27:5 - (ae-undocumented) Missing documentation for "released".
+// dist/steps.d.ts:33:5 - (ae-undocumented) Missing documentation for "receiptId".
 // dist/workflow.d.ts:14:5 - (ae-undocumented) Missing documentation for "orderId".
 // dist/workflow.d.ts:15:5 - (ae-undocumented) Missing documentation for "customerId".
 // dist/workflow.d.ts:16:5 - (ae-undocumented) Missing documentation for "amountCents".
