@@ -1,6 +1,6 @@
 import type { ParentClosePolicy } from "../event-store/events.ts";
 import type { QueryDefinition, SignalDefinition } from "./define-signal.ts";
-import type { StepDefinition } from "./define-step.ts";
+import type { StepReference } from "./define-step.ts";
 import type { UpdateDefinition, UpdateReference, UpdateSpec } from "./define-update.ts";
 import type { WorkflowDefinition } from "./workflow-registry.ts";
 import type { SearchAttributeUpsert } from "../visibility/search-attributes.ts";
@@ -86,12 +86,12 @@ export type ParallelTask<TResult = unknown> = () => Promise<TResult>;
  */
 export interface WorkflowContext {
   /**
-   * Runs the step `step` with `input` and resolves with its result. The
-   * compiler checks `input` against the definition's input type and types
-   * the result.
+   * Runs the step `step` with `input` and resolves with its result. `step`
+   * is what `defineStep` returned, with or without a handler. The compiler
+   * checks `input` against its input type and types the result.
    */
   step<TInput, TResult>(
-    step: StepDefinition<TInput, TResult>,
+    step: StepReference<TInput, TResult>,
     input: NoInfer<TInput>,
   ): Promise<TResult>;
   /**

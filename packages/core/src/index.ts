@@ -49,7 +49,7 @@ export type {
 export { defineQuery, defineSignal } from "./workflow/define-signal.ts";
 export type { QueryDefinition, SignalDefinition } from "./workflow/define-signal.ts";
 export { defineStep } from "./workflow/define-step.ts";
-export type { DefineStepOptions, StepDefinition } from "./workflow/define-step.ts";
+export type { DefineStepOptions, StepDefinition, StepReference } from "./workflow/define-step.ts";
 export { defineWorkflow } from "./workflow/define-workflow.ts";
 export type { DefineWorkflowOptions } from "./workflow/define-workflow.ts";
 export { InvalidConcurrencyRuleError } from "./queue/concurrency-keys.ts";

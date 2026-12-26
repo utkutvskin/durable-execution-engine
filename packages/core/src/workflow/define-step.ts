@@ -2,7 +2,22 @@ import type { z } from "zod";
 import { validateConcurrencyRule, type ConcurrencyRule } from "../queue/concurrency-keys.ts";
 import { resolveRetryPolicy, type RetryPolicy } from "../retry/retry-policy.ts";
 import { validateRateLimitRule, type KeyedRateLimitRule } from "../quota/shared-rate-limiter.ts";
+import { stepTypeOf } from "./define-signal.ts";
 import { detachedStepContext, type StepContext, type StepHandler } from "./step-registry.ts";
+
+/**
+ * A step by its name and types, without a handler: what `defineStep(name)`
+ * returns. A workflow runs it with `ctx.step(step, input)`, and
+ * `defineStep(step, options)` gives it its handler, so workflow code can
+ * share a typed definition with a handler that needs a database or a client
+ * and is built elsewhere. `inputType` and `resultType` are type markers only
+ * and are never set.
+ */
+export interface StepReference<TInput = unknown, TResult = unknown> {
+  readonly stepType: string;
+  readonly inputType?: (input: TInput) => void;
+  readonly resultType?: TResult;
+}
 
 /**
  * A step registered under `stepType`: its handler, wrapped with whatever
@@ -22,8 +37,10 @@ import { detachedStepContext, type StepContext, type StepHandler } from "./step-
  * `rateLimit` caps how many executions start per period across every
  * worker, per key when it has one (see `KeyedRateLimitRule`).
  */
-export interface StepDefinition<TInput = unknown, TResult = unknown> {
-  readonly stepType: string;
+export interface StepDefinition<TInput = unknown, TResult = unknown> extends StepReference<
+  TInput,
+  TResult
+> {
   readonly handler: (input: TInput, context?: StepContext) => TResult | Promise<TResult>;
   readonly timeoutMs?: number;
   readonly scheduleToCloseTimeoutMs?: number;
@@ -78,6 +95,24 @@ function checkPositive(stepType: string, name: string, value: number | undefined
 }
 
 /**
+ * Names a step without its handler, for a definition that workflow code and
+ * the module with the handler share. Give it its handler with
+ * `defineStep(step, options)` and register what that returns: a worker
+ * cannot run the reference itself.
+ */
+export function defineStep<TInput = unknown, TResult = unknown>(
+  stepType: string,
+): StepReference<TInput, TResult>;
+/**
+ * Gives `step`, declared by `defineStep(name)`, its handler and options. The
+ * compiler checks the handler against the input and result types of `step`.
+ * Everything else is as in `defineStep(stepType, options)`.
+ */
+export function defineStep<TInput, TResult>(
+  step: StepReference<TInput, TResult>,
+  options: DefineStepOptions<NoInfer<TInput>, NoInfer<TResult>>,
+): StepDefinition<TInput, TResult>;
+/**
  * Declares a step: pairs a `stepType` name with its handler, validating
  * the handler's input and output against `options.input` / `options.output`
  * when given (throwing a `ZodError` on a mismatch, before or after the
@@ -90,6 +125,24 @@ function checkPositive(stepType: string, name: string, value: number | undefined
  * with `InvalidRateLimitError`.
  */
 export function defineStep<TInput = unknown, TResult = unknown>(
+  stepType: string,
+  options: DefineStepOptions<TInput, TResult>,
+): StepDefinition<TInput, TResult>;
+export function defineStep<TInput, TResult>(
+  step: string | StepReference<TInput, TResult>,
+  options?: DefineStepOptions<TInput, TResult>,
+): StepReference<TInput, TResult> | StepDefinition<TInput, TResult> {
+  const stepType = stepTypeOf(step);
+  if (options !== undefined) {
+    return implementStep(stepType, options);
+  }
+  if (stepType.length === 0) {
+    throw new Error("a step needs a name");
+  }
+  return { stepType };
+}
+
+function implementStep<TInput, TResult>(
   stepType: string,
   options: DefineStepOptions<TInput, TResult>,
 ): StepDefinition<TInput, TResult> {

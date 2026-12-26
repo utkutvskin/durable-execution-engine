@@ -49,6 +49,35 @@ describe("defineStep", () => {
     expect(definition.timeoutMs).toBe(5_000);
   });
 
+  it("names a step without a handler when no options are given", () => {
+    expect(defineStep<{ amount: number }, string>("charge-card")).toEqual({
+      stepType: "charge-card",
+    });
+  });
+
+  it("applies every option to a step declared before", async () => {
+    const reference = defineStep<{ amount: number }, { charged: boolean }>("charge-card");
+    const definition = defineStep(reference, {
+      input: z.object({ amount: z.number().positive() }),
+      retry: { maxAttempts: 2 },
+      timeoutMs: 5_000,
+      handler: ({ amount }) => ({ charged: amount > 0 }),
+    });
+
+    expect(definition).toMatchObject({
+      stepType: "charge-card",
+      timeoutMs: 5_000,
+      retry: { maxAttempts: 2 },
+    });
+    await expect(definition.handler({ amount: 1 })).resolves.toEqual({ charged: true });
+    await expect(definition.handler({ amount: -1 })).rejects.toThrow();
+    expect(reference).toEqual({ stepType: "charge-card" });
+  });
+
+  it("refuses an empty step name", () => {
+    expect(() => defineStep("")).toThrow("a step needs a name");
+  });
+
   it("rejects a zero timeoutMs", () => {
     expect(() => {
       defineStep("charge-card", { handler: () => ({ charged: true }), timeoutMs: 0 });
