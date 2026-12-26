@@ -1,6 +1,12 @@
 import { defineWorkflow } from "@dee/core";
-import { STEP_TYPES, type Transformed } from "./steps.ts";
-import type { DaySummary, SourceRow } from "./warehouse.ts";
+import {
+  extractPartition,
+  listPartitions,
+  loadRows,
+  summarizeDay,
+  transformRows,
+} from "./steps.ts";
+import type { DaySummary } from "./warehouse.ts";
 
 /**
  * The names the workflows are started under.
@@ -62,14 +68,14 @@ export interface PartitionResult {
 export const partitionWorkflow = defineWorkflow(
   ETL_PARTITION,
   async (ctx, input: PartitionInput): Promise<PartitionResult> => {
-    const rows = await ctx.step<SourceRow[]>(STEP_TYPES.extract, { partition: input.partition });
-    const transformed = await ctx.step<Transformed>(STEP_TYPES.transform, {
+    const rows = await ctx.step(extractPartition, { partition: input.partition });
+    const transformed = await ctx.step(transformRows, {
       day: input.day,
       rows,
     });
     let loaded = 0;
     for (let offset = 0; offset < transformed.rows.length; offset += input.batchSize) {
-      const outcome = await ctx.step<{ inserted: number; attempted: number }>(STEP_TYPES.load, {
+      const outcome = await ctx.step(loadRows, {
         rows: transformed.rows.slice(offset, offset + input.batchSize),
       });
       loaded += outcome.attempted;
@@ -92,14 +98,13 @@ export const pipelineWorkflow = defineWorkflow(
   async (ctx, input: PipelineInput): Promise<DaySummary> => {
     const day = input.day ?? ctx.now().toISOString().slice(0, 10);
     const batchSize = input.batchSize ?? DEFAULT_BATCH_SIZE;
-    const partitions = await ctx.step<string[]>(STEP_TYPES.listPartitions, { day });
+    const partitions = await ctx.step(listPartitions, { day });
     const results = await ctx.all(
       partitions.map(
-        (partition) => () =>
-          ctx.executeChild<PartitionResult>(ETL_PARTITION, { day, partition, batchSize }),
+        (partition) => () => ctx.executeChild(partitionWorkflow, { day, partition, batchSize }),
       ),
       { concurrency: input.concurrency ?? DEFAULT_PARTITION_CONCURRENCY },
     );
-    return ctx.step<DaySummary>(STEP_TYPES.summarize, { day, partitions: results });
+    return ctx.step(summarizeDay, { day, partitions: results });
   },
 );

@@ -5,8 +5,15 @@ import { createWarehouse, type Warehouse } from "./warehouse.ts";
 import { partitionWorkflow, pipelineWorkflow } from "./workflows.ts";
 
 export { runEtlDemo, scheduleNightlyEtl } from "./demo.ts";
-export { STEP_TYPES, createEtlSteps } from "./steps.ts";
-export type { SummaryInput, Transformed } from "./steps.ts";
+export {
+  createEtlSteps,
+  extractPartition,
+  listPartitions,
+  loadRows,
+  summarizeDay,
+  transformRows,
+} from "./steps.ts";
+export type { LoadOutcome, SummaryInput, Transformed } from "./steps.ts";
 export { createWarehouse, partitionId } from "./warehouse.ts";
 export type { DaySummary, SourceRow, TargetRow, Warehouse, WarehouseOptions } from "./warehouse.ts";
 export {

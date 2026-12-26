@@ -27,7 +27,7 @@ describe("the calls a reader copies", () => {
     guides = calls.filter((call) => !files.has(call.file));
   }, 60_000);
 
-  it.fails("name every step, child, signal and query of an example by its definition", () => {
+  it("name every step, child, signal and query of an example by its definition", () => {
     expect(named(examples, "string", "unresolved")).toEqual([]);
   });
 

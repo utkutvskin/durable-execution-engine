@@ -2,17 +2,6 @@ import { defineStep, type StepDefinition } from "@dee/core";
 import type { DaySummary, SourceRow, TargetRow, Warehouse } from "./warehouse.ts";
 
 /**
- * The step types of the pipeline, as `ctx.step()` names them.
- */
-export const STEP_TYPES = {
-  listPartitions: "etl.list-partitions",
-  extract: "etl.extract",
-  transform: "etl.transform",
-  load: "etl.load",
-  summarize: "etl.summarize",
-} as const;
-
-/**
  * What the transform step produces: the rows that passed and the number that
  * were rejected.
  */
@@ -33,25 +22,67 @@ export interface SummaryInput {
   }[];
 }
 
+/**
+ * What one load step did: the rows it was given and how many were new.
+ */
+export interface LoadOutcome {
+  readonly inserted: number;
+  readonly attempted: number;
+}
+
+/**
+ * Lists the source partitions of a day.
+ */
+export const listPartitions = defineStep<{ readonly day: string }, readonly string[]>(
+  "etl.list-partitions",
+);
+
+/**
+ * Reads the rows of one partition from the source.
+ */
+export const extractPartition = defineStep<{ readonly partition: string }, readonly SourceRow[]>(
+  "etl.extract",
+);
+
+/**
+ * Turns source rows into target rows and drops the invalid ones.
+ */
+export const transformRows = defineStep<
+  { readonly day: string; readonly rows: readonly SourceRow[] },
+  Transformed
+>("etl.transform");
+
+/**
+ * Writes rows to the destination.
+ */
+export const loadRows = defineStep<{ readonly rows: readonly TargetRow[] }, LoadOutcome>(
+  "etl.load",
+);
+
+/**
+ * Adds up the partitions of a day and stores the summary.
+ */
+export const summarizeDay = defineStep<SummaryInput, DaySummary>("etl.summarize");
+
 function formatAmount(amountCents: number): string {
   return `${String(Math.trunc(amountCents / 100))}.${String(amountCents % 100).padStart(2, "0")}`;
 }
 
 /**
- * Builds the steps of the pipeline over `warehouse`. Extract retries a
+ * Gives the steps of the pipeline their handlers over `warehouse`. Extract retries a
  * flaky source with a short backoff; load is an upsert, so a step that runs
  * twice leaves the destination as it was.
  */
 export function createEtlSteps(warehouse: Warehouse): readonly StepDefinition<never>[] {
-  const listPartitions = defineStep(STEP_TYPES.listPartitions, {
-    handler: (input: { day: string }) => warehouse.listPartitions(input.day),
+  const list = defineStep(listPartitions, {
+    handler: (input) => warehouse.listPartitions(input.day),
   });
-  const extract = defineStep(STEP_TYPES.extract, {
+  const extract = defineStep(extractPartition, {
     retry: { initialIntervalMs: 100, backoffCoefficient: 2, maxAttempts: 4 },
-    handler: (input: { partition: string }): SourceRow[] => warehouse.extract(input.partition),
+    handler: (input) => warehouse.extract(input.partition),
   });
-  const transform = defineStep(STEP_TYPES.transform, {
-    handler: (input: { day: string; rows: readonly SourceRow[] }): Transformed => {
+  const transform = defineStep(transformRows, {
+    handler: (input) => {
       const valid = input.rows.filter((row) => row.amountCents > 0);
       return {
         rows: valid.map((row) => ({
@@ -64,14 +95,14 @@ export function createEtlSteps(warehouse: Warehouse): readonly StepDefinition<ne
       };
     },
   });
-  const load = defineStep(STEP_TYPES.load, {
-    handler: (input: { rows: readonly TargetRow[] }) => ({
+  const load = defineStep(loadRows, {
+    handler: (input) => ({
       inserted: warehouse.load(input.rows),
       attempted: input.rows.length,
     }),
   });
-  const summarize = defineStep(STEP_TYPES.summarize, {
-    handler: (input: SummaryInput): DaySummary => {
+  const summarize = defineStep(summarizeDay, {
+    handler: (input) => {
       const summary: DaySummary = {
         day: input.day,
         partitions: input.partitions.length,
@@ -83,5 +114,5 @@ export function createEtlSteps(warehouse: Warehouse): readonly StepDefinition<ne
       return summary;
     },
   });
-  return [listPartitions, extract, transform, load, summarize];
+  return [list, extract, transform, load, summarize];
 }
