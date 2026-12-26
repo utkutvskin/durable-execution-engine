@@ -113,25 +113,27 @@ Errors are `{ "error": { "code", "message", "details"? } }`. 403 is a key whose 
 
 A TypeScript program calls these endpoints through the typed handles of `docs/CLIENT.md`.
 
-An update is a validated, synchronous write into a running workflow that returns a result. The workflow declares it with `defineUpdate(name, { validate, handler })` and registers it with `ctx.setUpdateHandler(definition)`:
+An update is a validated, synchronous write into a running workflow that returns a result. The workflow declares it with `defineUpdate(name, { validate, handler })` and registers it with `ctx.setUpdateHandler(definition)`, or declares it with `defineUpdate(name)` for its callers too and registers it with `ctx.setUpdateHandler(update, { validate, handler })`:
 
 ```ts
+const add = defineUpdate<string, number>("add");
+const items = defineQuery<undefined, readonly string[]>("items");
+const checkout = defineSignal("checkout");
+
 const cart = defineWorkflow("cart", async (ctx) => {
-  const items: string[] = [];
-  ctx.setQueryHandler("items", () => [...items]);
-  ctx.setUpdateHandler(
-    defineUpdate<string, number>("add", {
-      validate: (sku) => {
-        if (items.includes(sku)) throw new Error(`${sku} is in the cart already`);
-      },
-      handler: (sku) => {
-        items.push(sku);
-        return items.length;
-      },
-    }),
-  );
-  await ctx.waitForSignal("checkout");
-  return items;
+  const skus: string[] = [];
+  ctx.setQueryHandler(items, () => [...skus]);
+  ctx.setUpdateHandler(add, {
+    validate: (sku) => {
+      if (skus.includes(sku)) throw new Error(`${sku} is in the cart already`);
+    },
+    handler: (sku) => {
+      skus.push(sku);
+      return skus.length;
+    },
+  });
+  await ctx.waitForSignal(checkout);
+  return skus;
 });
 ```
 

@@ -119,15 +119,16 @@ The ui is at `http://127.0.0.1:8080/ui/`; sign in with the printed key.
 ```ts
 import { defineStep, defineWorkflow } from "@dee/core";
 
-export const workflows = [
-  defineWorkflow("greet", async (ctx, input: { name: string }) =>
-    ctx.step<string>("greeting.build", input),
-  ),
-];
+const buildGreeting = defineStep("greeting.build", {
+  handler: ({ name }: { name: string }) => `hello ${name}`,
+});
 
-export const steps = [
-  defineStep("greeting.build", { handler: ({ name }: { name: string }) => `hello ${name}` }),
-];
+const greet = defineWorkflow("greet", async (ctx, input: { name: string }) =>
+  ctx.step(buildGreeting, input),
+);
+
+export const workflows = [greet];
+export const steps = [buildGreeting];
 ```
 
 Two definitions of the same workflow type or step type, across all loaded modules, are refused at start. `wf worker` requires at least one module; its engine also runs the timer, schedule and janitor loops, which are safe to run in several processes at once.

@@ -15,10 +15,15 @@ A change does not need a gate when it cannot be seen from the history: the body 
 ## ctx.patched(patchId)
 
 ```ts
-if (ctx.patched("verify-email")) {
-  await ctx.step("verify-email", {});
-}
-await ctx.step("send-welcome", {});
+const verifyEmail = defineStep<SignUp, void>("verify-email");
+const sendWelcome = defineStep<SignUp, void>("send-welcome");
+
+export const signUp = defineWorkflow("sign-up", async (ctx, input: SignUp) => {
+  if (ctx.patched("verify-email")) {
+    await ctx.step(verifyEmail, input);
+  }
+  await ctx.step(sendWelcome, input);
+});
 ```
 
 `patched` returns a boolean to branch on:
@@ -36,8 +41,8 @@ Once no open run can take the old branch any more, replace the branch with the n
 
 ```ts
 ctx.deprecatePatch("verify-email");
-await ctx.step("verify-email", {});
-await ctx.step("send-welcome", {});
+await ctx.step(verifyEmail, input);
+await ctx.step(sendWelcome, input);
 ```
 
 `deprecatePatch` does not branch. It still records the patch for runs reaching it for the first time, so a worker running the previous version, which still calls `patched`, can replay them.
