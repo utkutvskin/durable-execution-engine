@@ -15,21 +15,21 @@ export interface HelloResult {
 }
 
 /**
+ * The step `hello` runs. It has no side effect, so running it twice is safe.
+ */
+export const buildGreeting = defineStep<HelloInput, string>("hello.build-greeting", {
+  handler: ({ name }) => `hello, ${name}`,
+});
+
+/**
  * A workflow that builds a greeting in a step, sleeps for a second and
  * returns the greeting. The sleep is a durable timer: a worker may stop and
  * another one finishes the run.
  */
 export const hello = defineWorkflow<HelloInput, HelloResult>("hello", async (ctx, input) => {
-  const greeting = await ctx.step<string>("hello.build-greeting", { name: input.name });
+  const greeting = await ctx.step(buildGreeting, { name: input.name });
   await ctx.sleep(1000);
   return { greeting };
-});
-
-/**
- * The step `hello` runs. It has no side effect, so running it twice is safe.
- */
-export const buildGreeting = defineStep<HelloInput, string>("hello.build-greeting", {
-  handler: ({ name }) => `hello, ${name}`,
 });
 
 /**
