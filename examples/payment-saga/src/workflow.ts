@@ -1,6 +1,6 @@
 import { defineSignal, defineWorkflow } from "@dee/core";
-import type { Capture, Reservation } from "./gateway.ts";
-import { STEP_TYPES } from "./steps.ts";
+import type { Capture } from "./gateway.ts";
+import { captureFunds, releaseFunds, reserveFunds, sendReceipt } from "./steps.ts";
 
 /**
  * Orders at or above this amount wait for a human approval before the card
@@ -68,18 +68,18 @@ export const PAYMENT_SAGA = "payment-saga";
 export const paymentSaga = defineWorkflow(
   PAYMENT_SAGA,
   async (ctx, input: PaymentInput): Promise<PaymentResult> => {
-    const reservation = await ctx.step<Reservation>(STEP_TYPES.reserve, {
+    const reservation = await ctx.step(reserveFunds, {
       orderId: input.orderId,
       customerId: input.customerId,
       amountCents: input.amountCents,
     });
     const { reservationId } = reservation;
     ctx.onCancel(async (compensation) => {
-      await compensation.step(STEP_TYPES.release, { reservationId });
+      await compensation.step(releaseFunds, { reservationId });
     });
 
     const refuse = async (reason: string): Promise<PaymentResult> => {
-      await ctx.step(STEP_TYPES.release, { reservationId });
+      await ctx.step(releaseFunds, { reservationId });
       return { status: "compensated", reservationId, reason };
     };
 
@@ -98,14 +98,14 @@ export const paymentSaga = defineWorkflow(
 
     let capture: Capture;
     try {
-      capture = await ctx.step<Capture>(STEP_TYPES.capture, {
+      capture = await ctx.step(captureFunds, {
         reservationId,
         amountCents: input.amountCents,
       });
     } catch (error) {
       return refuse(error instanceof Error ? error.message : "capture failed");
     }
-    const receipt = await ctx.step<{ receiptId: string }>(STEP_TYPES.receipt, {
+    const receipt = await ctx.step(sendReceipt, {
       orderId: input.orderId,
       captureId: capture.captureId,
     });

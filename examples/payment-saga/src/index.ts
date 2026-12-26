@@ -14,7 +14,14 @@ export type {
   ReservationState,
   ReserveRequest,
 } from "./gateway.ts";
-export { STEP_TYPES, createPaymentSteps } from "./steps.ts";
+export {
+  captureFunds,
+  createPaymentSteps,
+  releaseFunds,
+  reserveFunds,
+  sendReceipt,
+} from "./steps.ts";
+export type { CaptureInput, Receipt, ReceiptInput, ReleaseInput, Released } from "./steps.ts";
 export {
   APPROVAL_THRESHOLD_CENTS,
   DEFAULT_APPROVAL_TIMEOUT_MS,
