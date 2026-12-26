@@ -39,20 +39,6 @@ export interface FulfilOrderResult {
 export const FULFIL_ORDER = "outbox.fulfil-order";
 
 /**
- * Reserves the stock of an order and sends its confirmation, each as a
- * step. It is started in the same transaction as the order row, so an order
- * that exists always has a fulfilment and a rolled-back order never has one.
- */
-export const fulfilOrder = defineWorkflow<FulfilOrderInput, FulfilOrderResult>(
-  FULFIL_ORDER,
-  async (ctx, input) => {
-    const reservation = await ctx.step<string>("outbox.reserve-stock", input);
-    const confirmation = await ctx.step<string>("outbox.send-confirmation", input);
-    return { orderId: input.orderId, reservation, confirmation };
-  },
-);
-
-/**
  * Reserves stock for an order. Keyed by the order id, so running it twice
  * reserves once.
  */
@@ -66,6 +52,20 @@ export const reserveStock = defineStep<FulfilOrderInput, string>("outbox.reserve
 export const sendConfirmation = defineStep<FulfilOrderInput, string>("outbox.send-confirmation", {
   handler: ({ orderId }) => `confirmation:${orderId}`,
 });
+
+/**
+ * Reserves the stock of an order and sends its confirmation, each as a
+ * step. It is started in the same transaction as the order row, so an order
+ * that exists always has a fulfilment and a rolled-back order never has one.
+ */
+export const fulfilOrder = defineWorkflow<FulfilOrderInput, FulfilOrderResult>(
+  FULFIL_ORDER,
+  async (ctx, input) => {
+    const reservation = await ctx.step(reserveStock, input);
+    const confirmation = await ctx.step(sendConfirmation, input);
+    return { orderId: input.orderId, reservation, confirmation };
+  },
+);
 
 /**
  * The workflows this module contributes to `wf dev --module`.
