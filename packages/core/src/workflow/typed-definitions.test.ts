@@ -29,6 +29,7 @@ interface Receipt {
 const chargeCard = defineStep<ChargeInput, Receipt>("charge-card", {
   handler: (input) => ({ receiptId: `r-${input.orderId}`, cents: input.cents }),
 });
+const refundCard = defineStep<ChargeInput, Receipt>("refund-card");
 const approved = defineSignal<{ readonly by: string }>("approved");
 const status = defineQuery<undefined, string>("status");
 const statusFor = defineQuery<{ readonly verbose: boolean }, string>("status-for");
@@ -109,6 +110,12 @@ function compileTimeChecks(ctx: WorkflowContext): void {
   // @ts-expect-error the status query answers with a string
   ctx.setQueryHandler(status, () => 42);
   void ctx.step("charge-card", { anything: true });
+  // @ts-expect-error a step without a handler checks its input too
+  void ctx.step(refundCard, { orderId: "o-1", cents: "1200" });
+  // @ts-expect-error the handler has to return a receipt
+  defineStep(refundCard, { handler: () => "refunded" });
+  // @ts-expect-error the handler has to accept the input of the step
+  defineStep(refundCard, { handler: (input: string): Receipt => ({ receiptId: input, cents: 0 }) });
 }
 
 describe("typed workflow definitions", () => {
@@ -184,6 +191,57 @@ describe("typed workflow definitions", () => {
       outcome: "completed",
       result: { receiptId: "r-o-9", cents: 5 },
     });
+  });
+
+  it("types a step declared without its handler and runs it once the handler is given", async () => {
+    expectTypeOf((ctx: WorkflowContext) =>
+      ctx.step(refundCard, { orderId: "o", cents: 1 }),
+    ).returns.resolves.toEqualTypeOf<Receipt>();
+    const ledger: string[] = [];
+    const implemented = defineStep(refundCard, {
+      handler: (input) => {
+        expectTypeOf(input).toEqualTypeOf<ChargeInput>();
+        ledger.push(input.orderId);
+        return { receiptId: `refund-${input.orderId}`, cents: -input.cents };
+      },
+    });
+    const steps = createStepRegistry();
+    steps.register(implemented.stepType, implemented.handler);
+    const refund = defineWorkflow<ChargeInput, Receipt>("refund", (ctx, input) =>
+      ctx.step(refundCard, input),
+    );
+
+    const outcome = await runWorkflowInMemory(
+      refund.handler,
+      { orderId: "o-3", cents: 70 },
+      { ...sources, steps },
+    );
+
+    expect(outcome).toMatchObject({
+      outcome: "completed",
+      result: { receiptId: "refund-o-3", cents: -70 },
+    });
+    expect(ledger).toEqual(["o-3"]);
+  });
+
+  it("schedules the same command for a step reference as for its name", async () => {
+    const input = { orderId: "o-4", cents: 5 };
+    const started: WorkflowEvent[] = [{ type: "run_started", workflowType: "refund", input }];
+    const typed = await runDecisionLoop(
+      (ctx) => ctx.step(refundCard, input),
+      input,
+      started,
+      sources,
+    );
+    const named = await runDecisionLoop(
+      (ctx) => ctx.step("refund-card", input),
+      input,
+      started,
+      sources,
+    );
+
+    expect(typed).toEqual(named);
+    expect(typed.commands).toMatchObject([{ type: "schedule_step", stepType: "refund-card" }]);
   });
 
   it("keeps updates typed through defineUpdate", () => {
