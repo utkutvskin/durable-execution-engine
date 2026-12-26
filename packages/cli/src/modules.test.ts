@@ -28,6 +28,12 @@ describe("workflow modules", () => {
     expect(() => toWorkflowModule({}, "empty.ts")).toThrow("exports no workflows and no steps");
   });
 
+  it("asks for the handler of a step that was only declared", () => {
+    expect(() => toWorkflowModule({ steps: [defineStep("one.step")] }, "bad.ts")).toThrow(
+      "bad.ts: `steps` must be an array of definitions made with defineStep, each with its handler",
+    );
+  });
+
   it("refuses two definitions of the same type", () => {
     const module = { workflows: [workflow], steps: [step] };
     expect(() => mergeModules([module, module])).toThrow(CliError);

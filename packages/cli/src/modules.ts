@@ -54,7 +54,9 @@ export function toWorkflowModule(candidate: unknown, source: string): WorkflowMo
     );
   }
   if (!Array.isArray(steps) || !steps.every((entry) => isDefinition(entry, "stepType"))) {
-    throw new CliError(`${source}: \`steps\` must be an array of definitions made with defineStep`);
+    throw new CliError(
+      `${source}: \`steps\` must be an array of definitions made with defineStep, each with its handler`,
+    );
   }
   if (workflows.length === 0 && steps.length === 0) {
     throw new CliError(`${source}: the module exports no workflows and no steps`);
