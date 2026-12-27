@@ -1,6 +1,6 @@
 # Durable Execution Engine
 
-Durable workflows for TypeScript with Temporal-style semantics on the Postgres you already run. A workflow is an ordinary async function; every decision it makes is an event in an append-only log, and when its process dies another one replays the log and carries on where the first stopped. There is no separate server or broker to operate: the engine is a library that runs inside your Node process, or as `wf serve` and `wf worker` next to it, and a run can be started in the same transaction as your own rows.
+Durable workflows for TypeScript with Temporal-style semantics on the Postgres you already run. A workflow is an ordinary async function; every decision it makes is an event in an append-only log, and when its process dies another one replays the log and carries on where the first stopped. Postgres is the only service it needs: the engine runs inside your own Node process or as separate `wf serve` and `wf worker` processes, and a run can be started in the same transaction as your own rows.
 
 ```ts
 import { defineSignal, defineStep, defineWorkflow } from "@dee/core";
@@ -24,7 +24,7 @@ The run can wait a month for the approval and a deploy can land in the middle of
 
 **Status:** v0.2.0, before 1.0. The container image is on GHCR; the npm packages are not published yet, so today you run it from a checkout or from packages you pack yourself. [Run it in five minutes](#quick-start), or read [the concepts](docs/CONCEPTS.md) first. Coming from 0.1? Read `docs/UPGRADING.md`.
 
-## What you get
+## Features
 
 What you get in v0.2.0:
 
@@ -50,7 +50,7 @@ Three other projects also keep durable workflows in Postgres. This table describ
 | Languages             | TypeScript                                                                                        | TypeScript, Python, Go, Java                                     | TypeScript, Python, Go (experimental)                                                | TypeScript                                                      |
 | Pick it when you want | Temporal's model (signals, queries, updates, children, a history you can read) without its server | The least change to an existing program, or several languages    | The smallest thing that works, and code between steps that is free to read the clock | A small TypeScript library with a dashboard                     |
 
-If you can run a service of its own, or need several languages against one engine, [Temporal](https://temporal.io) is the mature choice.
+If you can operate a separate service, or need workflows in several languages, [Temporal](https://temporal.io) is the mature choice.
 
 ## When not to use it
 
