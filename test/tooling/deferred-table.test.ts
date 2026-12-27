@@ -19,7 +19,7 @@ function git(...args: readonly string[]): string {
 }
 
 function reviewTriage(decision: string): string[] {
-  const review = readFileSync(path.join(root, "docs", "REVIEW-0.2.md"), "utf8");
+  const review = readFileSync(path.join(root, "docs", "process", "REVIEW-0.2.md"), "utf8");
   const row = review.split("\n").find((line) => line.startsWith(`| ${decision} `));
   return (row?.split("|")[2] ?? "")
     .trim()
@@ -211,7 +211,7 @@ describe("docs/DEFERRED.md", () => {
     expect(missing).toEqual([]);
   });
 
-  it("lists the frozen features of docs/REVIEW-0.2.md above the table", () => {
+  it("lists the frozen features of docs/process/REVIEW-0.2.md above the table", () => {
     const deferred = readFileSync(path.join(root, DEFERRED_FILE), "utf8");
     const frozen = deferred.indexOf("## Frozen features");
     expect(frozen).toBeGreaterThan(-1);

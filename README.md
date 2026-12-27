@@ -137,8 +137,8 @@ Reference and background:
 - `docs/BENCHMARKS.md` — throughput and latency on a single node, and v0.1.1 against v0.2.0.
 - `docs/DECISIONS.md` — architecture decision records.
 - `docs/DEFERRED.md` — what was named in a day's scope and not finished, as one table of edges with their area, kind, day and status, and the features frozen until v0.3.0.
-- `docs/REVIEW.md` — the code review and survey taken after v0.1.0, which days 31 to 60 of the backlog are planned from.
-- `docs/REVIEW-0.2.md` — the review of v0.2.0, which days 61 to 90 of the backlog are planned from.
+- `docs/process/REVIEW.md` — the code review and survey taken after v0.1.0, which days 31 to 60 of the backlog are planned from.
+- `docs/process/REVIEW-0.2.md` — the review of v0.2.0, which days 61 to 90 of the backlog are planned from.
 - `docs/OUT_OF_SCOPE.md` — what the project explicitly does not cover.
 - `docs/CONVENTIONS.md` and `docs/BACKLOG.md` — writing conventions and the development backlog.
 

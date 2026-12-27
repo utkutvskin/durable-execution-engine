@@ -320,7 +320,7 @@ If the day's scope is not finished, do not push broken code to `main`. Instead:
 
 ## SECTION B, CONTINUED: DAYS 31-60 (v0.2)
 
-Days 31 to 60 are planned from the review in `docs/REVIEW.md`. Read the section a day names before starting it. Every day that fixes a reviewed bug starts by writing the test that reproduces it, red, before touching the code. A bug that does not reproduce is recorded in `STATE.md` with the test that shows it, not silently skipped.
+Days 31 to 60 are planned from the review in `docs/process/REVIEW.md`. Read the section a day names before starting it. Every day that fixes a reviewed bug starts by writing the test that reproduces it, red, before touching the code. A bug that does not reproduce is recorded in `STATE.md` with the test that shows it, not silently skipped.
 
 ### PHASE 8: STABILIZATION (Days 31-40)
 
@@ -337,7 +337,7 @@ Days 31 to 60 are planned from the review in `docs/REVIEW.md`. Read the section 
 - Add `format:check` to `verify`.
 - Move the actions to their current major versions.
 - Add a step to A2: the session reads the CI result of its pushed commit through the GitHub tools, and a red CI run is a `BLOCKER`.
-- Replace the real-time waits listed in `docs/REVIEW.md` section 1 with fake clock or event-driven waits, starting with `examples/hello`.
+- Replace the real-time waits listed in `docs/process/REVIEW.md` section 1 with fake clock or event-driven waits, starting with `examples/hello`.
   **Done when:** Every CI job is green on the pushed commit, read back from GitHub. The e2e file passes 20 consecutive local runs. `grep` finds no `setTimeout`-based wait left in the files listed in the review, or each remaining one is named in `docs/DEFERRED.md` with its reason.
   **Commit:** `fix(ci): run the browser test and diagnose the image job`, `test: remove real-time waits`
 
@@ -447,7 +447,7 @@ Days 31 to 60 are planned from the review in `docs/REVIEW.md`. Read the section 
 
 #### Day 38: API, UI and CLI hardening
 
-**Goal:** The reviewed surface defects from `docs/REVIEW.md` section 4 are closed.
+**Goal:** The reviewed surface defects from `docs/process/REVIEW.md` section 4 are closed.
 **Scope:**
 
 - **API:**
@@ -547,7 +547,7 @@ Days 31 to 60 are planned from the review in `docs/REVIEW.md`. Read the section 
 
 #### Day 43: Embedded mode and transactional enqueue
 
-**Goal:** An application can start a workflow atomically with its own writes. This is the headline feature from `docs/REVIEW.md` section 6.
+**Goal:** An application can start a workflow atomically with its own writes. This is the headline feature from `docs/process/REVIEW.md` section 6.
 **Scope:**
 
 - `startWorkflow(client, ...)`, `signalWorkflow(client, ...)` and `cancelWorkflow(client, ...)` take a caller's open transaction. The run row, its events and its first task commit or roll back with the application's writes.
@@ -778,7 +778,7 @@ Days 31 to 60 are planned from the review in `docs/REVIEW.md`. Read the section 
   - `schedule_triggers`;
   - requeued dead letters.
 - The history compactor runs on a schedule in the elected process.
-- Compaction of long-running open runs past a size threshold, if `docs/REVIEW.md` section 2 still shows it unbounded. Otherwise record why not.
+- Compaction of long-running open runs past a size threshold, if `docs/process/REVIEW.md` section 2 still shows it unbounded. Otherwise record why not.
   **Done when:**
 - After 10,000 completed runs and the retention period, every listed table is back to the size of the open runs, checked by a test.
 - `tasks` size stays flat in a 30 minute benchmark.
@@ -880,7 +880,7 @@ Days 31 to 60 are planned from the review in `docs/REVIEW.md`. Read the section 
 
 ## SECTION B, CONTINUED: DAYS 61-90 (v0.3)
 
-Days 61 to 90 are planned from `docs/REVIEW-0.2.md`. Read the finding a day names before starting it. This month consolidates: no feature from the v0.3 candidates in `docs/ROADMAP.md` is started. Every day that fixes a finding starts with the test that shows it, red, and `STATE.md` names that test. A finding that does not reproduce is recorded with the test that shows it, not skipped. Work still goes straight to `main` (`CLAUDE.md`); a red CI run or a red nightly chaos run is the first task of the next session, before any of that day's scope. The last day of each week is a hardening day.
+Days 61 to 90 are planned from `docs/process/REVIEW-0.2.md`. Read the finding a day names before starting it. This month consolidates: no feature from the v0.3 candidates in `docs/ROADMAP.md` is started. Every day that fixes a finding starts with the test that shows it, red, and `STATE.md` names that test. A finding that does not reproduce is recorded with the test that shows it, not skipped. Work still goes straight to `main` (`CLAUDE.md`); a red CI run or a red nightly chaos run is the first task of the next session, before any of that day's scope. The last day of each week is a hardening day.
 
 ### PHASE 12: LIVENESS AND THE GATE (Days 61-67)
 
@@ -1055,7 +1055,7 @@ Days 61 to 90 are planned from `docs/REVIEW-0.2.md`. Read the finding a day name
 
 - Turn `docs/DEFERRED.md` into one table: id, area, kind (bug, edge, perf, docs), the day it came from, one line, status.
 - Mark every edge this month closed as closed, with the commit.
-- Add the `@experimental` freeze list of `docs/REVIEW-0.2.md` at the top, so nobody extends a frozen feature by accident.
+- Add the `@experimental` freeze list of `docs/process/REVIEW-0.2.md` at the top, so nobody extends a frozen feature by accident.
   **Done when:**
 - Every former entry has a row, checked by a script that counts them.
   **Commit:** `docs: deferred work as one table`
@@ -1166,7 +1166,7 @@ Days 61 to 90 are planned from `docs/REVIEW-0.2.md`. Read the finding a day name
 **Goal:** The stability promise covers what users should depend on, nothing more (R12).
 **Scope:**
 
-- Tag every frozen feature of `docs/REVIEW-0.2.md` `@experimental` in TSDoc.
+- Tag every frozen feature of `docs/process/REVIEW-0.2.md` `@experimental` in TSDoc.
 - Move internals such as `runDecisionLoop` and `createLiveSession` behind an `/internal` entry point.
 - Update `docs/STABILITY.md` and the API reports.
   **Done when:**
@@ -1211,7 +1211,7 @@ Days 61 to 90 are planned from `docs/REVIEW-0.2.md`. Read the finding a day name
 **Scope:**
 
 - Rewrite the top of `README.md`: a one-paragraph pitch (Temporal-style semantics on the Postgres you already run, embeddable), a 15-line workflow, a comparison with DBOS Transact, Absurd and OpenWorkflow, when not to use it, and engineering highlights (chaos report, upgrade test, benchmarks, ADRs).
-- A short `docs/process/HOW-THIS-WAS-BUILT.md`: the daily agent routine and the files it works from (`CLAUDE.md`, `STATE.md`, `docs/BACKLOG.md`, `docs/CONVENTIONS.md`), linked from the README. Those files stay where they are, because the scheduled routine reads them by path. Move `docs/REVIEW.md` and `docs/REVIEW-0.2.md` into `docs/process/` and fix every link to them.
+- A short `docs/process/HOW-THIS-WAS-BUILT.md`: the daily agent routine and the files it works from (`CLAUDE.md`, `STATE.md`, `docs/BACKLOG.md`, `docs/CONVENTIONS.md`), linked from the README. Those files stay where they are, because the scheduled routine reads them by path. Move the two reviews, `REVIEW.md` and `REVIEW-0.2.md`, from `docs/` into `docs/process/` and fix every link to them.
 - Update `docs/OUT_OF_SCOPE.md`, which still says v0.1.
   **Done when:**
 - The README quick start CI job of day 66 is still green.

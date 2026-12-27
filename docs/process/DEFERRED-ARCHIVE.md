@@ -84,7 +84,7 @@ A task parked for a code or deployment error (`NonDeterminismError`, `VersionMis
 
 ## E18 API, UI and CLI hardening (day 38)
 
-- API keys still have no expiry, no `last_used_at`, no scopes and no admin endpoint, and `issue` still creates a namespace silently (`docs/REVIEW.md` section 4, item 8). Only the items of the day's scope were done.
+- API keys still have no expiry, no `last_used_at`, no scopes and no admin endpoint, and `issue` still creates a namespace silently (`docs/process/REVIEW.md` section 4, item 8). Only the items of the day's scope were done.
 - The throttle counts failures per socket address, so clients behind one proxy or NAT share a budget, and a valid key from a throttled address is refused until the window ends. Reading `x-forwarded-for` needs a trusted proxy setting that does not exist. The counters live in process memory, so the budget is per API process.
 - `metricsCacheMs` defaults to 0 and `maxStreamsPerNamespace`, `maxStreamLifetimeMs` and the throttle are options of `createApiHandler`; no bundled process sets metrics caching or a metrics token yet (the entry points are day 39).
 - A run stream reads each slice whole: a history of hundreds of thousands of events arrives in one `slice` event. The page limit applies to `/history` only.

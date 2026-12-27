@@ -90,7 +90,7 @@ First release: a durable workflow engine for TypeScript that needs nothing but P
 
 - Nothing is published yet. Run it from a clone, or build the image yourself.
 - `wf dev` is the only command that serves the API, and it doesn't turn on tracing or quotas.
-- A review after the release found bugs in replay and in the task queue. They are listed in `docs/REVIEW.md` and will be fixed in 0.1.1.
+- A review after the release found bugs in replay and in the task queue. They are listed in `docs/process/REVIEW.md` and will be fixed in 0.1.1.
 
 [0.2.0]: https://github.com/utkutvskin/durable-execution-engine/releases/tag/v0.2.0
 [0.1.1]: https://github.com/utkutvskin/durable-execution-engine/releases/tag/v0.1.1

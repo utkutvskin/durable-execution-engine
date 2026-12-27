@@ -185,12 +185,12 @@ export function markdownSnippets(file: string, markdown: string): Snippet[] {
 
 /**
  * The Markdown files a reader learns from: the README, the README of the
- * examples and the pages of `docs/`, without the two reviews and
- * `docs/process/`, which record what the code looked like on their date.
+ * examples and the pages of `docs/`, without `docs/process/`, whose files
+ * record what the code looked like on their date.
  */
 export function guideFiles(): string[] {
   return ["README.md", "examples/README.md", ...filesUnder("docs", ".md")].filter(
-    (file) => !/^docs\/(?:process\/|REVIEW)/.test(file),
+    (file) => !file.startsWith("docs/process/"),
   );
 }
 

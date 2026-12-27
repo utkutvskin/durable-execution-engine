@@ -12,7 +12,7 @@ Work that a day's scope named and that its session did not finish or prove, as o
 
 ## Frozen features
 
-`docs/REVIEW-0.2.md` froze these features for days 61 to 90. An edge of one of them is `frozen` in the table: do not close it by extending the feature.
+`docs/process/REVIEW-0.2.md` froze these features for days 61 to 90. An edge of one of them is `frozen` in the table: do not close it by extending the feature.
 
 Freeze as experimental (`@experimental` in TSDoc, no new edges):
 
