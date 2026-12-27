@@ -94,17 +94,15 @@ function callsIn(source: ts.SourceFile, checker: ts.TypeChecker, snippet: Snippe
   return calls;
 }
 
-/**
- * Finds every call in `snippets` that names a step, child, signal or query,
- * in the order of the snippets. The compiler decides what a string is, so a
- * constant that holds a name counts as one, also when another file exports
- * it. A snippet that is a whole TypeScript file is read at its own path, so
- * its imports resolve; any other is read as a file beside the hello example.
- */
-export function namedCalls(snippets: readonly Snippet[]): NamedCall[] {
+interface SnippetProgram {
+  readonly program: ts.Program;
+  readonly files: ReadonlyMap<string, Snippet>;
+}
+
+function programOf(snippets: readonly Snippet[]): SnippetProgram {
   const options = compilerOptions();
   const host = ts.createCompilerHost(options);
-  const sources = new Map(
+  const files = new Map(
     snippets.map((snippet, index): [string, Snippet] => {
       const own = path.join(root, snippet.file);
       return snippet.file.endsWith(".ts") && existsSync(own)
@@ -117,20 +115,45 @@ export function namedCalls(snippets: readonly Snippet[]): NamedCall[] {
     getSourceFile: host.getSourceFile.bind(host),
     readFile: host.readFile.bind(host),
   };
-  host.fileExists = (file) => sources.has(file) || onDisk.fileExists(file);
-  host.readFile = (file) => sources.get(file)?.text ?? onDisk.readFile(file);
+  host.fileExists = (file) => files.has(file) || onDisk.fileExists(file);
+  host.readFile = (file) => files.get(file)?.text ?? onDisk.readFile(file);
   host.getSourceFile = (file, languageVersion, ...rest) => {
-    const snippet = sources.get(file);
+    const snippet = files.get(file);
     return snippet === undefined
       ? onDisk.getSourceFile(file, languageVersion, ...rest)
       : ts.createSourceFile(file, snippet.text, languageVersion, true);
   };
-  const program = ts.createProgram([...sources.keys()], options, host);
+  const program = ts.createProgram([...files.keys()], options, host);
+  return { program, files };
+}
+
+/**
+ * Finds every call in `snippets` that names a step, child, signal or query,
+ * in the order of the snippets. The compiler decides what a string is, so a
+ * constant that holds a name counts as one, also when another file exports
+ * it. A snippet that is a whole TypeScript file is read at its own path, so
+ * its imports resolve; any other is read as a file beside the hello example.
+ */
+export function namedCalls(snippets: readonly Snippet[]): NamedCall[] {
+  const { program, files } = programOf(snippets);
   const checker = program.getTypeChecker();
-  return [...sources].flatMap(([file, snippet]) => {
+  return [...files].flatMap(([file, snippet]) => {
     const source = program.getSourceFile(file);
     return source === undefined ? [] : callsIn(source, checker, snippet);
   });
+}
+
+/**
+ * What the compiler reports about `snippet` with the options of the
+ * repository, one message per error.
+ */
+export function compileErrors(snippet: Snippet): string[] {
+  const { program, files } = programOf([snippet]);
+  return [...files.keys()].flatMap((file) =>
+    ts
+      .getPreEmitDiagnostics(program, program.getSourceFile(file))
+      .map((found) => ts.flattenDiagnosticMessageText(found.messageText, " ")),
+  );
 }
 
 function filesUnder(directory: string, extension: string): string[] {
