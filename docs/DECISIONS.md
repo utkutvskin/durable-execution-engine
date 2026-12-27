@@ -1480,3 +1480,19 @@ Rejected: exporting the client from `@dee/api`, which would pull the server into
 Rejected: building the workflow in a function that takes its steps, because a caller of `@dee/client` could then not import the workflow; reading the gateway from a module variable in the handlers, because the tests run several gateways side by side.
 
 **Consequence:** the core package has three more stable declarations (`StepReference` and two forms of `defineStep`). The example packages export one reference per step in place of `STEP_TYPES`; their exports are not covered by `docs/STABILITY.md`, but the 0.3.0 notes should name the change. `ctx.waitForEvent` and `startWorkflow` still take names (`E32.7`). In a docs page the check cannot type a name the page does not declare, so it finds literals and declared constants there, not every string.
+
+---
+
+## ADR-0096: the README and the links of the docs are tested
+
+**Context:** review finding R11 (`docs/process/REVIEW-0.2.md`) says the README shows no code, no reason to pick the project and no case where it is the wrong choice. Day 86 puts a workflow at the top of it and moves the two reviews, which about 60 lines of other files name. Code in prose and paths in prose both go stale without anything failing.
+
+**Decision:**
+
+- `test/tooling/readme-workflow.test.ts` reads the first workflow of the README, compiles it with the options of the repository and runs it on the engine against Postgres. It fails above 15 lines of code.
+- `scripts/doc-links.mjs` reads every text file git tracks or would track. A path under `docs/` in any of them, a GitHub address of this repository and a relative link in a Markdown file must lead to a file. There is no list of exceptions, so records of past days in `docs/process/` were changed to the new paths too: only the paths, not what they say.
+- The comparison with other projects states only what their own documentation says, with the month it was read, and the README says when to pick them.
+
+Rejected: leaving a stub at the old path of a moved file, because the stub keeps old links alive and nobody removes it; a link checker from npm, because most references here are paths in code spans, which those do not read.
+
+**Consequence:** a document that names a file under `docs/` before it exists fails `verify`, also in `docs/BACKLOG.md`. The check does not look at anchors or at paths outside `docs/` in code spans. The comparison ages: nothing tests it.
