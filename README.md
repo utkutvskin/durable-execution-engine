@@ -195,6 +195,7 @@ Reference and background:
 - `docs/DEFERRED.md` — what was named in a day's scope and not finished, as one table of edges with their area, kind, day and status, and the features frozen until v0.3.0.
 - `docs/process/REVIEW.md` — the code review and survey taken after v0.1.0, which days 31 to 60 of the backlog are planned from.
 - `docs/process/REVIEW-0.2.md` — the review of v0.2.0, which days 61 to 90 of the backlog are planned from.
+- `docs/process/HOW-THIS-WAS-BUILT.md` — the daily agent routine and the files it works from.
 - `docs/OUT_OF_SCOPE.md` — what the project explicitly does not cover.
 - `docs/CONVENTIONS.md` and `docs/BACKLOG.md` — writing conventions and the development backlog.
 
@@ -215,6 +216,8 @@ The chaos suite's Postgres restart scenario starts and stops a server of its own
 `node scripts/quickstart.mjs` follows the quick start above literally: it reads the commands of steps 1 to 5 from this README, clones the current checkout in place of the GitHub address, starts `wf dev`, stops it with `Ctrl-C` while the payment saga waits for its approval, starts it again and sends the signal. It needs a reachable Postgres (`DATABASE_URL`) and port 8080, and exits non-zero naming the step that failed. `--source <path>` clones another checkout, `--readme <path>` follows another README. CI runs it in a clean `node:22` container on every push to `main` (ADR-0076).
 
 `node scripts/verify-under-load.mjs` runs `pnpm run verify` three times in parallel on two CPUs, the way a slow runner would. Each copy is pinned with `taskset` and gets a database of its own. Without `--database-url <url>` it needs Docker and starts its own Postgres on the same two CPUs. `--copies <n>` and `--cpus <n>` change the shape. The logs and the report stay in `.verify-under-load/`. CI runs the same script nightly (ADR-0078).
+
+`node scripts/doc-links.mjs` checks that every path under `docs/` that a tracked text file names, and every relative link in a Markdown file, leads to a file. It exits non-zero and prints the lines that do not. `verify` runs the same check as a test (ADR-0096).
 
 ## License
 
