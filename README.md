@@ -1,30 +1,74 @@
 # Durable Execution Engine
 
-A durable execution engine: workflows and steps that survive process crashes, written in
-TypeScript on top of PostgreSQL. Every decision a workflow makes is an event in an append-only log; when a worker dies, another one replays the log and carries on exactly where the first stopped.
+Durable workflows for TypeScript with Temporal-style semantics on the Postgres you already run. A workflow is an ordinary async function; every decision it makes is an event in an append-only log, and when its process dies another one replays the log and carries on where the first stopped. There is no separate server or broker to operate: the engine is a library that runs inside your Node process, or as `wf serve` and `wf worker` next to it, and a run can be started in the same transaction as your own rows.
 
-What you get in v0.2.0: steps with retries, a dead letter queue, heartbeats and start-to-close, schedule-to-close and heartbeat timeouts, typed step, workflow, signal and query definitions, durable timers and cron schedules, signals with deduplication ids and signal-with-start, queries, validated updates that return a result, events addressed by a correlation key with buffering and triggers, conditions, search attributes with a memo and visibility queries, run priorities with separate decision and step pools and fair turns across namespaces, concurrency keys that limit runs or steps per business key, rate limits shared by every process through Postgres, debounced and singleton starts and idempotency keys with a TTL, pause and resume for a run, a queue or a namespace, schedule overlap policies with cancel-other and repeatable backfills, cancellation with compensation, child workflows, continue-as-new, workflow versioning, retention, a partitioned and archivable history and read replicas, payload encryption with key rotation, reset, fork and batch operations, an HTTP API with scoped keys, namespaces, quotas and an audit log, a run explorer web ui, metrics, tracing and a command line. Read `docs/CONCEPTS.md` for the ideas and `docs/ARCHITECTURE.md` for the moving parts. Coming from 0.1? Read `docs/UPGRADING.md` first.
+```ts
+import { defineSignal, defineStep, defineWorkflow } from "@dee/core";
 
-## Stack
+const approval = defineSignal<{ approved: boolean }>("approval");
+const charge = defineStep<{ cents: number }, string>("charge", {
+  handler: ({ cents }) => `charged ${cents} cents`,
+});
+const order = defineWorkflow("order", async (ctx, input: { cents: number }) => {
+  const { approved } = await ctx.waitForSignal(approval);
+  if (!approved) return "rejected";
+  await ctx.sleep(60_000);
+  return ctx.step(charge, input);
+});
 
-- TypeScript (strict)
-- Node 22
-- PostgreSQL 16
-- pnpm workspaces
-- Vitest
-- Docker Compose
+export const workflows = [order];
+export const steps = [charge];
+```
 
-## Packages
+The run can wait a month for the approval and a deploy can land in the middle of the sleep. Neither holds a process, and a step that finished is not run again.
 
-| Path              | Purpose                                      |
-| ----------------- | -------------------------------------------- |
-| `packages/core`   | event store, replay engine, workflow dsl     |
-| `packages/worker` | poll loop, lease renewal, crash recovery     |
-| `packages/api`    | rest endpoints, scoped keys, quotas, audit   |
-| `packages/client` | typed run handles over the HTTP API          |
-| `packages/cli`    | the `wf` command line (`wf dev`, `wf serve`) |
-| `apps/ui`         | run explorer web ui                          |
-| `examples`        | hello, a payment saga and an etl pipeline    |
+**Status:** v0.2.0, before 1.0. The container image is on GHCR; the npm packages are not published yet, so today you run it from a checkout or from packages you pack yourself. [Run it in five minutes](#quick-start), or read [the concepts](docs/CONCEPTS.md) first. Coming from 0.1? Read `docs/UPGRADING.md`.
+
+## What you get
+
+What you get in v0.2.0:
+
+- **Steps** with retries, timeouts, heartbeats and a dead letter queue.
+- **Durable time:** timers, cron schedules, run and step timeouts.
+- **Talking to a run:** signals, queries, validated updates and external events, through [typed handles](docs/CLIENT.md), the [HTTP API](docs/API.md) or the [command line](docs/CLI.md).
+- **Structure:** child workflows, cancellation with compensation, continue-as-new, and [versioning](docs/VERSIONING.md) that keeps old runs working when the code changes.
+- **Transactional starts:** `startWorkflow` on your open transaction, or the `start_workflow` SQL function from a trigger ([embedding](docs/EMBEDDING.md)).
+- **Operations:** a [web ui](docs/UI.md), scoped API keys, namespaces, quotas, retention, [metrics](docs/OBSERVABILITY.md) and [traces](docs/TRACING.md).
+
+Priorities, concurrency keys, rate limits, debounced and singleton starts, pauses, reset and fork, batches, payload encryption and the audit log exist too, but they are experimental and may change in any release ([stability](docs/STABILITY.md)).
+
+## How it compares
+
+Three other projects also keep durable workflows in Postgres. This table describes them from their own documentation, as of December 2026; check there before you decide, because all of them move quickly.
+
+|                       | This project                                                                                      | [DBOS Transact](https://github.com/dbos-inc/dbos-transact-ts)    | [Absurd](https://github.com/earendil-works/absurd)                                   | [OpenWorkflow](https://github.com/openworkflowdev/openworkflow) |
+| --------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| What it is            | An engine with a worker, an HTTP API and a ui, embeddable as a library                            | A library you add to an existing program                         | One SQL file of stored procedures with thin SDKs                                     | A library with a worker, a command line and a dashboard         |
+| What it records       | An event log of every decision: steps, timers, signals, children                                  | A checkpoint of each workflow and step                           | A checkpoint of each step of a task                                                  | The saved result of each step                                   |
+| How a run recovers    | Replays the function against the log and stops with `NonDeterminismError` when the code disagrees | Runs the function again and reuses the results of finished steps | Retries the task and skips finished steps                                            | Replays the function and returns the results of finished steps  |
+| Workflow code         | Must be deterministic; checked at replay                                                          | Must call the same steps in the same order                       | May be nondeterministic between steps                                                | Replayed from the beginning, so side effects belong in steps    |
+| Languages             | TypeScript                                                                                        | TypeScript, Python, Go, Java                                     | TypeScript, Python, Go (experimental)                                                | TypeScript                                                      |
+| Pick it when you want | Temporal's model (signals, queries, updates, children, a history you can read) without its server | The least change to an existing program, or several languages    | The smallest thing that works, and code between steps that is free to read the clock | A small TypeScript library with a dashboard                     |
+
+If you can run a service of its own, or need several languages against one engine, [Temporal](https://temporal.io) is the mature choice.
+
+## When not to use it
+
+- **You need something proven.** This is a 0.x project by one owner, with no published npm packages and no production deployment to point to. The evidence it offers is [below](#engineering-highlights): tests, not years.
+- **You need steps or workflows in another language.** Both are TypeScript on Node 22. Other languages can start and signal runs over HTTP or SQL.
+- **You need thousands of runs per second.** On one 4-core machine that also runs Postgres, the engine completes about 90 three-step runs per second, and a third fewer when each database round trip takes 2.4 ms ([benchmarks](docs/BENCHMARKS.md)).
+- **You need an answer in a few milliseconds.** Every decision and every step is a task that goes through a queue in Postgres.
+- **Your steps cannot tolerate running twice.** A step has one recorded result, but its side effect runs at least once: a worker can die after the charge and before the record. Pass an idempotency key to the system you call.
+- **You do not run Postgres**, or need more than one region. See `docs/OUT_OF_SCOPE.md`.
+- **You only need a job queue.** A queue library is simpler when a job has one step and nothing waits.
+
+## Engineering highlights
+
+- **Fault injection.** 24 chaos scenario runs of 30 repetitions kill engine processes with `SIGKILL`, restart Postgres under load, cut connections and shift clocks, then check 13 invariants over the database. The published report has 0 violations in 720 repetitions ([chaos report](docs/CHAOS_REPORT.md)), and CI repeats the suite every night.
+- **Tested upgrades.** A database that the v0.1.1 engine left behind with open runs is migrated and finished by today's engine, without repeating a finished step ([upgrade test](test/upgrade/upgrade-from-v0.1.1.test.ts)).
+- **Measured, including what got worse.** Statements per run, latency against a remote Postgres and the changes that did not help are all in the [benchmarks](docs/BENCHMARKS.md). A test fails when a three-step run needs more than 40 statements.
+- **Decisions on record.** More than 90 [architecture decision records](docs/DECISIONS.md) give the context, the choice and what was rejected.
+- **Built in the open by a daily agent routine.** [How this was built](docs/process/HOW-THIS-WAS-BUILT.md) describes the routine and the files that steer it.
 
 ## Quick start
 
@@ -92,6 +136,18 @@ A module exports `workflows` and `steps`. Copy `examples/hello/src/index.ts`, ch
 ### Inside your application's transaction
 
 `startWorkflow(client, ...)`, `signalWorkflow(client, ...)` and `cancelWorkflow(client, ...)` from `@dee/core` write on a transaction you already have open, so a run starts exactly when your own rows commit. A SQL function, `start_workflow(...)`, does the same from a trigger or from code that is not Node. `docs/EMBEDDING.md` explains both and `examples/outbox/` shows an order insert and its workflow start in one transaction.
+
+## Packages
+
+| Path              | Purpose                                      |
+| ----------------- | -------------------------------------------- |
+| `packages/core`   | event store, replay engine, workflow dsl     |
+| `packages/worker` | poll loop, lease renewal, crash recovery     |
+| `packages/api`    | rest endpoints, scoped keys, quotas, audit   |
+| `packages/client` | typed run handles over the HTTP API          |
+| `packages/cli`    | the `wf` command line (`wf dev`, `wf serve`) |
+| `apps/ui`         | run explorer web ui                          |
+| `examples`        | hello, a payment saga and an etl pipeline    |
 
 ## Database
 
