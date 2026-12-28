@@ -37,7 +37,13 @@ describe("the calls a reader copies", () => {
 
   it("are found in every example and in the pages that show workflow code", () => {
     const packages = new Set(examples.map((call) => call.file.split("/")[1]));
-    expect([...packages].sort()).toEqual(["etl-pipeline", "hello", "outbox", "payment-saga"]);
+    expect([...packages].sort()).toEqual([
+      "agent-loop",
+      "etl-pipeline",
+      "hello",
+      "outbox",
+      "payment-saga",
+    ]);
     expect([...new Set(guides.map((call) => call.file))]).toEqual(
       expect.arrayContaining([
         "docs/API.md",

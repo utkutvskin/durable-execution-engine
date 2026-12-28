@@ -163,6 +163,9 @@ describe("the stable surface", () => {
   });
 
   it.each([
+    "examples/agent-loop/src/index.ts",
+    "examples/agent-loop/src/workflow.ts",
+    "examples/agent-loop/src/steps.ts",
     "examples/hello/src/index.ts",
     "examples/outbox/src/index.ts",
     "examples/payment-saga/src/index.ts",

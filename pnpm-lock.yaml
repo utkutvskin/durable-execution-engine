@@ -62,6 +62,16 @@ importers:
 
   apps/ui: {}
 
+  examples/agent-loop:
+    dependencies:
+      '@dee/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+    devDependencies:
+      '@dee/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+
   examples/etl-pipeline:
     dependencies:
       '@dee/client':

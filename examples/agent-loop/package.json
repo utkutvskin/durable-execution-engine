@@ -1,0 +1,24 @@
+{
+  "name": "@dee/example-agent-loop",
+  "version": "0.2.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Example: a tool loop of a language model with human approval.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dee/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@dee/client": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
