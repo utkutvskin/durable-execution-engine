@@ -71,7 +71,7 @@ describe("the plan of a workflow task lookup cached while tasks was empty", () =
     return Number(read.rows[0]?.rows);
   }
 
-  it.fails("enqueue_workflow_task reads no task of another run behind a backlog", async () => {
+  it("enqueue_workflow_task reads no task of another run behind a backlog", async () => {
     await inRolledBackTransaction(async (client) => {
       const runIds = await seedRuns(client);
       await enqueue(client, runIds.slice(0, PRIMING_CALLS));
@@ -85,7 +85,7 @@ describe("the plan of a workflow task lookup cached while tasks was empty", () =
     });
   });
 
-  it.fails("requeue_task reads no task of another run behind a backlog", async () => {
+  it("requeue_task reads no task of another run behind a backlog", async () => {
     await inRolledBackTransaction(async (client) => {
       const runIds = await seedRuns(client);
       const requeue = (taskIds: readonly string[]) =>
