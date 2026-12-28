@@ -40,6 +40,7 @@ describe("the calls a reader copies", () => {
     expect([...packages].sort()).toEqual([
       "agent-loop",
       "etl-pipeline",
+      "express",
       "hello",
       "outbox",
       "payment-saga",
