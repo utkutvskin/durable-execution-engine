@@ -135,7 +135,7 @@ A module exports `workflows` and `steps`. Copy `examples/hello/src/index.ts`, ch
 
 ### Inside your application's transaction
 
-`startWorkflow(client, ...)`, `signalWorkflow(client, ...)` and `cancelWorkflow(client, ...)` from `@dee/core` write on a transaction you already have open, so a run starts exactly when your own rows commit. A SQL function, `start_workflow(...)`, does the same from a trigger or from code that is not Node. `docs/EMBEDDING.md` explains both and `examples/outbox/` shows an order insert and its workflow start in one transaction.
+`startWorkflow(client, ...)`, `signalWorkflow(client, ...)` and `cancelWorkflow(client, ...)` from `@dee/core` write on a transaction you already have open, so a run starts exactly when your own rows commit. A SQL function, `start_workflow(...)`, does the same from a trigger or from code that is not Node. `docs/EMBEDDING.md` explains both and `examples/outbox/` shows an order insert and its workflow start in one transaction, and `examples/express/` does it from an Express route.
 
 ## Packages
 
@@ -147,7 +147,7 @@ A module exports `workflows` and `steps`. Copy `examples/hello/src/index.ts`, ch
 | `packages/client` | typed run handles over the HTTP API          |
 | `packages/cli`    | the `wf` command line (`wf dev`, `wf serve`) |
 | `apps/ui`         | run explorer web ui                          |
-| `examples`        | hello, a payment saga and an etl pipeline    |
+| `examples`        | six example applications, from hello up      |
 
 ## Database
 
@@ -179,7 +179,7 @@ Start here:
 - `docs/CLIENT.md` — starting runs and talking to them from a TypeScript program with typed handles.
 - `docs/CLI.md` — the `wf` command line.
 - `docs/STABILITY.md` — what the project promises not to break, the event format version, deprecation, and how to replay exported histories against new workflow code.
-- `docs/EXAMPLES.md` — the payment saga, the etl pipeline and the outbox.
+- `docs/EXAMPLES.md` — the payment saga, the etl pipeline, the outbox, an agent loop with human approval and an Express app.
 - `docs/EMBEDDING.md` — starting, signalling and cancelling a workflow in your own transaction, the `start_workflow` SQL function and the engine schema.
 - `CHANGELOG.md` and `docs/ROADMAP.md` — what each release contains and what comes next.
 
