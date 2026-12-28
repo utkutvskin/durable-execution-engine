@@ -1496,3 +1496,15 @@ Rejected: building the workflow in a function that takes its steps, because a ca
 Rejected: leaving a stub at the old path of a moved file, because the stub keeps old links alive and nobody removes it; a link checker from npm, because most references here are paths in code spans, which those do not read.
 
 **Consequence:** a document that names a file under `docs/` before it exists fails `verify`, also in `docs/BACKLOG.md`. The check does not look at anchors or at paths outside `docs/` in code spans. The comparison ages: nothing tests it.
+
+---
+
+## ADR-0097: the lookup of a pending workflow task is planned on every call
+
+**Context:** the nightly `verify-under-load` run on `2728ec0` failed in all three copies: `batched-timers.test.ts` "fires 10,000 timers due at once exactly once across three racing schedulers" ran into its 30 s timeout. Alone the file took 11 to 18 s. Nearly all of it was `enqueue_workflow_task`. plpgsql keeps the plan of a statement for the life of the connection, and the function looked up the pending task of a run with a plan made while `tasks` was empty. At that size every index costs the same, and Postgres took `tasks_fair_dequeue_idx` with only `task_type` as its condition. Each call then read every open workflow task of the queue, so a burst cost quadratic time until an analyze of `tasks` replaced the plan. Autovacuum does that within about a minute on a quiet machine and later on a loaded one. `requeue_task` has the same lookup and the same fault.
+
+**Decision:** migration 0051 runs that one lookup through `execute` in both functions, which plans it on every call for the size `tasks` has then. Everything else in them keeps its cached plan. `packages/core/src/queue/enqueue-plan.test.ts` primes both functions on an empty table, adds 5,000 tasks and counts the rows a call reads; it reads no clock.
+
+Rejected: `set plan_cache_mode = force_custom_plan` on the functions, which also replans the statements and triggers inside them and cost 0.3 ms per call in place of 0.1; a higher timeout for the test, which would hide the fault; an `analyze` in the test, which fixes the test and not the engine.
+
+**Consequence:** a burst on a fresh database or after a restart costs linear time. While `tasks` has no statistics and fewer than about 600 rows, Postgres may still pick the other index and read those rows, which is a bounded cost. A new function that looks up one row of `tasks` and can be called first on an empty table has to be checked for the same fault.
