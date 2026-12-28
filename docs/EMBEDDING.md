@@ -2,7 +2,7 @@
 
 The engine keeps its state in Postgres, so it can share a database, and a transaction, with your application. This page shows how to start, signal and cancel a workflow atomically with your own writes, how to enqueue from SQL, and how to keep the engine tables in a schema of their own.
 
-The complete example is `examples/outbox/`: an order insert and the start of its fulfilment in one transaction.
+The complete example is `examples/outbox/`: an order insert and the start of its fulfilment in one transaction. `examples/express/` does the same from the routes of an Express app and also signals the run from a payment webhook.
 
 ## Why a transactional start
 
@@ -22,6 +22,8 @@ await migrateUp(appPool, defaultMigrationsDir, { schema: "dee" });
 ```
 
 `migrateUp` with `schema` creates the schema when it does not exist, applies the migrations there (with their own `schema_migrations` table) and puts the connection's `search_path` back when it is done, so the pool you pass keeps resolving your own tables. `migrateDown` and `pendingMigrations` take the same option.
+
+Do not name the schema after the database role that connects. The default `search_path` is `"$user", public`, so a schema with the name of the role is searched before `public`: a second engine that lives in `public` would read and migrate the tables in yours. The compose database of this repository has the role `dee`, so pick another name there.
 
 The engine itself reads and writes its tables through a pool whose connections default to that schema:
 
