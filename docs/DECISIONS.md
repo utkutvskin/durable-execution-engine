@@ -1508,3 +1508,21 @@ Rejected: leaving a stub at the old path of a moved file, because the stub keeps
 Rejected: `set plan_cache_mode = force_custom_plan` on the functions, which also replans the statements and triggers inside them and cost 0.3 ms per call in place of 0.1; a higher timeout for the test, which would hide the fault; an `analyze` in the test, which fixes the test and not the engine.
 
 **Consequence:** a burst on a fresh database or after a restart costs linear time. While `tasks` has no statistics and fewer than about 600 rows, Postgres may still pick the other index and read those rows, which is a bounded cost. A new function that looks up one row of `tasks` and can be called first on an empty table has to be checked for the same fault.
+
+---
+
+## ADR-0098: the package scope is renamed by a script
+
+**Context:** review finding R3 (`docs/process/REVIEW-0.2.md`) says the scope the packages carry on npm belongs to another account: the `v0.2.0` release run failed with `E404` and published nothing. The scope is named in about 250 files: imports, manifests, the lockfile, the Changesets group, the API reports, scripts, tests and documents. The owner has not chosen another scope, and a published package cannot be renamed.
+
+**Decision:**
+
+- `scripts/rename-scope.mjs <@scope>` replaces the scope in every file git tracks or would track, moves the API reports to the names of their packages and formats what it changed with Prettier, because a longer name can break a line. It reads the scope to replace from the manifests, so it can run again after a rename.
+- Only the scope with its `@` is replaced. The word without it is also the database role, the history format, the metrics prefix and the realm of the API, which are not package names and would break databases, stored exports and dashboards.
+- `STATE.md`, `docs/BACKLOG.md` and `docs/process/` are left alone: they are records, or belong to the owner.
+- What spelled the scope in another form was made independent of it: `scripts/smoke-install.sh` reads the name of a tarball from its manifest, and the tests of the report and tarball names use a made-up scope.
+- `test/tooling/rename-scope.test.ts` renames a copy of the repository on every `verify`, so a new way of naming a package that the script misses fails there.
+
+Rejected: a list of the places that name a package, which goes stale with the next document; a variable for the scope, which an import cannot use; parsing the code, which would miss documents, scripts and patterns in tests.
+
+**Consequence:** the rename is one command and one reviewable change once the owner has chosen a scope (`docs/RELEASING.md`). The test does not compile the copy; that is done by running `verify` in a renamed clone. A name built at run time from parts is not found.
