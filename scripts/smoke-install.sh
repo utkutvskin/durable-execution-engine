@@ -7,14 +7,15 @@ work="$(mktemp -d)"
 cd "$work"
 
 node - "$packed" <<'NODE'
+const { execFileSync } = require("node:child_process");
 const { readdirSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
 const directory = path.resolve(process.argv[2]);
 const dependencies = {};
 for (const name of readdirSync(directory).filter((entry) => entry.endsWith(".tgz"))) {
-  const match = /^dee-(.+)-\d+\.\d+\.\d+.*\.tgz$/.exec(name);
-  const key = `@dee/${match[1]}`;
-  dependencies[key] = `file:${path.join(directory, name)}`;
+  const tarball = path.join(directory, name);
+  const manifest = execFileSync("tar", ["-xzOf", tarball, "package/package.json"], { encoding: "utf8" });
+  dependencies[JSON.parse(manifest).name] = `file:${tarball}`;
 }
 writeFileSync(
   "package.json",
