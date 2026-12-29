@@ -31,8 +31,26 @@ These need the owner's accounts and cannot be done by the pipeline or by an agen
 
 ### npm scope
 
-1. Create the npm organization `dee` (or the scope that the package names use) on npmjs.com and make sure your account can publish to it. The packages are public (`publishConfig.access`).
-2. If the scope is taken, rename the packages in one change and update the imports; the names are listed in `.changeset/config.json`.
+**Chosen scope:** not chosen yet.
+
+1. Create an npm organization for the scope on npmjs.com, or use the scope of your own account, and make sure your account can publish to it. The packages are public (`publishConfig.access`). They carry the scope `@dee` now.
+2. Write the scope into the line "Chosen scope" above. While that line names none, the packages carry a scope that belongs to another npm account, and the `v0.2.0` release run failed on it with `E404` (R3 in `docs/process/REVIEW-0.2.md`).
+3. Rename the packages before the first version is published, because npm cannot rename a published package. The next section says how.
+
+### Renaming the scope
+
+`node scripts/rename-scope.mjs @name` gives every package the scope `@name`: package names, imports, `.changeset/config.json`, the lockfile, the API reports with their file names, the documents and this file. It formats the files it changes. `STATE.md`, `docs/BACKLOG.md` and `docs/process/` keep the old names, because they record what was done under them.
+
+Run it on a clean checkout, so that the rename is one change:
+
+```sh
+node scripts/rename-scope.mjs @name
+pnpm install
+pnpm run verify
+pnpm run api:check
+```
+
+Then pack and install the packages the way the `packages` job of CI does (`scripts/pack-packages.mjs`, `scripts/check-packages.mjs`, `scripts/smoke-install.sh`). To try a name first, run the same commands in a clone (`git clone . ../scope-trial`).
 
 ### Trusted publisher
 
