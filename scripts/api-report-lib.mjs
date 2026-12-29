@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { Extractor, ExtractorConfig } from "@microsoft/api-extractor";
 
 /**
- * The file name of the API report of `packageName`: `@dee/core` becomes
- * `dee-core.api.md`.
+ * The file name of the API report of `packageName`: `@acme/core` becomes
+ * `acme-core.api.md`.
  */
 export function reportFileName(packageName) {
   return `${packageName.replace(/^@/, "").replace("/", "-")}.api.md`;

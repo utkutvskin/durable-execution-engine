@@ -20,7 +20,7 @@ describe("api reports", () => {
     await mkdir(path.join(directory, "package", "dist"), { recursive: true });
     await writeFile(
       path.join(directory, "package", "package.json"),
-      JSON.stringify({ name: "@dee/probe", version: "0.0.0", types: "dist/index.d.ts" }),
+      JSON.stringify({ name: "@acme/probe", version: "0.0.0", types: "dist/index.d.ts" }),
     );
   });
 
@@ -41,8 +41,8 @@ describe("api reports", () => {
   }
 
   it("names a report after the package", () => {
-    expect(reportFileName("@dee/core")).toBe("dee-core.api.md");
-    expect(reportFileName("@dee/example-hello")).toBe("dee-example-hello.api.md");
+    expect(reportFileName("@acme/core")).toBe("acme-core.api.md");
+    expect(reportFileName("@acme/example-hello")).toBe("acme-example-hello.api.md");
   });
 
   it("keeps a committed report for every published package", () => {
@@ -57,7 +57,7 @@ describe("api reports", () => {
   it("passes unchanged declarations and fails an added export until the report is updated", async () => {
     await declare("/** a */\nexport declare function a(): number;\n");
     await mkdir(path.join(directory, "reports"));
-    expect(check(true)).toMatchObject({ ok: true, name: "@dee/probe" });
+    expect(check(true)).toMatchObject({ ok: true, name: "@acme/probe" });
     expect(check(false)).toMatchObject({ ok: true, changed: false });
 
     await declare(
@@ -65,7 +65,7 @@ describe("api reports", () => {
     );
     expect(check(false)).toMatchObject({ ok: false, changed: true });
     expect(check(true)).toMatchObject({ ok: true, changed: true });
-    expect(await readFile(path.join(directory, "reports", "dee-probe.api.md"), "utf8")).toContain(
+    expect(await readFile(path.join(directory, "reports", "acme-probe.api.md"), "utf8")).toContain(
       "export const b: string;",
     );
     expect(check(false)).toMatchObject({ ok: true, changed: false });
@@ -93,7 +93,7 @@ describe("api reports", () => {
     );
     await mkdir(path.join(directory, "reports"));
     expect(check(true).declarations).toEqual({ stable: 2, experimental: 1 });
-    const report = await readFile(path.join(directory, "reports", "dee-probe.api.md"), "utf8");
+    const report = await readFile(path.join(directory, "reports", "acme-probe.api.md"), "utf8");
     expect(report).toContain("// @public @experimental\nexport const b: string;");
     expect(report).toContain("    // @experimental\n    readonly d: string;");
     expect(countDeclarations(report)).toEqual({ stable: 2, experimental: 1 });
