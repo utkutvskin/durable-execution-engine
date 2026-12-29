@@ -40,15 +40,22 @@ export function findPaths(file, text) {
 }
 
 /**
- * Lists the text files of the repository that git tracks or would track.
+ * Lists the files of the repository that git tracks or would track.
  */
-export function listTextFiles(root) {
+export function listRepositoryFiles(root) {
   return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
     cwd: root,
     encoding: "utf8",
   })
     .split("\0")
-    .filter((file) => TEXT_FILE.test(file) && existsSync(path.join(root, file)));
+    .filter((file) => file !== "" && existsSync(path.join(root, file)));
+}
+
+/**
+ * Lists the text files of the repository that git tracks or would track.
+ */
+export function listTextFiles(root) {
+  return listRepositoryFiles(root).filter((file) => TEXT_FILE.test(file));
 }
 
 /**
