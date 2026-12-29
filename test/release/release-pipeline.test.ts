@@ -166,8 +166,8 @@ describe("publishing", () => {
   });
 
   it("names tarballs the way pnpm pack does", () => {
-    expect(tarballName({ name: "@dee/example-hello", version: "0.1.1" })).toBe(
-      "dee-example-hello-0.1.1.tgz",
+    expect(tarballName({ name: "@acme/example-hello", version: "0.1.1" })).toBe(
+      "acme-example-hello-0.1.1.tgz",
     );
   });
 
