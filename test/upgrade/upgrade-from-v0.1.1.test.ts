@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -24,11 +23,9 @@ import {
   type IsolatedSchema,
 } from "../../packages/core/src/db/test-harness.ts";
 import { createUpgradeDefinitions } from "../fixtures/upgrade-v0.1.1/workflows.ts";
+import { copyMigrations, restoreRows, waitUntil, type RecordedDatabase } from "./restore.ts";
 
-interface UpgradeFixture {
-  readonly recordedWith: string;
-  readonly migrations: readonly string[];
-  readonly migrationChecksums: Readonly<Record<string, string>>;
+interface UpgradeFixture extends RecordedDatabase {
   readonly apiKey: string;
   readonly namespaceId: string;
   readonly runs: {
@@ -41,68 +38,12 @@ interface UpgradeFixture {
     readonly queued: string;
   };
   readonly stepCalls: Readonly<Record<string, number>>;
-  readonly sequences: readonly { sequencename: string; last_value: string | null }[];
-  readonly rows: Readonly<Record<string, readonly unknown[]>>;
 }
 
 const FIXTURE_PATH = new URL("../fixtures/upgrade-v0.1.1/fixture.json", import.meta.url);
 
 async function readFixture(): Promise<UpgradeFixture> {
   return JSON.parse(await readFile(FIXTURE_PATH, "utf8")) as UpgradeFixture;
-}
-
-async function copyMigrations(ids: readonly string[]): Promise<string> {
-  const directory = await mkdtemp(path.join(tmpdir(), "dee-v0.1.1-migrations-"));
-  for (const id of ids) {
-    for (const suffix of [".up.sql", ".down.sql"]) {
-      await copyFile(
-        path.join(defaultMigrationsDir, `${id}${suffix}`),
-        path.join(directory, `${id}${suffix}`),
-      );
-    }
-  }
-  return directory;
-}
-
-async function restoreRows(pool: Pool, fixture: UpgradeFixture): Promise<void> {
-  const client = await pool.connect();
-  try {
-    await client.query("begin");
-    await client.query("set local session_replication_role = replica");
-    for (const [table, rows] of Object.entries(fixture.rows)) {
-      if (table === "schema_migrations" || rows.length === 0) {
-        continue;
-      }
-      await client.query(
-        `insert into "${table}" select * from json_populate_recordset(null::"${table}", $1::json)`,
-        [JSON.stringify(rows)],
-      );
-    }
-    for (const sequence of fixture.sequences) {
-      if (sequence.last_value !== null) {
-        await client.query("select setval($1, $2::bigint)", [
-          sequence.sequencename,
-          sequence.last_value,
-        ]);
-      }
-    }
-    await client.query("commit");
-  } catch (error) {
-    await client.query("rollback");
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-async function waitUntil(condition: () => Promise<boolean>, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 3000; attempt += 1) {
-    if (await condition()) {
-      return;
-    }
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error(`timed out waiting for ${what}`);
 }
 
 describe("upgrading a v0.1.1 database with open runs", () => {
@@ -118,7 +59,7 @@ describe("upgrading a v0.1.1 database with open runs", () => {
     fixture = await readFixture();
     database = await createIsolatedSchema();
     pool = database.pool;
-    oldMigrations = await copyMigrations(fixture.migrations);
+    oldMigrations = await copyMigrations(fixture);
   });
 
   afterAll(async () => {
