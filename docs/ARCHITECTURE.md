@@ -122,7 +122,7 @@ A worker holds a task only while its lease is alive. It renews the lease on a he
 
 ## Upgrades
 
-The history is the source of truth, so a migration never needs to understand a run to keep it: it changes the tables around the events, and the next decision replays the events as they were written. Migrations are SQL pairs applied in order, each in its own transaction, under an advisory lock. Within a minor version, old and new processes can run side by side during a rolling restart; from 0.1 to 0.2 they cannot, because `run_events` gained a mandatory partition key. `docs/UPGRADING.md` gives the steps, and `test/upgrade/upgrade-from-v0.1.1.test.ts` proves them on a database the v0.1.1 engine left with open runs.
+The history is the source of truth, so a migration never needs to understand a run to keep it: it changes the tables around the events, and the next decision replays the events as they were written. Migrations are SQL pairs applied in order, each in its own transaction, under an advisory lock. Within a minor version, old and new processes can run side by side during a rolling restart; between minor versions they cannot: 0.2 gave `run_events` a mandatory partition key, and 0.3 dropped a function and a trigger that 0.2 workers rely on. `docs/UPGRADING.md` gives the steps, and the tests `test/upgrade/upgrade-from-v0.1.1.test.ts` and `test/upgrade/upgrade-from-v0.2.0.test.ts` prove them on databases those engines left with open runs.
 
 ## What the engine does not do
 
