@@ -15,6 +15,9 @@ target="$checkout/test/fixtures/upgrade-v0.1.1"
 mkdir -p "$target"
 cp "$here/workflows.ts" "$target/workflows.ts"
 cp "$here/record.ts" "$target/record.test.ts"
+if [ ! -f "$checkout/packages/api/src/internal.ts" ]; then
+  echo 'export * from "./index.ts";' > "$checkout/packages/api/src/internal.ts"
+fi
 
 (cd "$checkout" && pnpm install --frozen-lockfile && \
   UPGRADE_FIXTURE_OUT="$here/fixture.json" pnpm exec vitest run test/fixtures/upgrade-v0.1.1/record.test.ts)
