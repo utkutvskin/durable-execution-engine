@@ -6,7 +6,6 @@ import { HELP_TEXT } from "../../packages/cli/src/main.ts";
 import { workflows } from "../../examples/hello/src/index.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const LAST_MIGRATION_OF_V020 = "0039_reset_and_batches";
 
 function read(relative: string): string {
   return readFileSync(path.join(root, relative), "utf8");
@@ -53,11 +52,20 @@ function migrationIds(): string[] {
     .sort();
 }
 
-function migrationsOfV011(): string[] {
-  const fixture = JSON.parse(read("test/fixtures/upgrade-v0.1.1/fixture.json")) as {
+function migrationsOf(version: string): string[] {
+  const fixture = JSON.parse(read(`test/fixtures/upgrade-v${version}/fixture.json`)) as {
     migrations: string[];
   };
   return fixture.migrations;
+}
+
+function sectionOf(document: string, heading: string): string {
+  const start = document.indexOf(`\n${heading}`);
+  if (start === -1) {
+    throw new Error(`no heading starts with "${heading}"`);
+  }
+  const end = document.indexOf("\n## ", start + 1);
+  return document.slice(start, end === -1 ? undefined : end);
 }
 
 describe("release 0.3.0", () => {
@@ -195,17 +203,52 @@ describe("release 0.3.0", () => {
   });
 
   it("names in the upgrade guide exactly the migrations v0.2.0 added to v0.1.1", () => {
-    const old = migrationsOfV011();
-    const added = migrationIds().filter((id) => !old.includes(id) && id <= LAST_MIGRATION_OF_V020);
-    const guide = read("docs/UPGRADING.md");
+    const old = migrationsOf("0.1.1");
+    const added = migrationsOf("0.2.0").filter((id) => !old.includes(id));
+    const guide = sectionOf(read("docs/UPGRADING.md"), "## From 0.1 to 0.2");
     expect(old).toHaveLength(20);
     expect(guide).toContain(`adds ${String(added.length)} migrations`);
     expect(guide).toContain(`\`${added[0] ?? ""}\` to \`${added.at(-1) ?? ""}\``);
     expect(guide).toContain(`to the ${String(old.length)} of v0.1.1`);
-    expect(read("CHANGELOG.md")).toContain(`It adds ${String(added.length)} migrations`);
+    expect(sectionOf(read("CHANGELOG.md"), "## [0.2.0]")).toContain(
+      `It adds ${String(added.length)} migrations`,
+    );
   });
 
-  it("points every reader coming from 0.1 at the upgrade guide and its test", () => {
+  it("names in the upgrade guide and the notes exactly the migrations v0.3.0 adds to v0.2.0", () => {
+    const old = migrationsOf("0.2.0");
+    const added = migrationIds().filter((id) => !old.includes(id));
+    const guide = sectionOf(read("docs/UPGRADING.md"), "## From 0.2 to 0.3");
+    const notes = sectionOf(read("CHANGELOG.md"), "## [0.3.0]");
+    const range = `${String(added.length)} migrations, \`${added[0] ?? ""}\` to \`${added.at(-1) ?? ""}\``;
+    expect(old).toHaveLength(39);
+    expect(guide).toContain(`adds ${range}`);
+    expect(guide).toContain(`to the ${String(old.length)} of v0.2.0`);
+    expect(notes).toContain(`It adds ${range}`);
+  });
+
+  it("lists the breaking changes in the notes and tells the reader what to change", () => {
+    const notes = sectionOf(read("CHANGELOG.md"), "## [0.3.0]");
+    const breaking = notes.slice(notes.indexOf("### Breaking"), notes.indexOf("### Safer"));
+    const guide = sectionOf(read("docs/UPGRADING.md"), "## From 0.2 to 0.3");
+    for (const changed of ["/internal`", "`@dee/cli`", "createApiServer", "STEP_TYPES"]) {
+      expect(breaking).toContain(changed);
+      expect(guide).toContain(changed);
+    }
+    expect(breaking).toContain("start_workflow");
+    expect(guide).toContain("start_workflow");
+  });
+
+  it("names only packages with an internal entry point as having one", () => {
+    const guide = sectionOf(read("docs/UPGRADING.md"), "## From 0.2 to 0.3");
+    const named = [...guide.matchAll(/`@[^/`]+\/([a-z]+)\/internal`/g)].map((match) => match[1]);
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) {
+      expect(existsSync(path.join(root, `packages/${name ?? ""}/src/internal.ts`))).toBe(true);
+    }
+  });
+
+  it("points every reader coming from an older version at the upgrade guide and its tests", () => {
     for (const document of [
       "README.md",
       "CHANGELOG.md",
@@ -214,8 +257,11 @@ describe("release 0.3.0", () => {
     ]) {
       expect(read(document), document).toContain("docs/UPGRADING.md");
     }
-    expect(read("docs/UPGRADING.md")).toContain("test/upgrade/upgrade-from-v0.1.1.test.ts");
-    expect(existsSync(path.join(root, "test/upgrade/upgrade-from-v0.1.1.test.ts"))).toBe(true);
+    for (const version of ["0.1.1", "0.2.0"]) {
+      const test = `test/upgrade/upgrade-from-v${version}.test.ts`;
+      expect(read("docs/UPGRADING.md")).toContain(test);
+      expect(existsSync(path.join(root, test))).toBe(true);
+    }
   });
 
   it("lists the next candidates the backlog names in the roadmap", () => {
