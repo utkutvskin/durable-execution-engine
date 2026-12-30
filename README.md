@@ -22,11 +22,11 @@ export const steps = [charge];
 
 The run can wait a month for the approval and a deploy can land in the middle of the sleep. Neither holds a process, and a step that finished is not run again.
 
-**Status:** v0.2.0, before 1.0. The container image is on GHCR; the npm packages are not published yet, so today you run it from a checkout or from packages you pack yourself. [Run it in five minutes](#quick-start), or read [the concepts](docs/CONCEPTS.md) first. Coming from 0.1? Read `docs/UPGRADING.md`.
+**Status:** v0.3.0, before 1.0. The container image is on GHCR; the npm packages are not published yet, so today you run it from a checkout or from packages you pack yourself. [Run it in five minutes](#quick-start), or read [the concepts](docs/CONCEPTS.md) first. Coming from 0.1 or 0.2? Read `docs/UPGRADING.md`.
 
 ## Features
 
-What you get in v0.2.0:
+What you get in v0.3.0:
 
 - **Steps** with retries, timeouts, heartbeats and a dead letter queue.
 - **Durable time:** timers, cron schedules, run and step timeouts.
@@ -65,7 +65,7 @@ If you can operate a separate service, or need workflows in several languages, [
 ## Engineering highlights
 
 - **Fault injection.** 24 chaos scenario runs of 30 repetitions kill engine processes with `SIGKILL`, restart Postgres under load, cut connections and shift clocks, then check 13 invariants over the database. The published report has 0 violations in 720 repetitions ([chaos report](docs/CHAOS_REPORT.md)), and CI repeats the suite every night.
-- **Tested upgrades.** A database that the v0.1.1 engine left behind with open runs is migrated and finished by today's engine, without repeating a finished step ([upgrade test](test/upgrade/upgrade-from-v0.1.1.test.ts)).
+- **Tested upgrades.** Databases that the v0.1.1 and v0.2.0 engines left behind with open runs are migrated and finished by today's engine, without repeating a finished step ([from 0.1](test/upgrade/upgrade-from-v0.1.1.test.ts), [from 0.2](test/upgrade/upgrade-from-v0.2.0.test.ts)).
 - **Measured, including what got worse.** Statements per run, latency against a remote Postgres and the changes that did not help are all in the [benchmarks](docs/BENCHMARKS.md). A test fails when a three-step run needs more than 40 statements.
 - **Decisions on record.** More than 90 [architecture decision records](docs/DECISIONS.md) give the context, the choice and what was rejected.
 - **Built in the open by a daily agent routine.** [How this was built](docs/process/HOW-THIS-WAS-BUILT.md) describes the routine and the files that steer it.
@@ -173,7 +173,7 @@ Start here:
 - `docs/CONCEPTS.md` — determinism, replay, idempotency, retries, timers, signals, versioning.
 - `docs/ARCHITECTURE.md` — the packages, the data model, the life of a run, with diagrams.
 - `docs/DEPLOYMENT.md` — running it in production: the image, the database, scaling, upgrades, backups.
-- `docs/UPGRADING.md` — upgrading from 0.1 to 0.2 with open runs, and the test that proves it.
+- `docs/UPGRADING.md` — upgrading from 0.2 or 0.1 to 0.3 with open runs, and the tests that prove it.
 - `docs/RELEASING.md` — how a tag becomes a release, and the one-time steps for npm and GHCR.
 - `docs/API.md` — the HTTP API reference, authentication, idempotent start, quotas and the OpenAPI document (`/openapi.json`).
 - `docs/CLIENT.md` — starting runs and talking to them from a TypeScript program with typed handles.

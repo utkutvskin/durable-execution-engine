@@ -2,6 +2,56 @@
 
 All notable changes are listed here. The format follows Keep a Changelog and the project follows semantic versioning.
 
+## [0.3.0] - 2026-12-30
+
+A release about trust: runs no longer stall or repeat work in the races the review of 0.2 found, a run takes about a third fewer database statements, and the public API is small enough to keep stable. It adds 12 migrations, `0040_cancel_timers_at_close` to `0051_workflow_task_lookup_plans`, and 0.2 and 0.3 processes cannot run side by side: follow `docs/UPGRADING.md`, which a test proves on a database left by v0.2.0 with open runs.
+
+### Breaking
+
+- `@dee/core`, `@dee/worker` and `@dee/api` export only what `docs/STABILITY.md` covers. The parts the engine is built from, such as the event store, the task queue, `createWorker`, `createRunService` and `createApiHandler`, moved to `/internal` entry points, which can change in any release. Change the import path, for example to `@dee/worker/internal`.
+- `@dee/cli` is no longer a library. Besides its name it exports only the type `WorkflowModule`.
+- `createApiServer` no longer takes `service`, `quotaGuard`, `auditLog` and `admin`, and no longer returns `routes` and `auditLog`. Use the returned `server` or `listener`.
+- The payment saga and ETL example packages export their step definitions instead of `STEP_TYPES`.
+- Migration `0050` replaces the SQL function `start_workflow`. Calls with the old arguments keep working, but privileges granted on the old function have to be granted again.
+
+### Safer
+
+- A signal, update or cancellation that arrives while another event is being recorded is decided at once. Before, it could wait until the next unrelated event, for hours if a step was backing off.
+- Every path locks a run before its tasks and timers, which fixes the deadlocks found between the timer loop, the janitor, retention and step results. A nightly job looks for new ones and fails when it finds any.
+- A step result is recorded only by the worker that holds the step's lease. A step still running at shutdown is not handed to another worker while its lease lasts, and the retry of a timed-out step waits until the timed-out attempt has settled. An attempt that outlives its lease is logged as a `zombie attempt`.
+- What a run waits for, and which worker has it cached, is recorded with the decision, so a crash cannot leave either out of date.
+- Workers send heartbeats. The runs of a dead worker move to another one within seconds instead of after 60.
+- Timers and leases follow the clock of the database, so a worker with a wrong clock no longer fires a timer early or late. A leader that lost its lock steps down within one lease period.
+- Closing a run cancels its pending timers in the same transaction.
+- A redelivered workflow task no longer creates a task for a step its history does not know. A cached workflow is dropped when the history recorded its commands differently, so the cache cannot hide a `NonDeterminismError`.
+- The chaos suite now kills processes with `SIGKILL`, restarts Postgres under load and covers child runs, continue-as-new, updates, events and resets. Its published report has 0 violations in 720 repetitions.
+
+### Faster
+
+- A three-step run takes about 35 statements besides the polls. The engine test that counts them, with one loop tick and the shutdown included, went from 88 on v0.2.0 to 57.
+- On the benchmark machine, dropping the statements that changed nothing raised the engine from about 78 to 89 runs per second. `docs/BENCHMARKS.md` has the figures and shows what a remote Postgres costs.
+- An empty poll reads the same few pages whether there are 10 or 1,000 namespaces, and the dequeue leaves out features that `dequeueFeatures` turns off.
+- Migration `0051` plans the lookup of a run's pending workflow task on every call. With a plan from an empty table, 10,000 timers due at once took several times as long.
+
+### Added
+
+- `@dee/client`: typed run handles that start, await, signal, query, update and cancel runs over the HTTP API (`docs/CLIENT.md`).
+- Steps and updates can be declared without their handler (`defineStep(name)`, `defineUpdate(name)`, with the types `StepReference` and `UpdateReference`), so a workflow can name a step whose handler needs a database pool or a gateway. `defineStep(reference, options)` adds the handler.
+- `startWorkflow` and the SQL function `start_workflow` take the start options of the API: priority, key expiry, debounced and singleton starts. All three start a run through one database function.
+- `GET /v1/runs/{runId}` returns `continuedAsRunId` for a run that continued as new.
+- The metric `dee_leader`, and the engine options `workerHeartbeatMs`, `waitingRunSweepEvery` and `dequeueFeatures`.
+- Two examples: an agent loop with human approval, and an Express app that starts a run in the transaction of a request.
+
+### Changed
+
+- Priorities, concurrency keys, rate limits, debounced and singleton starts, pauses, range queries on search attributes, reset and fork, batches, payload encryption and the audit log are marked experimental: they work as before, but may change in any release.
+- `wf example` runs on a queue of its own, so it works next to a running `wf dev`.
+
+### Known limitations
+
+- The npm packages are not published. They need a package scope the owner controls (`docs/RELEASING.md`).
+- `docs/DEFERRED.md` lists the open edges.
+
 ## [0.2.0] - 2026-11-28
 
 A release that a team can adopt: published packages and an image, a richer authoring API, flow control, a schema that scales past one table per kind of row, and the operations surface around it. It adds 19 migrations and old and new processes cannot run side by side: follow `docs/UPGRADING.md`, which a test proves on a database left by v0.1.1 with open runs.
@@ -92,6 +142,7 @@ First release: a durable workflow engine for TypeScript that needs nothing but P
 - `wf dev` is the only command that serves the API, and it doesn't turn on tracing or quotas.
 - A review after the release found bugs in replay and in the task queue. They are listed in `docs/process/REVIEW.md` and will be fixed in 0.1.1.
 
+[0.3.0]: https://github.com/utkutvskin/durable-execution-engine/releases/tag/v0.3.0
 [0.2.0]: https://github.com/utkutvskin/durable-execution-engine/releases/tag/v0.2.0
 [0.1.1]: https://github.com/utkutvskin/durable-execution-engine/releases/tag/v0.1.1
 [0.1.0]: https://github.com/utkutvskin/durable-execution-engine/releases/tag/v0.1.0

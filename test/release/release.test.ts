@@ -60,7 +60,7 @@ function migrationsOfV011(): string[] {
   return fixture.migrations;
 }
 
-describe("release 0.2.0", () => {
+describe("release 0.3.0", () => {
   it("gives every workspace package the version of the latest changelog entry", () => {
     const version = latestChangelogVersion();
     const versions = workspaceManifests().map((manifest) => ({
@@ -69,10 +69,13 @@ describe("release 0.2.0", () => {
     }));
     expect(versions.length).toBeGreaterThanOrEqual(8);
     expect(versions.filter((entry) => entry.version !== version)).toEqual([]);
-    expect(version).toBe("0.2.0");
+    expect(version).toBe("0.3.0");
   });
 
   it("links the changelog entry to the release tag", () => {
+    expect(read("CHANGELOG.md")).toContain(
+      "[0.3.0]: https://github.com/utkutvskin/durable-execution-engine/releases/tag/v0.3.0",
+    );
     expect(read("CHANGELOG.md")).toContain(
       "[0.2.0]: https://github.com/utkutvskin/durable-execution-engine/releases/tag/v0.2.0",
     );

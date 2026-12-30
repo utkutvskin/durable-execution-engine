@@ -1,6 +1,6 @@
 # Deployment
 
-This page covers running the engine outside a laptop: the container image, the database, how to scale, how to upgrade and what to watch. It describes what v0.2.0 does today; where something is missing it says so.
+This page covers running the engine outside a laptop: the container image, the database, how to scale, how to upgrade and what to watch. It describes what v0.3.0 does today; where something is missing it says so.
 
 ## What runs
 
@@ -101,7 +101,7 @@ Both sessions are opened outside the pool, with the pool's settings, so they tak
 
 ## Upgrading
 
-From 0.1 to 0.2, follow `docs/UPGRADING.md`: the old and new processes cannot run side by side, so every 0.1 process stops before the migrations. Within a minor version:
+From 0.1 or 0.2 to 0.3, follow `docs/UPGRADING.md`: the old and new processes cannot run side by side, so every old process stops before the migrations. Within a minor version:
 
 1. Read `CHANGELOG.md` for migrations and behavior changes.
 2. Back up the database.
