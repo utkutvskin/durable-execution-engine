@@ -15,7 +15,8 @@ import {
 import { toRecordedError } from "../packages/core/src/workflow/error-serialization.ts";
 import { createLiveSession, type LiveSession } from "../packages/core/src/workflow/live-session.ts";
 import { workflows as gateWorkflows } from "./fixtures/history-gate/workflows.ts";
-import { createUpgradeDefinitions } from "./fixtures/upgrade-v0.1.1/workflows.ts";
+import { createUpgradeDefinitions as createV011Definitions } from "./fixtures/upgrade-v0.1.1/workflows.ts";
+import { createUpgradeDefinitions as createV020Definitions } from "./fixtures/upgrade-v0.2.0/workflows.ts";
 import { shipOrderV2Workflow } from "./fixtures/workflows/ship-order-v2.ts";
 import { shipOrderWorkflow } from "./fixtures/workflows/ship-order.ts";
 
@@ -333,18 +334,18 @@ interface UpgradeRows {
   };
 }
 
-function upgradeCases(): DifferentialCase[] {
-  const { rows } = readJson(
-    path.join(fixturesDirectory, "upgrade-v0.1.1", "fixture.json"),
-  ) as UpgradeRows;
-  const { workflows } = createUpgradeDefinitions({ flakyFails: false, calls: new Map() });
+function upgradeCases(
+  fixture: string,
+  workflows: Parameters<typeof handlerOf>[0],
+): DifferentialCase[] {
+  const { rows } = readJson(path.join(fixturesDirectory, fixture, "fixture.json")) as UpgradeRows;
   return rows.workflow_runs.map((run) => {
     const events = rows.run_events
       .filter((event) => event.run_id === run.id)
       .sort((left, right) => left.sequence_number - right.sequence_number);
     const history = events.map((event) => readVersionedEvent(event.payload, 1));
     return {
-      source: `upgrade-v0.1.1/${run.workflow_type}/${run.id}`,
+      source: `${fixture}/${run.workflow_type}/${run.id}`,
       runId: run.id,
       handler: handlerOf(workflows, run.workflow_type),
       input: inputOf(history),
@@ -357,8 +358,17 @@ function upgradeCases(): DifferentialCase[] {
 /**
  * Every recorded history under `test/fixtures` as a `DifferentialCase`: the
  * exported histories of the history gate, the raw ship-order histories and
- * the runs of the v0.1.1 upgrade fixture.
+ * the runs of the v0.1.1 and v0.2.0 upgrade fixtures.
  */
 export function loadFixtureCases(): readonly DifferentialCase[] {
-  return [...gateCases(), ...shipOrderCases(), ...upgradeCases()];
+  const calls = new Map<string, number>();
+  return [
+    ...gateCases(),
+    ...shipOrderCases(),
+    ...upgradeCases(
+      "upgrade-v0.1.1",
+      createV011Definitions({ flakyFails: false, calls }).workflows,
+    ),
+    ...upgradeCases("upgrade-v0.2.0", createV020Definitions({ recording: false, calls }).workflows),
+  ];
 }

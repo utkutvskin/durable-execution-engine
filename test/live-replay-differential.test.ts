@@ -64,6 +64,7 @@ const NEVER_LIVE = [
   "gate-search-1.json",
   "gate-search-2.json",
   "gate-update-1.json",
+  "upgrade-v0.2.0/upgrade.tally",
 ];
 
 describe("live and replay decide the same", () => {
@@ -86,6 +87,7 @@ describe("live and replay decide the same", () => {
     expect(count((source) => source.startsWith("gate-"))).toBeGreaterThanOrEqual(14);
     expect(count((source) => source.startsWith("ship-order-"))).toBeGreaterThanOrEqual(9);
     expect(count((source) => source.startsWith("upgrade-v0.1.1/"))).toBe(7);
+    expect(count((source) => source.startsWith("upgrade-v0.2.0/"))).toBe(11);
   });
 
   it("leaves only the fixtures of features a live session cannot resume wholly to the replay", async () => {
@@ -93,7 +95,7 @@ describe("live and replay decide the same", () => {
     for (const subject of cases) {
       const report = await compareLiveWithReplay(subject, "each_event");
       if (report.liveDecisions === 0) {
-        neverLive.push(subject.source);
+        neverLive.push(subject.source.replace(`/${subject.runId}`, ""));
       }
     }
     expect(neverLive).toEqual(NEVER_LIVE);
@@ -162,6 +164,7 @@ describe("a planted divergence", () => {
     expect(sources(await divergencesOf(cases, deaf))).toEqual([
       "gate-live-1.json",
       expect.stringContaining("upgrade-v0.1.1/upgrade.approval/"),
+      expect.stringContaining("upgrade-v0.2.0/upgrade.approval/"),
     ]);
   });
 
