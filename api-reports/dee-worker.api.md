@@ -339,8 +339,8 @@ export class ZombieAttemptError extends Error {
 // dist/ops-server.d.ts:22:5 - (ae-undocumented) Missing documentation for "stop".
 // dist/worker.d.ts:31:5 - (ae-undocumented) Missing documentation for "initialMs".
 // dist/worker.d.ts:32:5 - (ae-undocumented) Missing documentation for "maxMs".
-// dist/worker.d.ts:130:5 - (ae-undocumented) Missing documentation for "completed".
-// dist/worker.d.ts:131:5 - (ae-undocumented) Missing documentation for "dropped".
+// dist/worker.d.ts:131:5 - (ae-undocumented) Missing documentation for "completed".
+// dist/worker.d.ts:132:5 - (ae-undocumented) Missing documentation for "dropped".
 
 // (No @packageDocumentation comment for this package)
 
