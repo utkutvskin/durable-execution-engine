@@ -1,7 +1,7 @@
 import { createPool } from "@dee/core";
 import { createPostgresEventStore, createTaskQueue } from "@dee/core/internal";
 import { writeSync } from "node:fs";
-import { createEngineFlow, type EngineFlowHooks } from "./engine-kit.ts";
+import { createEngineFlow, ENGINE_POISON_THRESHOLD, type EngineFlowHooks } from "./engine-kit.ts";
 import { startEngine } from "../engine/runtime.ts";
 import { createWorkerIdentity } from "../identity.ts";
 import { createWorker } from "../worker.ts";
@@ -70,7 +70,8 @@ if (process.env["DEE_CHAOS_RUNTIME"] === "engine") {
     pollIntervalMs: 50,
     visibilityTimeoutMs: readNumber("DEE_CHAOS_VISIBILITY_TIMEOUT_MS", 30_000),
     stalledRunGraceMs: 600_000,
-    poisonThreshold: 50,
+    poisonThreshold: ENGINE_POISON_THRESHOLD,
+    maxHandlerAttempts: ENGINE_POISON_THRESHOLD,
     stickyTimeoutMs: Number(process.env["DEE_CHAOS_STICKY_TIMEOUT_MS"] ?? "500"),
     buildId: process.env["DEE_CHAOS_VERSION"] ?? "0.0.0",
   });

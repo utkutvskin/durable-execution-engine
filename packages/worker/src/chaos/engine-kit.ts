@@ -71,6 +71,13 @@ export function createEngineFlow(hooks: EngineFlowHooks = {}, suffix = ""): Engi
 }
 
 /**
+ * The lost leases, and the failed deliveries, after which a chaos engine
+ * quarantines a task. One fault fails every task whose connection it cuts, so
+ * a scenario's whole fault budget can land on one task.
+ */
+export const ENGINE_POISON_THRESHOLD = 50;
+
+/**
  * Tuning of `startEngines`.
  */
 export interface EngineGroupOptions {
@@ -114,7 +121,8 @@ export function startEngines(options: EngineGroupOptions): WorkerGroup & {
       stalledRunGraceMs: options.stalledRunGraceMs ?? 60_000,
       shutdownTimeoutMs: 2_000,
       nackBackoff: { initialMs: 5, maxMs: 50 },
-      poisonThreshold: 50,
+      poisonThreshold: ENGINE_POISON_THRESHOLD,
+      maxHandlerAttempts: ENGINE_POISON_THRESHOLD,
       stickyTimeoutMs: 500,
       buildId: `chaos-${String(index)}`,
       ...(clock === undefined ? {} : { clock }),
