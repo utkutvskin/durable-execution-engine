@@ -2,7 +2,7 @@
 
 This file lives at `docs/BACKLOG.md`. Each session reads this file, then `STATE.md`, does only that day's scope, then commits and pushes.
 
-The backlog has 60 days. Days 1 to 30 built v0.1.0. Days 31 to 60 build v0.2 and continue straight on from day 30: a session whose last `DONE` entry in `STATE.md` says `Completed day: 30` works on day 31.
+The backlog has 120 days. Days 1 to 30 built v0.1.0, days 31 to 60 v0.1.1 and v0.2.0, days 61 to 90 v0.3.0. Days 91 to 120 build v0.4.0 and continue straight on from day 90: a session whose last `DONE` entry in `STATE.md` says `Completed day: 90` works on day 91.
 
 **Stack (fixed):** TypeScript (strict), Node 22, PostgreSQL 16, pnpm workspaces, Vitest, Docker Compose.
 **Monorepo packages:** `packages/core`, `packages/worker`, `packages/api`, `packages/cli`, `apps/ui`, `examples/`.
@@ -1268,6 +1268,415 @@ Days 61 to 90 are planned from `docs/process/REVIEW-0.2.md`. Read the finding a 
 
 ---
 
+## SECTION B, CONTINUED: DAYS 91-120 (v0.4)
+
+Days 91 to 120 are planned from `docs/ROADMAP.md` and the open rows of `docs/DEFERRED.md`, written on 2027-01-01 after v0.3.0. The theme is a release people can install and operate: first a release that does not wait for npm, then the known wrong behavior, then two features. Rules of this block, on top of section A:
+
+- Read the rows a day names before starting it, with their section in `docs/process/DEFERRED-ARCHIVE.md` where there is one. A day that fixes a `bug` row starts with the test that shows it, red, committed as `it.fails`, and `STATE.md` names that test. A row that does not reproduce is closed with the test that shows it, not skipped.
+- A day that closes a row sets it to `closed` with the commit in the same session. An edge a day leaves open gets a row.
+- **The npm scope has no day of its own.** When the owner has written a name into the line "Chosen scope" of `docs/RELEASING.md`, the next session applies it before its own scope: `scripts/rename-scope.mjs`, `pnpm run verify`, `pnpm run api:check` and `scripts/smoke-install.sh`, as one commit of its own. These commits do not count toward the day's 15.
+- The experimental features of `docs/STABILITY.md` are not extended before day 106. Bugs in them are fixed.
+- A day that changes `.github/` says so in its scope. No other day edits it.
+- The owner pushes the tag `v0.4.0` on day 120, or asks a session to release.
+- Days 100, 107, 114 and 120 are hardening days: every CI and nightly run since the last one is read, the chaos suite runs with 30 repetitions, and what is still open is written down. They take no new scope besides what their block names.
+
+### PHASE 16: INSTALL IT (Days 91-93)
+
+#### Day 91: One true list of open edges
+
+**Goal:** Every open row in `docs/DEFERRED.md` is true today.
+**Scope:**
+
+- Check every open row against the code. Some are already known to be out of date: an engine path benchmark exists since day 76 (`E04.2`, `E37.1`), and the changelog of 0.2.0 says that issuing a key no longer creates its namespace (`E18.2`). `E05.1`, `E23.1`, `E46.2` and `E46.3` describe one missing npm release: merge them into one row.
+- A column for the plan: each open `bug` row names the day of this block that takes it, or the evidence still missing. `scripts/deferred-table.mjs` fails when an open bug names neither.
+- Bring `docs/ROADMAP.md` in line with the table.
+  **Done when:**
+- `node scripts/deferred-table.mjs` and its test fail on a planted open bug without a plan.
+- Every row closed today names the commit that closed it, and `STATE.md` has the count of open bugs, edges and perf rows before and after.
+  **Commit:** `test(tooling): an open bug names its plan`, `docs: the deferred table matches the code`
+
+#### Day 92: A release that does not wait for npm
+
+**Goal:** A tag produces a GitHub release and an image even while the packages have no scope, and the release carries packages a person can install.
+**Scope:**
+
+- This day edits `.github/workflows/release.yml`. The `plan` job reads the line "Chosen scope" of `docs/RELEASING.md`. While it names none, the publish step is skipped with a notice and the run stays green; `github-release` depends on the packed tarballs and the image, not on the publish step. Once a scope is chosen, a failed publish still fails the run.
+- The GitHub release gets the nine tarballs and a `SHA256SUMS` file.
+- Document one command that installs all nine tarballs together, with `overrides` like `scripts/smoke-install.sh`. Say why one alone is unsafe: its `@dee` dependencies would come from the registry, where that scope belongs to another account.
+  **Done when:**
+- `test/release/` covers both plans (no scope, a chosen scope), and a manual dry run of `v0.4.0-rc.1` or a later patch candidate ends green with the tarballs on its draft release.
+- `scripts/smoke-install.sh` passes on tarballs downloaded from that draft, and the checksums match.
+  **Commit:** `fix(release): a missing npm scope does not stop a release`, `feat(release): the release carries its packages`
+
+#### Day 93: From the image to a finished run
+
+**Goal:** A person with Docker and no checkout runs a workflow in five minutes.
+**Scope:**
+
+- One compose file that uses the published image by version, with the database, the migration, the API and a worker, downloadable from the release on its own.
+- A worker in that image runs a workflow module mounted from the host, so a user's own workflow works without building an image.
+- The README quick start offers this path first and the checkout second. The `quickstart` job covers both (this day edits `.github/workflows/quickstart.yml`).
+- The owner still has to make the GHCR package public (`E46.4`): until then the job builds the image itself and `STATE.md` says so.
+  **Done when:**
+- The `quickstart` job starts the compose file in an empty directory, runs the mounted workflow to `COMPLETED`, kills the worker in the middle of a second run and sees it finish.
+  **Commit:** `feat(docker): a compose file for the published image`, `docs: start from the image`
+
+---
+
+### PHASE 17: ONE CLOCK, ONE ORDER (Days 94-100)
+
+#### Day 94: Step tasks on the database's time
+
+**Goal:** A host with a wrong clock cannot delay a step or hold a run.
+**Scope:**
+
+- A step task's `visible_at` and `scheduledAt` come from the database (`E52.1`), and so does the expiry of a sticky claim (`E52.3`).
+- Extend `database-time.integration.test.ts` with an engine whose host clock runs ten minutes fast and one that runs ten minutes slow.
+  **Done when:**
+- With either clock a step starts within one poll interval and its schedule-to-close timeout fires at the database's time.
+- A dead worker's claim does not outlive `stickyTimeoutMs` of database time.
+  **Commit:** `test(worker): a skewed host delays its own steps`, `fix(core): step tasks and sticky claims use database time`
+
+#### Day 95: Deadlines and gauges on the database's time
+
+**Goal:** A run times out when the database says so, and the dashboard agrees.
+**Scope:**
+
+- The run timeout and the execution deadline are computed in the start's SQL (`E52.2`), for all three start paths and for continue-as-new.
+- `dee_queue_depth` and `dee_timer_lag_seconds` compare rows with database time (`E52.4`).
+  **Done when:**
+- A run started by an API process that is ten minutes off ends `TIMED_OUT` at the right database time, in each start path.
+- A scrape by such a process reports the same depth and lag as one with a right clock.
+  **Commit:** `fix(core): run deadlines are set by the database`, `fix(core): gauges compare with database time`
+
+#### Day 96: Schedules and timer batches
+
+**Goal:** A schedule fires once, on time, and one busy run does not hold up the timers of others.
+**Scope:**
+
+- Schedules are judged due by database time (`E16.5`).
+- A timer batch keeps the timers it can fire when one of its runs gets a concurrent append (`E38.8`).
+- A backfill over a range whose triggers retention purged does not start its runs again (`E39.4`): refuse the purged part with a typed error that names the oldest safe instant.
+  **Done when:**
+- A scheduler on a fast host fires no trigger early.
+- In a batch of 100 timers with one contended run, 99 fire in the first pass and the last one in the next.
+- The repeated backfill starts no run.
+  **Commit:** `fix(core): schedules follow database time`, `fix(core): a contended run does not abort its timer batch`, `fix(core): a backfill refuses a purged range`
+
+#### Day 97: The last lock inversions
+
+**Goal:** No path known to take its locks against the order of ADR-0072.
+**Scope:**
+
+- `sendEventOnClient` locks a waiting run's parent before the run, or delivers to a held run in a later pass (`E44.1`).
+- The dequeue locks the run before its slot insert for runs with a concurrency key (`E44.2`).
+- A transaction that touches two runs takes them in one order, or the insert of a workflow task no longer locks (`E37.8`). Measure the statements per run before and after.
+- Each path joins the pairs the deadlock gate drives.
+  **Done when:**
+- One test per row holds the opposite lock: it deadlocks before the fix and passes after it.
+- The deadlock gate counts zero deadlocks, and `run-statements.integration.test.ts` counts no more statements than before.
+  **Commit:** `test(core): an event and a child decision deadlock`, `fix(core): events lock parents first`, `fix(core): the dequeue locks a keyed run first`
+
+#### Day 98: Cancellation in history order
+
+**Goal:** A cancel takes effect in a replay where it arrived (`E12.1`).
+**Scope:**
+
+- The decision loop delivers `cancel_requested` at its place in the history, like every other event since day 33.
+- The replay property test generates cancellation, `ctx.select`, `ctx.all`, children and patches (`E12.2`).
+- Histories recorded before the change still replay. If one cannot, the new order applies only to runs that carry a version marker, and an ADR says which.
+  **Done when:**
+- A cancel between two commands replays to the same commands the live run recorded.
+- The history gate and the fixtures of v0.1.1 and v0.2.0 pass unchanged.
+  **Commit:** `test(core): a cancel replays as if it came first`, `fix(core): cancellation follows the history`, `test(core): the replay property covers the whole model`
+
+#### Day 99: Updates of a closing run
+
+**Goal:** Every accepted update gets an answer (`E29.2`).
+**Scope:**
+
+- A handler that still waits when its run closes or continues as new fails its update with a typed error, recorded in the transaction that closes the run. An ADR says why it is not carried over.
+- The API, the client and the UI show that error.
+- A call that waits for an update learns of the outcome through the wake-up channel where wake-ups are on, and by polling otherwise (`E29.3`).
+  **Done when:**
+- For each way a run can close, a waiting update resolves with the error, never with `accepted`.
+- The `updates` chaos scenario closes some runs with updates still open and breaks no invariant.
+  **Commit:** `test(core): an update of a closing run is never answered`, `fix(core): closing a run fails its open updates`
+
+#### Day 100: Hardening
+
+**Goal:** One week of fixes holds under load.
+**Scope:** The hardening rule above. Also an upgrade test from a database recorded by v0.3.0 with open runs, a waiting update, a pending cancel and a schedule, recorded like the fixture of v0.2.0.
+**Done when:**
+
+- The chaos suite has 0 violations at 30 repetitions per scenario, and three copies of `verify` on two CPUs are green.
+- The upgrade test passes on the migrations of this phase.
+  **Commit:** `test: upgrade from v0.3.0`
+
+---
+
+### PHASE 18: FINISH WHAT IS THERE (Days 101-107)
+
+#### Day 101: Attempts that never end
+
+**Goal:** A hung step costs one attempt, not a worker slot and a run.
+**Scope:**
+
+- Bound the wait for a timed-out attempt that ignores its abort signal: after a configurable time the worker stops renewing the lease, the retry starts when the lease ends and the old attempt is reported as a zombie (`E47.1`).
+- Check `E32.1` against the code: the worker renews the lease of a running attempt by itself. Close it with a test, or fix it.
+- A heartbeat that could not be written is logged, and heartbeat writes are throttled by time (`E32.2`, `E32.3`).
+  **Done when:**
+- A run whose step never settles completes through its retry, on a fake clock.
+- 1,000 heartbeats in a tight loop write at most one row per throttle interval.
+  **Commit:** `fix(worker): a hung attempt gives its lease back`, `perf(core): heartbeat writes are throttled`
+
+#### Day 102: Nothing is lost in silence
+
+**Goal:** What the engine drops, it says.
+**Scope:**
+
+- The audit entry is written in the transaction of its action (`E41.2`).
+- Step `details` that cannot be serialized fail with a typed error that names the field (`E17.6`).
+- The timer loop writes its spans (`E59.1`).
+- A client whose connection died does not go back to the pool (`E03.1`).
+  **Done when:**
+- A connection cut between an admin action and its audit entry leaves both or neither.
+- One test per row was red before its fix.
+  **Commit:** `fix(api): an action and its audit entry commit together`, `fix(core): details that do not serialize are refused`
+
+#### Day 103: Starts and chains
+
+**Goal:** A key means the same thing on every path.
+**Scope:**
+
+- `signalWithStart` starts a new run when the key's chain has closed (`E30.5`).
+- Continue-as-new carries the singleton key (`E35.6`).
+- A time in a string attribute compares as a time, or the query is refused with a message that says how to declare it (`E31.2`).
+- `wf replay` and `replayHistories` decode an encrypted history when they have the key, and say so when they have not (`E42.2`).
+  **Done when:**
+- The start path differential test of day 80 covers a closed chain and a continued singleton.
+- An exported, encrypted history replays with the key and fails with a clear message without it.
+  **Commit:** `fix(core): signal with start after a closed chain`, `fix(core): a singleton key follows its chain`, `fix(cli): replay decodes encrypted histories`
+
+#### Day 104: Slots and limits
+
+**Goal:** Flow control admits what it says.
+**Scope:**
+
+- The dead letter and the follow-up task are written before the slot is free (`E34.4`).
+- A step with a key limit and a queue limit spends neither unless both admit it (`E35.2`).
+- A property test over random keys, limits and failures that checks the limit at every moment.
+  **Done when:**
+- No interleaving of the property test holds more slots than the limit or spends an admission without a start.
+  **Commit:** `test(core): limits hold under random interleavings`, `fix(core): a dead letter keeps its slot`, `fix(core): two rate limits admit together`
+
+#### Day 105: Failures without a cause
+
+**Goal:** Each test failure that was never explained is explained, or leaves evidence when it returns.
+**Scope:**
+
+- The rows are `E49.3`, `E53.1`, `E58.1`, `E59.2` and `E62.1`. `E56.1` was one of them until its evidence, kept since day 75, named the cause on 2027-01-01 (ADR-0099): start with what these five have in common with it.
+- A script that runs one test file in N copies on M CPUs until it fails or a time is up, and keeps the log, the server log and the open rows of the failing copy.
+- Replace wall-clock assertions that can fail in the fast or the slow direction by ones that wait for a state (see `wakeup-latency.integration.test.ts`).
+  **Done when:**
+- Each row is closed with its cause, or has a run of at least one hour under load behind it and names the evidence the next failure will keep.
+  **Commit:** `test(tooling): hunt a flaky test`, one `fix` or `test` commit per row
+
+#### Day 106: The experimental features decided
+
+**Goal:** Every experimental feature has an answer: stable, experimental for a named reason, or removed.
+**Scope:**
+
+- An ADR with one row per feature of `docs/STABILITY.md`: what it costs a run that does not use it (measured with `dequeueFeatures` and the statement count), its open rows, its code and migration size, and a recommendation.
+- A column for the owner's decision. Where the owner has not decided, a feature stays experimental. Nothing is removed without the owner's word.
+- Features recommended and accepted as stable lose their tag.
+  **Done when:**
+- The ADR covers every feature in the table with measured figures, and `pnpm run api:check` matches it.
+- `STATE.md` asks the owner for the decisions that are missing.
+  **Commit:** `docs: adr-NNNN the experimental features`, `refactor: tags follow the decision`
+
+#### Day 107: Hardening
+
+**Goal:** The list of known wrong behavior is empty or explained.
+**Scope:** The hardening rule above. Apply the decisions of day 106 that the owner made since, each as its own commit.
+**Done when:**
+
+- No open `bug` row is left without a cause or an ADR that accepts it.
+- The chaos suite has 0 violations at 30 repetitions per scenario.
+  **Commit:** `docs: chaos report`, `fix` commits as needed
+
+---
+
+### PHASE 19: OPERATE IT (Days 108-114)
+
+#### Day 108: Deployment versions, the model
+
+**Goal:** A run can stay on the code it started with.
+**Scope:**
+
+- An ADR first: a worker declares a deployment version, a run is pinned to the version that first decided it or floats to the newest one, and how this lives together with `ctx.patched`, `buildId` and the version check that exists today.
+- A migration for the versions of a queue (current, draining, drained) and the version of a run.
+- The dequeue gives a pinned run's workflow tasks only to workers of its version. Steps run anywhere unless the definition says otherwise.
+- It is `@experimental`, and off unless a worker declares a version.
+  **Done when:**
+- With an old and a new worker on one queue, a pinned run is decided only by the old one and a new run only by the new one, with incompatible workflow code.
+- An engine that declares no version sends the same number of statements per run as before.
+  **Commit:** `docs: adr-NNNN deployment versions`, `feat(core): deployment versions`, `feat(worker): pinned runs`
+
+#### Day 109: Deployment versions, draining
+
+**Goal:** An operator knows when an old version can be switched off.
+**Scope:**
+
+- Making a version current moves new runs to it. An old one is `draining` while it has open runs, then `drained`.
+- Move a run or a batch of runs to another version on purpose. A move that would not replay is refused before it happens, with the command that differs.
+- Continue-as-new may move a chain to the current version.
+- A run whose version has no live worker shows as such and raises a metric, instead of waiting in silence.
+  **Done when:**
+- A rolling deploy in a test: start runs on v1, deploy v2, drain v1, stop v1, no run is lost and none fails its replay.
+- A forced move of an incompatible run is refused and changes nothing.
+  **Commit:** `feat(core): drain and move deployment versions`, `test(worker): a rolling deployment`
+
+#### Day 110: Deployment versions, the surface
+
+**Goal:** A deploy is done and watched without SQL.
+**Scope:**
+
+- HTTP routes and `wf deployment` commands to list versions with their open runs, set the current one and move runs. The UI shows a run's version and the versions of a queue.
+- `docs/VERSIONING.md` and `docs/DEPLOYMENT.md` start from deployment versions and keep `ctx.patched` for what they cannot do.
+- A chaos scenario that deploys a new version while faults run.
+  **Done when:**
+- The documented deploy runs as a test through the CLI.
+- The scenario breaks no invariant in 30 repetitions.
+  **Commit:** `feat(api): deployment versions`, `feat(cli): wf deployment`, `docs: deploying with versions`
+
+#### Day 111: Schedules an operator can change
+
+**Goal:** A wrong schedule is edited or deleted, not worked around.
+**Scope:**
+
+- Edit and delete a schedule over HTTP, `wf schedule` and the UI (`E36.5`). An edit that changes the cron never fires an instant twice.
+- `ERRORED` schedules show their reason and can be resumed (`E16.8`).
+- The run list shows which schedule started a run.
+  **Done when:**
+- An edit, a delete and a resume race with the schedule loop in a test, and no instant fires twice or after a delete.
+  **Commit:** `feat(core): edit and delete schedules`, `feat(api): schedule routes`, `feat(ui): schedules`
+
+#### Day 112: The live session covers the model
+
+**Goal:** A cached workflow stays cached whatever it uses.
+**Scope:**
+
+- The live session resumes update handlers, `waitForEvent`, `condition`, search attribute changes and cancellation instead of replaying from the top (`E17.5`, `E29.4`, `E30.7`, `E31.6`).
+- The live and replay differential test covers each of them.
+  **Done when:**
+- A run that uses each of them is decided from the cache after its first decision, counted by the engine's own totals.
+- Live and replay make the same commands over the whole differential matrix.
+  **Commit:** one `perf(core): the live session resumes ...` per feature, `test(core): live and replay agree on the whole model`
+
+#### Day 113: Eight statements fewer
+
+**Goal:** A three-step run on the engine takes at most 28 statements besides the polls, from 36.
+**Scope:**
+
+- The decision reads the run row with its history (`E57.1`).
+- The transaction that records a decision also acks its task (`E57.2`), fenced by the lease.
+- A CPU profile of the engine benchmark, with the three largest costs written into `docs/BENCHMARKS.md`.
+  **Done when:**
+- `run-statements.integration.test.ts` holds the new count.
+- 10 alternating runs against v0.3.0 are in `docs/BENCHMARKS.md`, whatever they show.
+- A lost lease between the decision and the ack records nothing.
+  **Commit:** `perf(core): read the run with its history`, `perf(core): ack with the decision`, `docs: where a run spends its time`
+
+#### Day 114: Hardening
+
+**Goal:** Deploying and operating hold under load.
+**Scope:** The hardening rule above. Also the load job and the deadlock gate with deployment versions on.
+**Done when:**
+
+- The chaos suite has 0 violations at 30 repetitions per scenario, and the gate counts zero deadlocks.
+  **Commit:** `docs: chaos report`, `fix` commits as needed
+
+---
+
+### PHASE 20: STREAMS AND v0.4.0 (Days 115-120)
+
+The owner can swap days 115 to 117 for another candidate of `docs/ROADMAP.md` by editing this block before day 115. Streamed step output is here because the agent loop example needs it most.
+
+#### Day 115: Streamed step output, the engine
+
+**Goal:** A step shows its output while it runs, and replay does not change.
+**Scope:**
+
+- An ADR first: a stream belongs to one attempt, it is not part of the history, and only the step's result is recorded. What a reader sees when an attempt dies and the next one starts over is decided there.
+- `emit(chunk)` in the step context writes ordered chunks in batches to a table of their own, with a size limit per chunk and per attempt. Payload codecs apply to chunks.
+- Retention deletes the chunks of closed runs.
+  **Done when:**
+- A step that emits 10,000 chunks adds no event to the history and writes at most one batch per flush interval.
+- A zombie attempt cannot write into the stream of the attempt that replaced it.
+  **Commit:** `docs: adr-NNNN streamed step output`, `feat(core): step output streams`
+
+#### Day 116: Streamed step output, the surface
+
+**Goal:** A browser follows a step live.
+**Scope:**
+
+- An SSE route that starts at a given position and goes on after a reconnect, a method on the handle of the client package, `wf run follow`, and the run page of the UI.
+- The agent loop example streams the tokens of its fake model.
+  **Done when:**
+- A reader that is cut off at a random moment and reconnects sees every chunk of the last attempt once, in order.
+- A slow reader does not slow the step down or grow the memory of the API process without bound.
+  **Commit:** `feat(api): follow a step's output`, `feat(client): step output streams`, `feat(examples): the agent loop streams`
+
+#### Day 117: The features of this month under chaos
+
+**Goal:** What was added is tested as hard as what was there.
+**Scope:**
+
+- Chaos workloads for streamed output and for the features of days 41 to 59 that have none (`E51.3`), in the order of use: search attributes, schedules, batches, compaction (`E22.4`).
+- A planted bug for each new workload shows that its checks can fail.
+  **Done when:**
+- Each new scenario runs 30 repetitions with 0 violations and catches its planted bug.
+  **Commit:** one `test(chaos): ...` per workload
+
+#### Day 118: The documentation from the outside
+
+**Goal:** A person who has not read the code can install, write, deploy and debug.
+**Scope:**
+
+- Follow every document in order in a clean container, as a stranger would, and fix what does not work or is not said.
+- One page for what to do when a run is stuck: how to find it, what each waiting state means and which command moves it on.
+- Every shell block of the documents that can run is run by a test, like the README workflow.
+  **Done when:**
+- The test that runs the blocks covers `docs/EXAMPLES.md`, `docs/CLI.md` and `docs/DEPLOYMENT.md`, and lists the blocks it leaves out with a reason.
+  **Commit:** `test(tooling): the documented commands run`, `docs: when a run is stuck`
+
+#### Day 119: v0.4.0 preparation
+
+**Goal:** A release whose notes say what to change and what got better.
+**Scope:**
+
+- Changesets and `pnpm run release:version` to 0.4.0, the `0.4.0` section of `CHANGELOG.md`, `docs/UPGRADING.md` from 0.3, the README highlights.
+- The upgrade test of day 100 covers every migration up to today. Say whether 0.3 and 0.4 processes can run side by side, and prove it.
+- The dry run of the release workflow for `v0.4.0-rc.1`, started by the session.
+  **Done when:**
+- The upgrade test passes and the dry run is green; its number is in `STATE.md`.
+  **Commit:** `docs: upgrading from 0.3 to 0.4`, `chore(release): v0.4.0`
+
+#### Day 120: Final hardening and v0.4.0
+
+**Goal:** The month ends green and released.
+**Scope:**
+
+- The hardening rule above, benchmarks against v0.3.0, a review of the month in `docs/process/`: what was planned, what was done, what the red runs found.
+- `docs/ROADMAP.md` for what comes after 0.4.
+  **Done when:**
+- Every CI and nightly job is green on three consecutive runs, and those of the nightly jobs come from three different nights.
+- The tag command is in the handoff note, or the owner asked for the release and it is out.
+  **Commit:** `docs: chaos and benchmarks for v0.4.0`, `docs: the month in review`
+
+---
+
 ## SECTION C: SPARE TASK POOL
 
 If the day finishes early, take from here in order, do not touch the next day's scope.
@@ -1282,4 +1691,4 @@ If the day finishes early, take from here in order, do not touch the next day's 
 
 ## SECTION D: HIGH-RISK DAYS
 
-Days 5, 6, 12, 19, 21, 27, 32, 33, 34, 43, 53, 56, 62, 64, 65, 75 and 80 carry the highest risk of overrun. If the scope has to be split on these days, preserve the core behavior and defer the ergonomics and the extra tests to `docs/DEFERRED.md`. Never give up the determinism, crash recovery and idempotency guarantees.
+Days 5, 6, 12, 19, 21, 27, 32, 33, 34, 43, 53, 56, 62, 64, 65, 75, 80, 97, 98, 108, 109, 112 and 115 carry the highest risk of overrun. If the scope has to be split on these days, preserve the core behavior and defer the ergonomics and the extra tests to `docs/DEFERRED.md`. Never give up the determinism, crash recovery and idempotency guarantees.
