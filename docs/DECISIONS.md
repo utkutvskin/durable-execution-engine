@@ -1526,3 +1526,17 @@ Rejected: `set plan_cache_mode = force_custom_plan` on the functions, which also
 Rejected: a list of the places that name a package, which goes stale with the next document; a variable for the scope, which an import cannot use; parsing the code, which would miss documents, scripts and patterns in tests.
 
 **Consequence:** the rename is one command and one reviewable change once the owner has chosen a scope (`docs/RELEASING.md`). The test does not compile the copy; that is done by running `verify` in a renamed clone. A name built at run time from parts is not found.
+
+## ADR-0099: lost leases and failed deliveries are counted apart
+
+**Context:** the load job of 2027-01-01 (53122407811) failed on the `updates` chaos scenario, seed 116007, as it had once on day 75 (`E56.1`). This time the violation carried the stuck run's task: `QUARANTINED attempts 8 reclaims 5`. The engine parks a task for two reasons, `maxHandlerAttempts` failed deliveries (default 8) and `poisonThreshold` lost leases (default 3, 50 in the harness). ADR-0045 compared the first limit with `tasks.attempts`, which counts every delivery, so three failures and five lost leases were parked as "handler failed 8 times".
+
+**Decision:**
+
+- `LeasedTask` carries `reclaims`, the task's `reclaim_count`, and the worker compares `attempts - reclaims` with `maxHandlerAttempts`. The quarantine reason names that number. This replaces the sentence of ADR-0045 that says a lost lease moves a task closer to this limit.
+- The delay before a redelivery still doubles with `attempts`: a task that keeps losing its worker should also be retried less often.
+- The chaos engines set `maxHandlerAttempts` to 50 like `poisonThreshold`. One severed proxy fails every task on it, so a fault budget of eight and the faulted calls can all land on one task.
+
+Rejected: a column that counts failures, which needs a migration and says nothing the two columns do not; only raising the limit in the harness, which would have hidden that the engine counts what its documentation says it does not.
+
+**Consequence:** with the defaults a task is delivered at most ten times instead of eight: eight failures and two lost leases. A delivery handed back at shutdown still counts as an attempt.
