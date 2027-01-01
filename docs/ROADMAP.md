@@ -19,7 +19,7 @@ Rows of kind `bug` in `docs/DEFERRED.md` come before new features. The ones with
 - **Lock order.** Sending an event (`E44.1`) and the slot insert of the dequeue (`E44.2`) take locks against the order of ADR-0072. The deadlock gate has not caught either.
 - **Cancellation in replay.** A cancel that arrived between two commands replays as if it came first (`E12.1`).
 - **Updates of a closing run.** An update whose handler still waits when the run closes never records an outcome (`E29.2`).
-- **Failures without a cause.** A few tests failed once and were never reproduced: two chaos scenarios that missed a deadline under load (`E49.3`, `E56.1`), an engine process that exited by itself (`E59.2`), a schedule test (`E58.1`), a latency assertion (`E53.1`) and a buffer count (`E62.1`). Each is read again when it returns.
+- **Failures without a cause.** A few tests failed once and were never reproduced: a chaos scenario that missed a deadline under load (`E49.3`), an engine process that exited by itself (`E59.2`), a schedule test (`E58.1`), a latency assertion (`E53.1`) and a buffer count (`E62.1`). Each is read again when it returns.
 
 ## Then: candidates for v0.4
 

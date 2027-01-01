@@ -62,7 +62,7 @@ Four things stand out.
 
 **Not every red run is the engine.** The harness was wrong as well: on day 71 it stopped the engines while a run was continuing as new, and on day 74 a chaos worker gave up on a task after fewer lost leases than the scenario causes. What helped was to make the failure print its evidence, such as every open task of a stuck run, before trying to explain it.
 
-**Some failures were never explained.** The engine process that exited by itself on day 82 (`E59.2`) and two chaos scenarios that missed a deadline under load (`E49.3`, `E56.1`) did not come back when they were looked for. They are open rows in [the deferred table](../DEFERRED.md), not closed ones.
+**Some failures were never explained.** The engine process that exited by itself on day 82 (`E59.2`) and a chaos scenario that missed a deadline under load (`E49.3`) did not come back when they were looked for. They are open rows in [the deferred table](../DEFERRED.md), not closed ones. A second scenario (`E56.1`) was on this list until it returned hours after day 90 closed, this time with the stuck task in its message: the engine had counted lost leases as failures (ADR-0099).
 
 ## The numbers
 
