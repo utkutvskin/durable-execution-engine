@@ -16,6 +16,17 @@ Field glossary:
 
 ---
 
+## Day 90: a red load run, the v0.3.0 dry run and the plan for days 91 to 120
+
+- **Status:** DONE
+- **Completed day:** 90
+- **Files added or changed:** `packages/core/src/queue/task-queue.ts` and `dequeue-statement.ts` (`LeasedTask.reclaims`), `packages/worker/src/running-tasks.ts`, `worker.ts`, `test-support.ts`; tests in `task-queue.test.ts`, `poison-task.test.ts`, `engine/poison-tasks.integration.test.ts` and the new `chaos/engine-group.integration.test.ts` (4 new tests); `bench/wakeup-latency.integration.test.ts`; `chaos/engine-kit.ts`, `child-worker.ts`; `docs/BACKLOG.md` (days 91 to 120), `docs/DECISIONS.md` (ADR-0099), `docs/DEFERRED.md` (`E56.1` and `E63.1` closed), `docs/ROADMAP.md`, `CHANGELOG.md` (0.3.0), `api-reports/dee-worker.api.md`
+- **Technical decisions:** ADR-0099 in `docs/DECISIONS.md`: lost leases and failed deliveries are counted apart. No new dependency, no migration.
+- **BLOCKER:** -
+- **Handoff note:** not a day of the backlog: the owner asked for the releases and for a new plan. **A red run came first:** the fourth load run of day 90, 53122407811 on `2e3644e`, was still going at that close and failed in two tests. (1) The `updates` chaos scenario, seed 116007, which is `E56.1`: a step task was quarantined as "failed 8 times" after 3 failures and 5 lost leases. The engine compared every delivery with `maxHandlerAttempts`; shown by "does not count a lost lease as a failed delivery" (`37156e0`), fixed in `77774a7`. (2) "waits more than half a poll wait at the median without wake-ups": each sample raced with the poll that the end of the previous run triggers, so a slow machine measured a fast start. The test now starts a sample when the engine has backed off (`99820ab`), and passed in 12 parallel copies on two CPUs. The load run that repeats it, 53183850438 on `6a7ddb5`, is green in all three copies. `pnpm run verify` is green locally (311 test files, 2491 tests). **One red push:** ci 53183850015 on `6a7ddb5` failed in `api:check`, because the session pushed without waiting for that check; only line numbers in the worker's API report had moved. `41e91f4` fixed it and ci 53184594971 on `d58b7c8` is green. **The dry run is green:** release 53183848315 with `v0.3.0-rc.1` on `6a7ddb5`, every job. **v0.3.0 is not released yet.** GitHub refuses this kind of session to create, edit or delete a release (403), so the session did not push the tag either. **For the owner, please do:** create the releases `v0.3.0` (new tag on `main`) and `v0.1.1` (the tag exists, the release never did) on the releases page, and delete the draft `v0.3.0-rc.1`. No npm scope is chosen, so the `npm` job of the `v0.3.0` run will fail as for `v0.2.0` and the `github-release` job is skipped; the image is published. Day 92 takes that failure out of the pipeline. **The plan:** days 91 to 120 build v0.4.0: a release that does not wait for npm, every open `bug` row, deployment versions, streamed step output. Section A is unchanged; its A2 step 5 does not name `v0.4.0` yet, which is the owner's to add. Day 91 (one true list of open edges) is next.
+
+---
+
 ## Day 90: final hardening and the write-up
 
 - **Status:** DONE
