@@ -2,7 +2,7 @@
 
 All notable changes are listed here. The format follows Keep a Changelog and the project follows semantic versioning.
 
-## [0.3.0] - 2026-12-30
+## [0.3.0] - 2027-01-01
 
 A release about trust: runs no longer stall or repeat work in the races the review of 0.2 found, a run takes about half the database statements, and the public API is small enough to keep stable. It adds 12 migrations, `0040_cancel_timers_at_close` to `0051_workflow_task_lookup_plans`, and 0.2 and 0.3 processes cannot run side by side: follow `docs/UPGRADING.md`, which a test proves on a database left by v0.2.0 with open runs.
 
@@ -24,6 +24,7 @@ A release about trust: runs no longer stall or repeat work in the races the revi
 - Timers and leases follow the clock of the database, so a worker with a wrong clock no longer fires a timer early or late. A leader that lost its lock steps down within one lease period.
 - Closing a run cancels its pending timers in the same transaction.
 - An update that completes and closes its run always returns its result. Before, a call that looked at the run at that moment answered `accepted` without it.
+- A task is quarantined for failing only after `maxHandlerAttempts` deliveries that failed. Before, deliveries whose lease ran out counted too, so a task could be parked as "handler failed 8 times" after three failures and five lost leases.
 - A redelivered workflow task no longer creates a task for a step its history does not know. A cached workflow is dropped when the history recorded its commands differently, so the cache cannot hide a `NonDeterminismError`.
 - The chaos suite now kills processes with `SIGKILL`, restarts Postgres under load and covers child runs, continue-as-new, updates, events and resets. Its published report has 0 violations in 720 repetitions.
 
