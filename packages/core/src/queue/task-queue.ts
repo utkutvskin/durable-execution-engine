@@ -23,7 +23,8 @@ export type TaskType = (typeof TASK_TYPES)[number];
 /**
  * A task as handed to a consumer. `leaseToken` identifies this particular
  * delivery: `ack`, `nack` and `extend` only act while it is still the
- * task's current lease.
+ * task's current lease. `attempts` counts every delivery of the task, this one
+ * included, and `reclaims` those whose lease ran out before they settled.
  */
 export interface LeasedTask {
   readonly id: string;
@@ -33,6 +34,7 @@ export interface LeasedTask {
   readonly taskType: TaskType;
   readonly payload: unknown;
   readonly attempts: number;
+  readonly reclaims: number;
   readonly leaseToken: string;
   readonly visibleAt: Date;
   readonly priority: number;
@@ -141,6 +143,7 @@ interface TaskRow {
   task_type: TaskType;
   payload: unknown;
   attempts: number;
+  reclaim_count: number;
   lease_token: string;
   visible_at: Date;
   priority: number;
@@ -157,6 +160,7 @@ function toLeasedTask(row: TaskRow): LeasedTask {
     taskType: row.task_type,
     payload: row.payload,
     attempts: row.attempts,
+    reclaims: row.reclaim_count,
     leaseToken: row.lease_token,
     visibleAt: row.visible_at,
     priority: row.priority,

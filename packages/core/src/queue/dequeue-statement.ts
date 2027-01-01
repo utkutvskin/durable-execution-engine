@@ -332,11 +332,11 @@ export function buildDequeueStatement(
            from next
            where tasks.id = next.id and not next.poisoned${slots ? SLOTS_ACQUIRED : ""}
            returning tasks.id, tasks.namespace_id, tasks.run_id, queue_name, task_type, payload,
-                     attempts, tasks.lease_token, visible_at, priority, tasks.concurrency_key,
+                     attempts, reclaim_count, tasks.lease_token, visible_at, priority, tasks.concurrency_key,
                      tasks.step_concurrency_key, next.position
          )
          select id, namespace_id, run_id, queue_name, task_type, payload,
-                attempts, lease_token, visible_at, priority, concurrency_key,
+                attempts, reclaim_count, lease_token, visible_at, priority, concurrency_key,
                 step_concurrency_key
          from leased order by position`;
   return { text, values: parameters.values };

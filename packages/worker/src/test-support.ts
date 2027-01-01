@@ -73,7 +73,7 @@ export interface MemoryQueue extends TaskQueue {
   extendResult: boolean;
   extendError: Error | undefined;
   dequeueError: Error | undefined;
-  add(count: number, attempts?: number): void;
+  add(count: number, attempts?: number, reclaims?: number): void;
 }
 
 export function createMemoryQueue(): MemoryQueue {
@@ -90,7 +90,7 @@ export function createMemoryQueue(): MemoryQueue {
     extendResult: true,
     extendError: undefined,
     dequeueError: undefined,
-    add(count: number, attempts = 1): void {
+    add(count: number, attempts = 1, reclaims = 0): void {
       for (let index = 0; index < count; index += 1) {
         sequence += 1;
         pending.push({
@@ -101,6 +101,7 @@ export function createMemoryQueue(): MemoryQueue {
           taskType: "STEP_TASK",
           payload: {},
           attempts,
+          reclaims,
           leaseToken: `lease-${String(sequence)}`,
           visibleAt: new Date(0),
           priority: 0,

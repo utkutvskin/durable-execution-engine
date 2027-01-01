@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createIsolatedDatabase, type IsolatedSchema } from "../db/test-harness.ts";
 import type { ClockSource } from "../workflow/sources.ts";
-import { createTaskQueue, taskQueueName, type TaskQueue } from "./task-queue.ts";
+import { createTaskQueue, taskQueueName, type LeasedTask, type TaskQueue } from "./task-queue.ts";
 
 interface FakeClock extends ClockSource {
   advance(ms: number): void;
@@ -104,6 +104,26 @@ describe("task queue", () => {
     expect(second?.id).toBe(id);
     expect(second?.attempts).toBe(2);
     expect(second?.leaseToken).not.toBe(first?.leaseToken);
+  });
+
+  it("counts a lost lease as a reclaim and a nacked delivery as an attempt only", async () => {
+    await enqueueOne();
+    const counts: [number, number][] = [];
+    const deliver = async (): Promise<LeasedTask | undefined> => {
+      const [task] = await queue.dequeue({ queueName, visibilityTimeoutMs: 1000 });
+      counts.push([task?.attempts ?? 0, task?.reclaims ?? 0]);
+      return task;
+    };
+    const first = await deliver();
+    await queue.nack(first?.id ?? "", first?.leaseToken ?? "");
+    await deliver();
+    clock.advance(1001);
+    await deliver();
+    expect(counts).toEqual([
+      [1, 0],
+      [2, 0],
+      [3, 1],
+    ]);
   });
 
   it("ack completes a task so it is never delivered again", async () => {
