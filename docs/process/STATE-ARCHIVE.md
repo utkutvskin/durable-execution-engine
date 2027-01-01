@@ -4,6 +4,17 @@ The entries of `STATE.md` older than the last five, moved here without change (f
 
 ---
 
+## Day 85: the typed style everywhere
+
+- **Status:** DONE
+- **Completed day:** 85
+- **Files added or changed:** `packages/core/src/workflow/define-step.ts` (`StepReference`, `defineStep(name)`, `defineStep(reference, options)`), `context.ts` (`ctx.step` takes a reference), `index.ts`, `define-step.test.ts` (+3 tests), `typed-definitions.test.ts` (+2); `packages/cli/src/modules.ts` (error text) and `modules.test.ts` (+1); `examples/hello/src/index.ts`, `examples/outbox/src/index.ts`, `examples/payment-saga/src` and `examples/etl-pipeline/src` (`steps.ts`, the workflow file, `index.ts`); new `test/tooling/typed-calls.test.ts` (7 tests) and `typed-calls-lib.ts`; `docs/CONCEPTS.md`, `docs/API.md`, `docs/CLI.md`, `docs/EXAMPLES.md`, `docs/VERSIONING.md`; three `api-reports/`; `docs/DECISIONS.md` (ADR-0095); `docs/process/STATE-ARCHIVE.md` (day 80 moved there)
+- **Technical decisions:** ADR-0095 in `docs/DECISIONS.md`: a step can be declared without its handler, so a workflow at module level can name a step whose handler needs a gateway or a pool; naming by string stays supported. No new dependency.
+- **BLOCKER:** -
+- **Handoff note:** `pnpm run verify` is green locally with this entry in place (300 test files, 2363 passed and 1 skipped, 13 more than the baseline). Baseline was green (299 files, 2350 passed, 1 skipped). Every run since day 84's close was green on `25a2b12`: ci 51762901130 and quickstart 51762900995 on push, scheduled deadlock-gate 51775501291, verify-under-load 51779942246 and chaos-nightly 51922691421. **Done when, with proof:** `test/tooling/typed-calls.test.ts` finds no string-named step, child, signal or query in `examples/`, `docs/` or the two README files; before the change it found 14 in the examples and 8 in the docs. `wf example all` holds every claim. **Read this as a limit of the claim:** the records in `docs/process/`, the two reviews among them, are left out on purpose, and in a docs page the check finds literals and constants the page declares, not a name it never declares (ADR-0095). `ctx.waitForEvent` and `startWorkflow` still take names (`E32.7`), so the outbox example starts its run by name. **For day 89:** the 0.3.0 notes also have to list `StepReference`, the two new forms of `defineStep`, and that the example packages export step references in place of `STEP_TYPES`. Stable declarations: 215 (212 before) and 21 experimental. **Things to know:** quoting the string-named form in any page of `docs/`, an ADR included, fails the new test. `E59.2` (the `sigkill` chaos scenario) is still open. 13 commits, all for day 85. Day 86 (the README) is next.
+
+---
+
 ## Day 84: a client package
 
 - **Status:** DONE
