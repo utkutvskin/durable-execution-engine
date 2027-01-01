@@ -48,6 +48,7 @@ describe("waiting for an update while its run closes", () => {
   let database: IsolatedSchema;
   let store: EventStore;
   let runId: string;
+  let polls: number;
 
   beforeAll(async () => {
     database = await createIsolatedDatabase();
@@ -59,6 +60,7 @@ describe("waiting for an update while its run closes", () => {
   });
 
   beforeEach(async () => {
+    polls = 0;
     const namespace = await database.pool.query<{ id: string }>(
       "insert into namespaces (name) values (gen_random_uuid()::text) returning id",
     );
@@ -94,6 +96,7 @@ describe("waiting for an update while its run closes", () => {
       {
         nowMs: () => now,
         sleep: (ms) => {
+          polls += 1;
           now += ms;
           return Promise.resolve();
         },
@@ -103,12 +106,34 @@ describe("waiting for an update while its run closes", () => {
 
   const closed: WorkflowEvent = { type: "run_completed", result: null };
 
-  it("returns the result when the update completes and closes the run between the two reads of a poll", async () => {
+  it.each([1, 2, 3, 4])(
+    "returns the result when the update completes and closes the run before statement %i of the wait",
+    async (position) => {
+      const outcome = await outcomeWhenClosedBefore(position, [
+        { type: "update_completed", updateId: RECEIPT.updateId, result: 3 },
+        closed,
+      ]);
+
+      expect(outcome).toEqual({ status: "completed", ...RECEIPT, result: 3 });
+      expect(polls).toBeLessThanOrEqual(2);
+    },
+  );
+
+  it("returns the handler's error when the failed update closes the run between the two reads", async () => {
+    const error = { name: "Error", message: "the tally is closed" };
+
     const outcome = await outcomeWhenClosedBefore(2, [
-      { type: "update_completed", updateId: RECEIPT.updateId, result: 3 },
+      { type: "update_completed", updateId: RECEIPT.updateId, result: null, error },
       closed,
     ]);
 
-    expect(outcome).toEqual({ status: "completed", ...RECEIPT, result: 3 });
+    expect(outcome).toEqual({ status: "failed", ...RECEIPT, error });
+  });
+
+  it("stops waiting with accepted when the run closes without completing the update", async () => {
+    const outcome = await outcomeWhenClosedBefore(2, [closed]);
+
+    expect(outcome).toEqual({ status: "accepted", ...RECEIPT });
+    expect(polls).toBeLessThanOrEqual(1);
   });
 });
