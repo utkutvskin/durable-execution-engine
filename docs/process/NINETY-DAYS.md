@@ -97,6 +97,6 @@ And the packages are still not on npm. The scope they were named with belongs to
 - No one has run the engine in production.
 - The chaos suite works in front of Postgres and restarts it, but never makes a disk lie, cuts the power or loses packets between hosts (`E02.1` to `E02.3`).
 - The benchmarks never left one machine (`E04.1`). A remote database was imitated with a delay.
-- The release workflow has not run for v0.3.0 (`E63.1`).
+- The release workflow has run for v0.3.0 as a dry run only.
 
 What comes next is in [the roadmap](../ROADMAP.md).

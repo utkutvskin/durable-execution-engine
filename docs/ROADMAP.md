@@ -1,15 +1,14 @@
 # Roadmap
 
-v0.3.0 is a release about trust: the races that could stall or repeat work are fixed, a run costs about half the statements, the public surface is small enough to keep stable, and the nightly jobs look for deadlocks, load failures and broken invariants. This page lists what comes next, in the order the owner expects to take it. Nothing here is a promise of a date.
+v0.3.0 is a release about trust: the races that could stall or repeat work are fixed, a run costs about half the statements, the public surface is small enough to keep stable, and the nightly jobs look for deadlocks, load failures and broken invariants. This page lists what comes next, in the order the owner expects to take it; days 91 to 120 of `docs/BACKLOG.md` turn it into a plan. Nothing here is a promise of a date.
 
 ## First: a package people can install
 
 The code is ready to publish and the packages are not on npm. These steps belong to the owner and come before any new feature (`docs/RELEASING.md`):
 
 1. Choose an npm scope and rename the packages with `scripts/rename-scope.mjs` (`E46.2`).
-2. Run the release workflow for `v0.3.0-rc.1` and read its result (`E63.1`).
-3. Publish each package once by hand, name `release.yml` as its trusted publisher (`E46.3`) and make the image public (`E46.4`).
-4. Tag `v0.3.0`.
+2. Publish each package once by hand, name `release.yml` as its trusted publisher (`E46.3`) and make the image public (`E46.4`).
+3. Tag `v0.3.0`. Its dry run, `v0.3.0-rc.1`, is green. Without a scope the tag still publishes the image, but the npm job fails and the GitHub release has to be created by hand.
 
 ## Next: close what is known to be wrong
 
