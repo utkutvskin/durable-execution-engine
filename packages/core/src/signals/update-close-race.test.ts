@@ -103,15 +103,12 @@ describe("waiting for an update while its run closes", () => {
 
   const closed: WorkflowEvent = { type: "run_completed", result: null };
 
-  it.fails(
-    "returns the result when the update completes and closes the run between the two reads of a poll",
-    async () => {
-      const outcome = await outcomeWhenClosedBefore(2, [
-        { type: "update_completed", updateId: RECEIPT.updateId, result: 3 },
-        closed,
-      ]);
+  it("returns the result when the update completes and closes the run between the two reads of a poll", async () => {
+    const outcome = await outcomeWhenClosedBefore(2, [
+      { type: "update_completed", updateId: RECEIPT.updateId, result: 3 },
+      closed,
+    ]);
 
-      expect(outcome).toEqual({ status: "completed", ...RECEIPT, result: 3 });
-    },
-  );
+    expect(outcome).toEqual({ status: "completed", ...RECEIPT, result: 3 });
+  });
 });

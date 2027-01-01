@@ -221,7 +221,9 @@ export async function acceptUpdateOnClient(
  * Reads the outcome of the accepted update `receipt` names, polling the
  * history every `pollMs` (default 50) until `update_completed` is recorded
  * or `waitMs` has passed. A run that closed without completing the update
- * ends the wait at once with `accepted`.
+ * ends the wait at once with `accepted`. Each poll reads the run's status
+ * before its history: a run seen closed has its whole history committed, so
+ * an update that completed while closing its run is never missed.
  */
 export async function awaitUpdateOutcome(
   pool: Pool,
@@ -240,20 +242,18 @@ export async function awaitUpdateOutcome(
   for (;;) {
     const client = await pool.connect();
     let found: WorkflowEvent | undefined;
-    let closed = false;
+    let closed: boolean;
     try {
+      const status = await client.query<{ status: string }>(
+        "select status from workflow_runs where id = $1",
+        [runId],
+      );
+      closed = status.rows[0]?.status !== "RUNNING";
       const events = await readEventsOnClient(client, codec, runId, receipt.sequenceNumber);
       found = events.find(
         (entry) =>
           entry.event.type === "update_completed" && entry.event.updateId === receipt.updateId,
       )?.event;
-      if (found === undefined) {
-        const status = await client.query<{ status: string }>(
-          "select status from workflow_runs where id = $1",
-          [runId],
-        );
-        closed = status.rows[0]?.status !== "RUNNING";
-      }
     } finally {
       client.release();
     }
