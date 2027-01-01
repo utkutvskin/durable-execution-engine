@@ -275,8 +275,29 @@ describe("release 0.3.0", () => {
     ]) {
       expect(roadmap).toContain(`**${candidate}.**`);
     }
-    expect(roadmap).toContain("## Deferred from v0.2");
+    expect(roadmap).toContain("## Deferred from v0.2 and v0.3");
     expect(roadmap).toContain("docs/DEFERRED.md");
+  });
+
+  it("names in the roadmap only deferred edges that are not closed yet", () => {
+    const status = new Map(
+      [...read("docs/DEFERRED.md").matchAll(/^\| (E\d+\.\d+) .*\| ([^|]+) \|$/gm)].map((row) => [
+        row[1] ?? "",
+        (row[2] ?? "").trim(),
+      ]),
+    );
+    const named = [...read("docs/ROADMAP.md").matchAll(/`(E\d+\.\d+)`/g)].map((id) => id[1] ?? "");
+    expect(named.length).toBeGreaterThan(0);
+    const settled = named.filter((id) => !["open", "frozen"].includes(status.get(id) ?? "missing"));
+    expect(settled).toEqual([]);
+  });
+
+  it("offers in the roadmap nothing for a version that is already released", () => {
+    const [major, minor] = latestChangelogVersion().split(".").map(Number);
+    const offered = [...read("docs/ROADMAP.md").matchAll(/candidates for v(\d+)\.(\d+)/g)];
+    expect(offered).toHaveLength(1);
+    expect(Number(offered[0]?.[1])).toBe(major);
+    expect(Number(offered[0]?.[2])).toBe((minor ?? 0) + 1);
   });
 
   it("describes the current release in the readme and the deployment guide", () => {
