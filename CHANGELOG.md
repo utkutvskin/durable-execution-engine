@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows Keep a Changelog and the
 
 ## [0.3.0] - 2026-12-30
 
-A release about trust: runs no longer stall or repeat work in the races the review of 0.2 found, a run takes about a third fewer database statements, and the public API is small enough to keep stable. It adds 12 migrations, `0040_cancel_timers_at_close` to `0051_workflow_task_lookup_plans`, and 0.2 and 0.3 processes cannot run side by side: follow `docs/UPGRADING.md`, which a test proves on a database left by v0.2.0 with open runs.
+A release about trust: runs no longer stall or repeat work in the races the review of 0.2 found, a run takes about half the database statements, and the public API is small enough to keep stable. It adds 12 migrations, `0040_cancel_timers_at_close` to `0051_workflow_task_lookup_plans`, and 0.2 and 0.3 processes cannot run side by side: follow `docs/UPGRADING.md`, which a test proves on a database left by v0.2.0 with open runs.
 
 ### Breaking
 
@@ -30,7 +30,7 @@ A release about trust: runs no longer stall or repeat work in the races the revi
 ### Faster
 
 - A three-step run takes about 35 statements besides the polls. The engine test that counts them, with one loop tick and the shutdown included, went from 88 on v0.2.0 to 57.
-- On the benchmark machine, dropping the statements that changed nothing raised the engine from about 78 to 89 runs per second. `docs/BENCHMARKS.md` has the figures and shows what a remote Postgres costs.
+- On the benchmark machine the engine completes about 107 three-step runs per second, against 83 on v0.2.0. `docs/BENCHMARKS.md` has the figures and shows what a remote Postgres costs.
 - An empty poll reads the same few pages whether there are 10 or 1,000 namespaces, and the dequeue leaves out features that `dequeueFeatures` turns off.
 - Migration `0051` plans the lookup of a run's pending workflow task on every call. With a plan from an empty table, 10,000 timers due at once took several times as long.
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-v0.3.0 is a release about trust: the races that could stall or repeat work are fixed, a run costs about a third fewer statements, the public surface is small enough to keep stable, and the nightly jobs look for deadlocks, load failures and broken invariants. This page lists what comes next, in the order the owner expects to take it. Nothing here is a promise of a date.
+v0.3.0 is a release about trust: the races that could stall or repeat work are fixed, a run costs about half the statements, the public surface is small enough to keep stable, and the nightly jobs look for deadlocks, load failures and broken invariants. This page lists what comes next, in the order the owner expects to take it. Nothing here is a promise of a date.
 
 ## First: a package people can install
 
