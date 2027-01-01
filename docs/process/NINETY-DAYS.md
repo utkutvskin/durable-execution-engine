@@ -60,7 +60,7 @@ Four things stand out.
 
 **Slowness is a test tool.** The load job runs three copies of the whole suite on two CPUs. Its last two red runs, on days 87 and 90, looked like tests that were too strict for a slow runner. Both were bugs in the engine. The one of day 90 needs a run to close between two statements that are normally a fraction of a millisecond apart. It had been there since day 45, and no test written for updates met it.
 
-**Not every red run is the engine.** The harness was wrong as well: on day 71 it stopped the engines while a run was continuing as new, and on day 74 a chaos worker gave up on a task after fewer lost leases than the scenario causes. Telling the two apart was often slower than the fix. What helped was to make the failure print its evidence, such as every open task of a stuck run, before trying to explain it.
+**Not every red run is the engine.** The harness was wrong as well: on day 71 it stopped the engines while a run was continuing as new, and on day 74 a chaos worker gave up on a task after fewer lost leases than the scenario causes. What helped was to make the failure print its evidence, such as every open task of a stuck run, before trying to explain it.
 
 **Some failures were never explained.** The engine process that exited by itself on day 82 (`E59.2`) and two chaos scenarios that missed a deadline under load (`E49.3`, `E56.1`) did not come back when they were looked for. They are open rows in [the deferred table](../DEFERRED.md), not closed ones.
 
@@ -90,7 +90,7 @@ It did worse at looking back. CI was red from day 26 to day 31 while every hando
 
 It also built more than it could finish. Days 41 to 60 added ten features that days 61 to 90 then froze as experimental, and the table of deferred edges has 193 open or frozen rows. A smaller v0.2 would have been the better plan.
 
-And the packages are still not on npm. The scope they were named with belongs to somebody else, which nobody checked until the release of v0.2.0 failed.
+And the packages are still not on npm. The scope they were named with belongs to somebody else, and the release of v0.2.0 failed on it.
 
 ## What is not proven
 
