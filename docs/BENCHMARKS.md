@@ -376,6 +376,44 @@ More connections do not buy it back. The same benchmark with a pool of 60 (`BENC
 
 This is one machine with a delay added: it has no packet loss, no jitter and no bandwidth limit, and the benchmark, the proxy and Postgres share 4 cores.
 
+## v0.2.0 against v0.3.0
+
+Run on day 90, for the v0.3.0 release, after the chaos suite had finished and with nothing else running on the machine: 10 runs per side and benchmark, alternating between a checkout of the v0.2.0 release commit (`b9f7057`) and the day 90 tree (`2e3644e`), in two rounds of 5 with the order reversed in the second. Both sides ran the default workload of 400 runs of 3 steps.
+
+v0.2.0 had no benchmark of the engine path. Its checkout got `engine-bench.ts` as day 76 first committed it (`499641f`), which runs on the v0.2.0 code unchanged and measures the same workload as today's. Medians of the 10 runs of `pnpm run bench`:
+
+| Measure                           |      v0.2.0 |       v0.3.0 |       Change |
+| --------------------------------- | ----------: | -----------: | -----------: |
+| Runs completed per second         |        82.5 |        106.7 |         +29% |
+| Steps completed per second        |       247.4 |        320.0 |         +29% |
+| Statements per run, all           |        77.9 |         41.3 |         -47% |
+| Statements per run, without polls |        70.0 |         35.3 |         -50% |
+| Start a run, p50 / p99 (ms)       | 18.4 / 95.5 | 19.6 / 103.1 | within noise |
+| Run end to end p50 (ms)           |       4,206 |        3,117 |         -26% |
+| Run end to end p95 (ms)           |       4,297 |        3,175 |         -26% |
+| Run end to end p99 (ms)           |       4,310 |        3,187 |         -26% |
+
+Runs per second ranged from 75.8 to 89.2 on v0.2.0 and from 100.8 to 110.6 on v0.3.0, so the ranges do not overlap. Half the statements bought 29% more runs, not twice as many: the statements that are left and the work in the process between them cost more than the ones that are gone. The end-to-end figures are the drain time of a saturated queue, as in the sections above.
+
+The recorder path, `pnpm run bench:recorder` against the `pnpm run bench` of v0.2.0, did not change:
+
+| Measure                     |     v0.2.0 |     v0.3.0 |       Change |
+| --------------------------- | ---------: | ---------: | -----------: |
+| Runs started per second     |      1,380 |      1,348 | within noise |
+| Steps completed per second  |      1,166 |      1,158 | within noise |
+| Events appended per second  |     72,869 |     70,213 | within noise |
+| Start a run, p50 / p99 (ms) | 9.4 / 60.0 | 9.8 / 61.5 | within noise |
+| Run end to end p50 (ms)     |        461 |        474 | within noise |
+| Run end to end p95 (ms)     |        563 |        580 | within noise |
+| Run end to end p99 (ms)     |        574 |        587 | within noise |
+| Append 10 events, p50 (ms)  |        2.0 |        2.1 | within noise |
+| Append 10 events, p95 (ms)  |        3.8 |        3.7 | within noise |
+| Append 10 events, p99 (ms)  |        4.8 |        4.7 | within noise |
+
+Every row's ranges overlap. Most medians of v0.3.0 are 2 to 5% worse, so a small cost of the lease fence and the lock order cannot be ruled out, as on day 67. The remote Postgres, the empty poll and the `EXPLAIN` figures were not measured again.
+
+The chaos suite ran on the same tree with 30 repetitions per scenario: 720 repetitions across the 24 scenario runs, 0 invariant violations (`docs/CHAOS_REPORT.md`).
+
 ## What to try next
 
 - The engine's three-step run costs 36 statements in `run-statements.integration.test.ts` and 35.3 per run under load without the polls, against 14 for the recorder path. Each decision still reads the run row in a statement of its own before its history (`E57.1`), and each workflow task is acked by a statement of its own after the transaction that recorded its decision (`E57.2`): eight statements of a three-step run.
