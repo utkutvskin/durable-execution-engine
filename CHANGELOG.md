@@ -23,6 +23,7 @@ A release about trust: runs no longer stall or repeat work in the races the revi
 - Workers send heartbeats. The runs of a dead worker move to another one within seconds instead of after 60.
 - Timers and leases follow the clock of the database, so a worker with a wrong clock no longer fires a timer early or late. A leader that lost its lock steps down within one lease period.
 - Closing a run cancels its pending timers in the same transaction.
+- An update that completes and closes its run always returns its result. Before, a call that looked at the run at that moment answered `accepted` without it.
 - A redelivered workflow task no longer creates a task for a step its history does not know. A cached workflow is dropped when the history recorded its commands differently, so the cache cannot hide a `NonDeterminismError`.
 - The chaos suite now kills processes with `SIGKILL`, restarts Postgres under load and covers child runs, continue-as-new, updates, events and resets. Its published report has 0 violations in 720 repetitions.
 
