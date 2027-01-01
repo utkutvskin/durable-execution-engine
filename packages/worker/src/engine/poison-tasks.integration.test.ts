@@ -4,7 +4,7 @@ import { createTaskQueue, type LeasedTask, type TaskQueue } from "@dee/core/inte
 import { createRunService, type RunService } from "../../../api/src/internal.ts";
 import { createIsolatedDatabase, type IsolatedSchema } from "../../../core/src/db/test-harness.ts";
 import { createVirtualTime, waitFor, type VirtualTime } from "../test-support.ts";
-import { createWorker } from "../worker.ts";
+import { createWorker, type Worker } from "../worker.ts";
 import { createEngineTaskHandler, type AnyWorkflowDefinition } from "./task-handler.ts";
 
 const signal = new AbortController().signal;
@@ -159,6 +159,43 @@ describe("poison tasks and waiting runs against postgres", () => {
     expect(calls).toBe(5);
     expect((await taskRow(task.id)).reason).toBe("handler failed 5 times: always");
     await worker.stop();
+  });
+
+  async function loseLeases(times: number): Promise<void> {
+    for (let lost = 0; lost < times; lost += 1) {
+      await leaseNext();
+      time.advance(31_000);
+    }
+  }
+
+  function failingWorker(maxHandlerAttempts: number): Worker {
+    return createWorker({
+      queue,
+      queueName: "default",
+      handler: () => Promise.reject(new Error("always")),
+      timers: time.timers,
+      nackBackoff: { initialMs: 1000, maxMs: 1000 },
+      maxHandlerAttempts,
+    });
+  }
+
+  it.fails("does not count a lost lease as a failed delivery", async () => {
+    queue = createTaskQueue(pool, { clock: time.clock, poisonThreshold: 50 });
+    await startRun("anything");
+    const queued = await pool.query<{ id: string }>("select id from tasks");
+    const taskId = queued.rows[0]?.id ?? "";
+    await loseLeases(4);
+    const worker = failingWorker(2);
+    worker.start();
+    try {
+      await waitFor(async () => (await taskRow(taskId)).state !== "LEASED");
+      expect(await taskRow(taskId)).toEqual({ state: "PENDING", reason: null });
+      time.advance(1000);
+      await waitFor(async () => (await taskRow(taskId)).state === "QUARANTINED");
+      expect((await taskRow(taskId)).reason).toBe("handler failed 2 times: always");
+    } finally {
+      await worker.stop();
+    }
   });
 
   it("marks a run that waits on a signal and clears the wait when the signal arrives", async () => {
