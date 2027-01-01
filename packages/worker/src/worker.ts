@@ -81,8 +81,9 @@ export function nackDelayFor(attempts: number, backoff: NackBackoff): number {
  *   (default 0). `nackBackoff` replaces it with a delay that doubles with
  *   `task.attempts`.
  * - `maxHandlerAttempts`: a task whose handler threw on this many deliveries
- *   is quarantined instead of nacked (default 10). A handler that throws a
- *   `ParkTaskError` quarantines its task at once.
+ *   is quarantined instead of nacked (default 10). A delivery that lost its
+ *   lease is not one of them: the queue's `poisonThreshold` counts those. A
+ *   handler that throws a `ParkTaskError` quarantines its task at once.
  * - `pollBudget`: asked before each poll how many of the `free` slots to
  *   fill. Resolving `0` skips the poll and waits like an empty poll; a failing
  *   budget is reported to `onError` and the poll uses all free slots. See

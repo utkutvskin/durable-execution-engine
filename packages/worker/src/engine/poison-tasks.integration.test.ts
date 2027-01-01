@@ -179,7 +179,7 @@ describe("poison tasks and waiting runs against postgres", () => {
     });
   }
 
-  it.fails("does not count a lost lease as a failed delivery", async () => {
+  it("does not count a lost lease as a failed delivery", async () => {
     queue = createTaskQueue(pool, { clock: time.clock, poisonThreshold: 50 });
     await startRun("anything");
     const queued = await pool.query<{ id: string }>("select id from tasks");
@@ -190,6 +190,7 @@ describe("poison tasks and waiting runs against postgres", () => {
     try {
       await waitFor(async () => (await taskRow(taskId)).state !== "LEASED");
       expect(await taskRow(taskId)).toEqual({ state: "PENDING", reason: null });
+      await waitFor(() => time.pendingDelays().length > 0);
       time.advance(1000);
       await waitFor(async () => (await taskRow(taskId)).state === "QUARANTINED");
       expect((await taskRow(taskId)).reason).toBe("handler failed 2 times: always");

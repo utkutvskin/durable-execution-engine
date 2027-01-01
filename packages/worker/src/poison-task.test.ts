@@ -67,6 +67,17 @@ describe("poison task policy", () => {
     await worker.stop();
   });
 
+  it("leaves the deliveries that lost their lease out of the failures it counts and names", async () => {
+    const { queue, worker } = setup({ maxHandlerAttempts: 3 });
+    queue.add(1, 7, 5);
+    queue.add(1, 8, 5);
+    worker.start();
+    await waitFor(() => queue.nacked.length + queue.quarantined.length === 2);
+    expect(queue.nacked).toEqual(["task-1"]);
+    expect(queue.quarantined).toEqual([{ id: "task-2", reason: "handler failed 3 times: boom" }]);
+    await worker.stop();
+  });
+
   it("quarantines at once a task whose handler parks it", async () => {
     const { queue, worker } = setup({
       handler: () => Promise.reject(new ParkTaskError("no workflow registered")),

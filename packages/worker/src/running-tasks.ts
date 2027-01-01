@@ -129,12 +129,13 @@ export function createRunningTasks(config: WorkerConfig, onRelease: () => void):
       await config.queue.quarantine(task.id, task.leaseToken, error.message);
       return;
     }
-    if (task.attempts >= config.maxHandlerAttempts) {
+    const failures = task.attempts - task.reclaims;
+    if (failures >= config.maxHandlerAttempts) {
       const message = error instanceof Error ? error.message : String(error);
       await config.queue.quarantine(
         task.id,
         task.leaseToken,
-        `handler failed ${String(task.attempts)} times: ${message}`,
+        `handler failed ${String(failures)} times: ${message}`,
       );
       return;
     }
