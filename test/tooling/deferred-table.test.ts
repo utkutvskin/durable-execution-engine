@@ -63,8 +63,8 @@ function table(...rows: readonly string[]): string {
   return [
     "# Deferred",
     "",
-    "| id | area | kind | day | edge | status |",
-    "| --- | --- | --- | --- | --- | --- |",
+    "| id | area | kind | day | edge | plan | status |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
     ...rows,
     "",
     "After the table.",
@@ -90,16 +90,16 @@ describe("the deferred table check", () => {
   it("accepts a table that has rows for every archived entry", () => {
     expect(
       check(
-        "| E01.1 | observability | edge | 24 | the span tree was not seen in Jaeger | open |",
-        "| E02.1 | cli | edge | 30 | no command lists keys | closed `41fa1d9` |",
-        "| E02.2 | cli | edge | 30 | no command rotates a key | frozen |",
-        "| E53.1 | tests | bug | 73 | an entry written after the archive | open |",
+        "| E01.1 | observability | edge | 24 | the span tree was not seen in Jaeger | - | open |",
+        "| E02.1 | cli | edge | 30 | no command lists keys | - | closed `41fa1d9` |",
+        "| E02.2 | cli | edge | 30 | no command rotates a key | - | frozen |",
+        "| E53.1 | tests | bug | 73 | an entry written after the archive | - | open |",
       ),
     ).toEqual([]);
   });
 
   it("reports an archived entry that has no row", () => {
-    expect(check("| E01.1 | observability | edge | 24 | the span tree | open |")).toEqual([
+    expect(check("| E01.1 | observability | edge | 24 | the span tree | - | open |")).toEqual([
       'entry E02 "Production entry points of the cli (day 30, mostly closed on day 39)" has no row in the table',
     ]);
   });
@@ -107,9 +107,9 @@ describe("the deferred table check", () => {
   it("reports an id used twice and the rows of an entry not numbered from 1", () => {
     expect(
       check(
-        "| E01.1 | observability | edge | 24 | one | open |",
-        "| E01.1 | observability | edge | 24 | two | open |",
-        "| E02.2 | cli | edge | 30 | three | open |",
+        "| E01.1 | observability | edge | 24 | one | - | open |",
+        "| E01.1 | observability | edge | 24 | two | - | open |",
+        "| E02.2 | cli | edge | 30 | three | - | open |",
       ),
     ).toEqual([
       "line 6 (E01.1): the id is used twice",
@@ -121,9 +121,9 @@ describe("the deferred table check", () => {
   it("reports an unknown area, kind or status and a closed row without a commit", () => {
     expect(
       check(
-        "| E01.1 | jaeger | feature | 24 | one | open |",
-        "| E02.1 | cli | edge | 30 | two | closed |",
-        "| E02.2 | cli | edge | 30 | three | done |",
+        "| E01.1 | jaeger | feature | 24 | one | - | open |",
+        "| E02.1 | cli | edge | 30 | two | - | closed |",
+        "| E02.2 | cli | edge | 30 | three | - | done |",
       ),
     ).toEqual([
       'line 5 (E01.1): unknown area "jaeger"',
@@ -136,13 +136,13 @@ describe("the deferred table check", () => {
   it("reports a row whose day differs from its entry and a row an extra pipe split", () => {
     expect(
       check(
-        "| E01.1 | observability | edge | 39 | one | open |",
-        "| E02.1 | cli | edge | 30 | a or | b | open |",
-        "| E2.1 | cli | edge | 30 | three | open |",
+        "| E01.1 | observability | edge | 39 | one | - | open |",
+        "| E02.1 | cli | edge | 30 | a or | b | - | open |",
+        "| E2.1 | cli | edge | 30 | three | - | open |",
       ),
     ).toEqual([
       "line 5 (E01.1): day 39 differs from day 24 of entry E01",
-      "line 6 (E02.1): has 7 cells, expected 6",
+      "line 6 (E02.1): has 8 cells, expected 7",
       "line 7 (E2.1): the id is not of the form E<entry>.<n>",
       'entry E02 "Production entry points of the cli (day 30, mostly closed on day 39)" has no row in the table',
     ]);
@@ -154,8 +154,8 @@ describe("the deferred table check", () => {
       closingCommits(
         parseTable(
           table(
-            "| E01.1 | observability | edge | 24 | one | closed `83cfba9` |",
-            "| E02.1 | cli | edge | 30 | two | open |",
+            "| E01.1 | observability | edge | 24 | one | - | closed `83cfba9` |",
+            "| E02.1 | cli | edge | 30 | two | - | open |",
           ),
         ),
       ),

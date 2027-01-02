@@ -12,6 +12,7 @@ export interface DeferredRow {
   readonly kind: string;
   readonly day: string;
   readonly edge: string;
+  readonly plan: string;
   readonly status: string;
 }
 

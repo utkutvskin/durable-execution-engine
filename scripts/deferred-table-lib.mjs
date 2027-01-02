@@ -15,7 +15,7 @@ export const ARCHIVE_FILE = "docs/process/DEFERRED-ARCHIVE.md";
 /**
  * The header row of the table in `docs/DEFERRED.md`.
  */
-export const TABLE_HEADER = ["id", "area", "kind", "day", "edge", "status"];
+export const TABLE_HEADER = ["id", "area", "kind", "day", "edge", "plan", "status"];
 
 /**
  * The kinds a row may have.
@@ -83,7 +83,7 @@ function cells(line) {
  * row sits on. Throws when the markdown holds no such table.
  *
  * @param {string} markdown
- * @returns {{ line: number; cells: number; id: string; area: string; kind: string; day: string; edge: string; status: string }[]}
+ * @returns {{ line: number; cells: number; id: string; area: string; kind: string; day: string; edge: string; plan: string; status: string }[]}
  */
 export function parseTable(markdown) {
   const lines = markdown.split("\n");
@@ -100,8 +100,8 @@ export function parseTable(markdown) {
     index++
   ) {
     const row = cells(lines[index]);
-    const [id = "", area = "", kind = "", day = "", edge = "", status = ""] = row;
-    rows.push({ line: index + 1, cells: row.length, id, area, kind, day, edge, status });
+    const [id = "", area = "", kind = "", day = "", edge = "", plan = "", status = ""] = row;
+    rows.push({ line: index + 1, cells: row.length, id, area, kind, day, edge, plan, status });
   }
   return rows;
 }
@@ -113,7 +113,7 @@ export function parseTable(markdown) {
  * day, and the kind, area and status are known values.
  *
  * @param {{ number: number; title: string; day: number | undefined }[]} entries
- * @param {{ line: number; cells: number; id: string; area: string; kind: string; day: string; edge: string; status: string }[]} rows
+ * @param {{ line: number; cells: number; id: string; area: string; kind: string; day: string; edge: string; plan: string; status: string }[]} rows
  * @returns {string[]}
  */
 export function checkDeferredTable(entries, rows) {
