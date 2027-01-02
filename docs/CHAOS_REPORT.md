@@ -277,7 +277,7 @@ None.
 
 - Zero violations over the repetitions above is evidence, not proof. The workloads are small (the sample flow and a timer flow) and the fault points are the ones the harness knows about.
 - A run that carries the waiting marker is reported as waiting, never as stalled, so the checker cannot tell a signal that will never come from one that is late; the signal-wait scenario sends every signal itself.
-- The engine runtime scenarios use workflows with one step, one sleep or one signal wait. Child workflows, continue-as-new and compaction are not part of the chaos workloads.
+- The engine fault scenarios use workflows with one step, one sleep or one signal wait. Child workflows, continue-as-new, updates, external events and resets have a scenario each, under connection faults only. Compaction is not part of the chaos workloads.
 - Slow disk and network latency are simulated in front of Postgres, not inside it. A real fsync stall and a full disk are not covered. The restarted server is real, but it runs with fsync off, so a power cut that loses unflushed writes is not covered either.
 - The SIGKILL scenario runs engine processes only; the recorder runtime is killed at its three checkpoints by the worker kill scenario.
 - Timings depend on the machine; the faults are seeded, the interleaving of the operating system scheduler is not.

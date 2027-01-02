@@ -51,6 +51,25 @@ describe("chaos report", () => {
     expect(text).toContain("| slow-disk | 4 | 1004 | task-not-lost | run-1 | task \\| gone |");
   });
 
+  it("names as left out of the workloads only features without a scenario", () => {
+    const text = renderChaosReport(SCENARIOS, clean);
+    const leftOut = [
+      ...text.matchAll(/([^.\n]+?) (?:is|are) not part of the chaos workloads/g),
+    ].map((match) => match[1]?.trim());
+    expect(leftOut).toEqual(["Compaction"]);
+    const names: readonly string[] = SCENARIOS.map((scenario) => scenario.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "child-workflows",
+        "continue-as-new",
+        "updates",
+        "external-events",
+        "reset",
+      ]),
+    );
+    expect(names.filter((name) => name.includes("compact"))).toEqual([]);
+  });
+
   it("describes every invariant and every scenario", () => {
     const text = renderChaosReport(SCENARIOS, clean);
     for (const name of [
