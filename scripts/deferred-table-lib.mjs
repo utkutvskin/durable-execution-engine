@@ -13,6 +13,16 @@ export const DEFERRED_FILE = "docs/DEFERRED.md";
 export const ARCHIVE_FILE = "docs/process/DEFERRED-ARCHIVE.md";
 
 /**
+ * The file whose day blocks the plans of the table point at.
+ */
+export const BACKLOG_FILE = "docs/BACKLOG.md";
+
+/**
+ * The file whose newest entry says which day was completed last.
+ */
+export const STATE_FILE = "STATE.md";
+
+/**
  * The header row of the table in `docs/DEFERRED.md`.
  */
 export const TABLE_HEADER = ["id", "area", "kind", "day", "edge", "plan", "status"];
@@ -44,6 +54,10 @@ export const AREAS = [
 
 const ROW_ID = /^E(\d{2,})\.(\d+)$/;
 const STATUS = /^(open|frozen|closed `[0-9a-f]{7,40}`)$/;
+const PLAN_DAY = /^day (\d+)$/;
+const PLAN_EVIDENCE = /^evidence: \S/;
+const PLAN_OWNER = /^owner: \S/;
+const DAY_HEADING = /^#### Day (\d+):/;
 const ENTRY_HEADING = /^## E(\d{2,}) (.+)$/;
 
 /**
@@ -187,6 +201,81 @@ export function checkDeferredTable(entries, rows) {
 }
 
 /**
+ * The ids of the rows each day block of the backlog names, by day.
+ *
+ * @param {string} markdown
+ * @returns {Map<number, Set<string>>}
+ */
+export function parseBacklogDays(markdown) {
+  const days = new Map();
+  let named;
+  for (const line of markdown.split("\n")) {
+    const heading = DAY_HEADING.exec(line);
+    if (heading !== null) {
+      named = new Set();
+      days.set(Number(heading[1]), named);
+    } else if (/^#{1,4} /.test(line)) {
+      named = undefined;
+    }
+    for (const [, id] of line.matchAll(/`(E\d{2,}\.\d+)`/g)) {
+      named?.add(id);
+    }
+  }
+  return days;
+}
+
+/**
+ * The last completed day the newest entry of the state file names.
+ *
+ * @param {string} markdown
+ * @returns {number}
+ */
+export function lastCompletedDay(markdown) {
+  const match = /^- \*\*Completed day:\*\* (\d+)$/m.exec(markdown);
+  if (match === null) {
+    throw new Error(`${STATE_FILE} names no completed day`);
+  }
+  return Number(match[1]);
+}
+
+/**
+ * Checks the plans of the open rows. An open bug names the day that takes it
+ * (`day N`) or the evidence still missing (`evidence: ...`). Any other open
+ * row may also name what the owner has to do (`owner: ...`) or nothing (`-`).
+ * A day must be one the backlog has, whose block names the row, and it must
+ * not be over already.
+ *
+ * @param {{ line: number; id: string; kind: string; plan: string; status: string }[]} rows
+ * @param {Map<number, Set<string>>} backlogDays
+ * @param {number} completedDay
+ * @returns {string[]}
+ */
+export function checkPlans(rows, backlogDays, completedDay) {
+  const problems = [];
+  for (const row of rows.filter((candidate) => candidate.status === "open")) {
+    const where = `line ${String(row.line)} (${row.id})`;
+    const day = PLAN_DAY.exec(row.plan);
+    if (day !== null) {
+      const number = Number(day[1]);
+      if (number <= completedDay) {
+        problems.push(`${where}: is open but its plan, ${row.plan}, is over`);
+      } else if (backlogDays.get(number)?.has(row.id) !== true) {
+        problems.push(`${where}: ${row.plan} of ${BACKLOG_FILE} does not name the row`);
+      }
+    } else if (row.kind === "bug" && !PLAN_EVIDENCE.test(row.plan)) {
+      problems.push(
+        `${where}: an open bug names neither the day that takes it nor the evidence still missing`,
+      );
+    } else if (row.plan !== "-" && !PLAN_EVIDENCE.test(row.plan) && !PLAN_OWNER.test(row.plan)) {
+      problems.push(
+        `${where}: the plan "${row.plan}" is not "day N", "evidence: ...", "owner: ..." or "-"`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
  * The commits named by the closed rows.
  *
  * @param {{ status: string }[]} rows
@@ -201,7 +290,7 @@ export function closingCommits(rows) {
 
 /**
  * Counts the archived entries and the table rows under `root` and checks
- * them with `checkDeferredTable`.
+ * them with `checkDeferredTable` and `checkPlans`.
  *
  * @param {string} root
  * @returns {{ entries: number; rows: number; byStatus: Record<string, number>; problems: string[] }}
@@ -209,6 +298,8 @@ export function closingCommits(rows) {
 export function countDeferred(root) {
   const entries = parseArchiveEntries(readFileSync(path.join(root, ARCHIVE_FILE), "utf8"));
   const rows = parseTable(readFileSync(path.join(root, DEFERRED_FILE), "utf8"));
+  const backlogDays = parseBacklogDays(readFileSync(path.join(root, BACKLOG_FILE), "utf8"));
+  const completedDay = lastCompletedDay(readFileSync(path.join(root, STATE_FILE), "utf8"));
   const byStatus = { open: 0, frozen: 0, closed: 0 };
   for (const row of rows) {
     const status = row.status.split(" ")[0];
@@ -220,6 +311,9 @@ export function countDeferred(root) {
     entries: entries.length,
     rows: rows.length,
     byStatus,
-    problems: checkDeferredTable(entries, rows),
+    problems: [
+      ...checkDeferredTable(entries, rows),
+      ...checkPlans(rows, backlogDays, completedDay),
+    ],
   };
 }

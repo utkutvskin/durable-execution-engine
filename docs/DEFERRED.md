@@ -6,10 +6,10 @@ Work that a day's scope named and that its session did not finish or prove, as o
 - **area:** `runtime`, `queue`, `timers`, `storage`, `api`, `cli`, `ui`, `embedded`, `security`, `observability`, `chaos`, `tests`, `examples` or `release`.
 - **kind:** `bug` (wrong behavior), `edge` (a missing case, surface or proof), `perf` or `docs`.
 - **day:** the day that named the edge.
-- **plan:** what comes next for a row that is not closed: `day N`, a day of `docs/BACKLOG.md` whose block names the row, or `-`.
+- **plan:** what comes next for a row that is not closed: `day N`, a day of `docs/BACKLOG.md` whose block names the row; `evidence: ...`, what is missing before the row can be worked on; `owner: ...`, what only the owner can do; or `-`. An open `bug` names a day or the evidence. A plan whose day is over while its row is open is an error.
 - **status:** `open`, `frozen` for an edge of a frozen feature (see below), which is not closed by extending that feature, or `closed` with the commit that closed it. A bug in a frozen feature stays `open`.
 
-`node scripts/deferred-table.mjs` counts the archived entries and the rows and fails when an entry has no row, and `test/tooling/deferred-table.test.ts` runs the same check in `pnpm run verify`.
+`node scripts/deferred-table.mjs` counts the archived entries and the rows and fails when an entry has no row or an open bug has no plan, and `test/tooling/deferred-table.test.ts` runs the same check in `pnpm run verify`.
 
 ## Frozen features
 

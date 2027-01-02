@@ -1,7 +1,7 @@
 import path from "node:path";
 import { ARCHIVE_FILE, DEFERRED_FILE, countDeferred } from "./deferred-table-lib.mjs";
 
-const root = path.resolve(import.meta.dirname, "..");
+const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".."));
 const { entries, rows, byStatus, problems } = countDeferred(root);
 
 process.stdout.write(

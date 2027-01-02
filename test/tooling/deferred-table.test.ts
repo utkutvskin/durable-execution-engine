@@ -1,14 +1,20 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ARCHIVE_FILE,
+  BACKLOG_FILE,
   DEFERRED_FILE,
+  STATE_FILE,
   checkDeferredTable,
+  checkPlans,
   closingCommits,
   countDeferred,
+  lastCompletedDay,
   parseArchiveEntries,
+  parseBacklogDays,
   parseTable,
 } from "../../scripts/deferred-table-lib.mjs";
 
@@ -160,6 +166,121 @@ describe("the deferred table check", () => {
         ),
       ),
     ).toEqual(["83cfba9"]);
+  });
+});
+
+const BACKLOG = [
+  "## SECTION B",
+  "",
+  "#### Day 94: One clock",
+  "",
+  "- A step task reads the clock of the database (`E01.1`).",
+  "",
+  "#### Day 95: Another clock",
+  "",
+  "- Nothing named here.",
+  "",
+  "## SECTION C",
+  "",
+  "`E02.1` is named outside a day.",
+].join("\n");
+
+function checkPlanOf(...rows: readonly string[]): string[] {
+  return checkPlans(parseTable(table(...rows)), parseBacklogDays(BACKLOG), 93);
+}
+
+describe("the plans of the deferred table", () => {
+  it("reads the rows each day block of the backlog names", () => {
+    expect([...parseBacklogDays(BACKLOG)]).toEqual([
+      [94, new Set(["E01.1"])],
+      [95, new Set()],
+    ]);
+  });
+
+  it("reads the completed day of the newest state entry", () => {
+    expect(
+      lastCompletedDay(
+        "- **Completed day:** when closed\n- **Completed day:** 93\n- **Completed day:** 92",
+      ),
+    ).toBe(93);
+    expect(() => lastCompletedDay("# State")).toThrow(/names no completed day/);
+  });
+
+  it("reports an open bug that names neither a day nor the missing evidence", () => {
+    expect(
+      checkPlanOf(
+        "| E01.1 | queue | bug | 24 | one | - | open |",
+        "| E01.2 | queue | bug | 24 | two | owner: decide | open |",
+        "| E01.3 | queue | bug | 24 | three | evidence: | open |",
+      ),
+    ).toEqual(
+      ["line 5 (E01.1)", "line 6 (E01.2)", "line 7 (E01.3)"].map(
+        (where) =>
+          `${where}: an open bug names neither the day that takes it nor the evidence still missing`,
+      ),
+    );
+  });
+
+  it("accepts a named day, missing evidence, an owner's step and rows that need no plan", () => {
+    expect(
+      checkPlanOf(
+        "| E01.1 | queue | bug | 24 | one | day 94 | open |",
+        "| E01.2 | tests | bug | 24 | two | evidence: the log of a failing run | open |",
+        "| E01.3 | release | edge | 24 | three | owner: choose a scope | open |",
+        "| E01.4 | queue | perf | 24 | four | - | open |",
+        "| E01.5 | queue | bug | 24 | five | - | closed `83cfba9` |",
+        "| E01.6 | queue | edge | 24 | six | - | frozen |",
+      ),
+    ).toEqual([]);
+  });
+
+  it("reports a planned day that is over, is not in the backlog or does not name the row", () => {
+    expect(
+      checkPlanOf(
+        "| E01.1 | queue | bug | 24 | one | day 93 | open |",
+        "| E01.2 | queue | bug | 24 | two | day 95 | open |",
+        "| E02.1 | queue | edge | 24 | three | day 200 | open |",
+      ),
+    ).toEqual([
+      "line 5 (E01.1): is open but its plan, day 93, is over",
+      "line 6 (E01.2): day 95 of docs/BACKLOG.md does not name the row",
+      "line 7 (E02.1): day 200 of docs/BACKLOG.md does not name the row",
+    ]);
+  });
+
+  it("reports a plan of an unknown form on a row that is not a bug", () => {
+    expect(checkPlanOf("| E01.1 | queue | edge | 24 | one | soon | open |")).toEqual([
+      'line 5 (E01.1): the plan "soon" is not "day N", "evidence: ...", "owner: ..." or "-"',
+    ]);
+  });
+
+  it("makes the script exit with 1 on an open bug planted without a plan", () => {
+    const planted = mkdtempSync(path.join(tmpdir(), "dee-deferred-"));
+    try {
+      for (const file of [ARCHIVE_FILE, BACKLOG_FILE, DEFERRED_FILE, STATE_FILE]) {
+        cpSync(path.join(root, file), path.join(planted, file));
+      }
+      const script = path.join(root, "scripts", "deferred-table.mjs");
+      const run = (): ReturnType<typeof spawnSync> =>
+        spawnSync(process.execPath, [script, planted], { encoding: "utf8" });
+      expect(run()).toMatchObject({ status: 0, stderr: "" });
+
+      const file = path.join(planted, DEFERRED_FILE);
+      const markdown = readFileSync(file, "utf8");
+      const first = markdown.split("\n").find((line) => line.startsWith("| E01.1 ")) ?? "";
+      const bug = "| E999.1 | queue | bug | 91 | planted without a plan | - | open |";
+      writeFileSync(
+        file,
+        markdown.replace(first, () => `${bug}\n${first}`),
+      );
+      const failed = run();
+      expect(failed.status).toBe(1);
+      expect(failed.stderr).toMatch(
+        /^line \d+ \(E999\.1\): an open bug names neither the day that takes it nor the evidence still missing\n$/,
+      );
+    } finally {
+      rmSync(planted, { recursive: true, force: true });
+    }
   });
 });
 
