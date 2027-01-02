@@ -4,21 +4,22 @@ v0.3.0 is a release about trust: the races that could stall or repeat work are f
 
 ## First: a package people can install
 
-The code is ready to publish and the packages are not on npm. These steps belong to the owner and come before any new feature (`docs/RELEASING.md`):
+`v0.3.0` is released on GitHub, and its image can be pulled from GHCR without an account. The packages are not on npm (`E46.2`): the npm job of the release failed, because the scope the packages carry belongs to another account. These steps belong to the owner (`docs/RELEASING.md`):
 
-1. Choose an npm scope and rename the packages with `scripts/rename-scope.mjs` (`E46.2`).
-2. Publish each package once by hand, name `release.yml` as its trusted publisher (`E46.3`) and make the image public (`E46.4`).
-3. Tag `v0.3.0`. Its dry run, `v0.3.0-rc.1`, is green. Without a scope the tag still publishes the image, but the npm job fails and the GitHub release has to be created by hand.
+1. Choose an npm scope and write it into the line "Chosen scope" of `docs/RELEASING.md`. A session then renames the packages with `scripts/rename-scope.mjs`.
+2. Publish each package once by hand and name `release.yml` as its trusted publisher.
+
+Until then, day 92 makes a release that does not wait for npm and carries its packages, and day 93 starts from the published image.
 
 ## Next: close what is known to be wrong
 
-Rows of kind `bug` in `docs/DEFERRED.md` come before new features. The ones with the widest effect:
+Rows of kind `bug` in `docs/DEFERRED.md` come before new features. The column `plan` names the day of `docs/BACKLOG.md` that takes each. The ones with the widest effect:
 
-- **Host clocks.** A step's visibility (`E52.1`), run timeouts (`E52.2`), the expiry of a sticky claim (`E52.3`) and schedules (`E16.5`) still follow the clock of a process. Timers and leases already follow the database.
-- **Lock order.** Sending an event (`E44.1`) and the slot insert of the dequeue (`E44.2`) take locks against the order of ADR-0072. The deadlock gate has not caught either.
-- **Cancellation in replay.** A cancel that arrived between two commands replays as if it came first (`E12.1`).
-- **Updates of a closing run.** An update whose handler still waits when the run closes never records an outcome (`E29.2`).
-- **Failures without a cause.** A few tests failed once and were never reproduced: a chaos scenario that missed a deadline under load (`E49.3`), an engine process that exited by itself (`E59.2`), a schedule test (`E58.1`), a latency assertion (`E53.1`) and a buffer count (`E62.1`). Each is read again when it returns.
+- **Host clocks** (days 94 to 96). A step's visibility (`E52.1`), run timeouts (`E52.2`), the expiry of a sticky claim (`E52.3`) and schedules (`E16.5`) still follow the clock of a process, and so do two gauges (`E52.4`). Timers and leases already follow the database.
+- **Lock order** (day 97). Sending an event (`E44.1`), the slot insert of the dequeue (`E44.2`) and a transaction that enqueues for two runs (`E37.8`) take locks against the order of ADR-0072. The deadlock gate has not caught any of them.
+- **Cancellation in replay** (day 98). A cancel that arrived between two commands replays as if it came first (`E12.1`).
+- **Updates of a closing run** (day 99). An update whose handler still waits when the run closes never records an outcome (`E29.2`).
+- **Failures without a cause** (day 105). A few tests failed once and were never reproduced: a chaos scenario that missed a deadline under load (`E49.3`), an engine process that exited by itself (`E59.2`), a schedule test (`E58.1`), a latency assertion (`E53.1`) and a buffer count (`E62.1`). Each is read again when it returns.
 
 ## Then: candidates for v0.4
 
@@ -47,7 +48,7 @@ Every edge a day named and did not finish is a row in the table of `docs/DEFERRE
 
 - Workflow SDK generators for other languages, over the HTTP API.
 - A list level event stream for the UI instead of polling.
-- A shared rate limiter between API processes.
+- A failed authentication throttle shared between API processes (`E19.1`).
 
 ## Not planned
 
