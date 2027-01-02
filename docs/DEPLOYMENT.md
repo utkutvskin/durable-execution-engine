@@ -41,7 +41,7 @@ docker compose --profile engine up -d --scale worker=3 worker
 
 Set `WF_API_KEY` (in the environment or a `.env` file next to the compose file) to choose the API key. Without it the first start issues one and logs it once: `docker compose logs api`.
 
-Publishing: CI builds the image on every change to the `Dockerfile` and its inputs (`docker` job) and runs the split services: two migrations started together, an `api` container, two `worker` containers, the payment saga through them, a check that every engine metric has a series, and the compose services. A release tag runs `.github/workflows/release.yml`, which pushes the image to GHCR once the owner has done the one-time steps of `docs/RELEASING.md`; until then, build it yourself and push it to your own registry.
+Publishing: CI builds the image on every change to the `Dockerfile` and its inputs (`docker` job) and runs the split services: two migrations started together, an `api` container, two `worker` containers, the payment saga through them, a check that every engine metric has a series, and the compose services. A release tag runs `.github/workflows/release.yml`, which pushes the image to `ghcr.io/utkutvskin/durable-execution-engine`. Pulling it needs no account.
 
 ### Your own image
 
@@ -131,4 +131,4 @@ import { startEngine } from "@dee/worker";
 
 ## Known gaps
 
-The list is in `docs/DEFERRED.md`. The ones that matter most in production: no registry image and no published npm package, no admin surface for keys and namespaces, the failed authentication throttle and the rate limit are per process, and no run of the chaos suite against a restarted or remote Postgres. The split compose services and the image were run in CI, not on a Kubernetes cluster or another orchestrator.
+The list is in `docs/DEFERRED.md`. The ones that matter most in production: no published npm package, a namespace that cannot be renamed or deleted and whose retention is set from code only, a failed authentication throttle that counts per process, and no run of the chaos suite against a Postgres on another host. The split compose services and the image were run in CI, not on a Kubernetes cluster or another orchestrator.

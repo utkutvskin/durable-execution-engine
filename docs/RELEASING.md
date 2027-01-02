@@ -62,6 +62,8 @@ Trusted publishing exists per package, and a package must exist before it can be
 
 ### GHCR
 
+The first step is done: on 2027-01-02 a client without credentials could read the manifests of `0.2.0` and `0.3.0`.
+
 1. After the first real run, open the package `durable-execution-engine` under your GitHub profile, Packages, and set its visibility to public.
 2. In the package settings, link it to the repository and give the repository write access, so the workflow token can keep pushing.
 
