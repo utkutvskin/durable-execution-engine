@@ -4,6 +4,17 @@ The entries of `STATE.md` older than the last five, moved here without change (f
 
 ---
 
+## Day 86: the README
+
+- **Status:** DONE
+- **Completed day:** 86
+- **Files added or changed:** `README.md` (new top: pitch, workflow, features, comparison, when not to use it, highlights); new `docs/process/HOW-THIS-WAS-BUILT.md`; the two reviews moved to `docs/process/REVIEW.md` and `docs/process/REVIEW-0.2.md` with every reference to them (`CHANGELOG.md`, `STATE.md`, section B of `docs/BACKLOG.md`, `docs/DECISIONS.md`, `docs/DEFERRED.md`, the archives, two tooling tests); `docs/OUT_OF_SCOPE.md`; new `scripts/doc-links.mjs`, `doc-links-lib.mjs`, `doc-links-lib.d.mts`; new `test/tooling/doc-links.test.ts` (5 tests) and `readme-workflow.test.ts` (4 tests), `typed-calls-lib.ts` (`compileErrors`); `docs/DECISIONS.md` (ADR-0096); `docs/process/STATE-ARCHIVE.md` (day 81 moved there)
+- **Technical decisions:** ADR-0096 in `docs/DECISIONS.md`: the README workflow is compiled and run by a test, and every path under `docs/` that a text file names must lead to a file, without exceptions. No new dependency.
+- **BLOCKER:** -
+- **Handoff note:** `pnpm run verify` is green locally with this entry in place except for the text of this note (302 test files, 2372 passed and 1 skipped, 9 more than the baseline). Baseline was green (300 files, 2363 passed, 1 skipped). Every run since day 85's close was green on `edf15df`: ci 51927612990 and quickstart 51927613016 on push, scheduled deadlock-gate 51935887446, verify-under-load 51939638567 and chaos-nightly 52083422228. **Done when, with proof:** (1) `node scripts/quickstart.mjs` passed steps 1 to 5 of the new README locally in 42 s; the same script runs in the `quickstart` CI job on the push of this entry, whose result the next session reads first. (2) `node scripts/doc-links.mjs` checks 763 paths and none leads to nothing; `test/tooling/doc-links.test.ts` runs it in `verify`, asserts the old review paths are named nowhere, and shows that a planted stale path makes the script exit with 1. **For the owner, please read:** `docs/process/HOW-THIS-WAS-BUILT.md` says in public that a scheduled coding agent develops the repository, and that commits are authored as the owner by the rule in `docs/CONVENTIONS.md` section 4; the day asked for the page, the wording is mine. `docs/BACKLOG.md` was edited in section B only: the review paths, and the sentence of day 86 that named the old ones. Section A still says `docs/OUT_OF_SCOPE.md` is about v0.1. **Limits of the comparison:** the documentation sites of DBOS and Absurd were not reachable from the session, so the table rests on their README files and on search results that quote their docs and those of OpenWorkflow (read 2026-12-27), not on running any of them. **Things to know:** a text file that names a file under `docs/` before it exists now fails `verify`, this file and the backlog included. The release test wants the sentence "What you get in v<version>:" in the README, so day 89 has to change it with the version. The README still says the npm packages are not published (day 88 decides the scope). No changeset was added. `E59.2` (the `sigkill` chaos scenario) is still open. 11 commits, all for day 86. Day 87 (examples people search for) is next.
+
+---
+
 ## Day 85: the typed style everywhere
 
 - **Status:** DONE
