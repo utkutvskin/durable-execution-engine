@@ -1540,3 +1540,18 @@ Rejected: a list of the places that name a package, which goes stale with the ne
 Rejected: a column that counts failures, which needs a migration and says nothing the two columns do not; only raising the limit in the harness, which would have hidden that the engine counts what its documentation says it does not.
 
 **Consequence:** with the defaults a task is delivered at most ten times instead of eight: eight failures and two lost leases. A delivery handed back at shutdown still counts as an attempt.
+
+## ADR-0100: an open bug names its plan, and rows of the same work are merged
+
+**Context:** on day 90 the table of `docs/DEFERRED.md` (ADR-0082) had 145 open rows, 28 of them bugs, and nothing connected a row with the day of `docs/BACKLOG.md` that takes it. A check of every open row against the code on day 91 found 12 that earlier days had closed without naming them, seven that described only part of what is true, and four that described one missing npm release.
+
+**Decision:**
+
+- A column `plan`. An open bug names `day N` or `evidence: ...`, what is missing before it can be worked on. Any other open row may also say `owner: ...` or `-`. Closed, merged and frozen rows are not checked.
+- `day N` must be a day of the backlog whose block names the row, and it must come after the last completed day in `STATE.md`. So a day that closes without its bug fails `pnpm run verify` until the bug is closed or has a new plan.
+- A status ``merged into `E<entry>.<n>` `` for a row whose work another row describes. The target must exist and not be merged itself. The row stays, because every archived entry has a row and the numbers of an entry have no gaps.
+- The script also prints the open rows of each kind.
+
+Rejected: deleting the merged rows, which breaks the numbering the check relies on; closing them with a commit, which would say that the work is done; a plan for every open row, since most edges have no day and a made-up one is worth nothing.
+
+**Consequence:** an edit to a day block that drops a row id fails the check until the row has another plan. The check knows that a row has a plan, not that its text is true: that still takes a person or a session that reads the code.
