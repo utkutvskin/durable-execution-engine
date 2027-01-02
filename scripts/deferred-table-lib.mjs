@@ -53,7 +53,8 @@ export const AREAS = [
 ];
 
 const ROW_ID = /^E(\d{2,})\.(\d+)$/;
-const STATUS = /^(open|frozen|closed `[0-9a-f]{7,40}`)$/;
+const STATUS = /^(open|frozen|closed `[0-9a-f]{7,40}`|merged into `E\d{2,}\.\d+`)$/;
+const MERGED = /^merged into `(E\d{2,}\.\d+)`$/;
 const PLAN_DAY = /^day (\d+)$/;
 const PLAN_EVIDENCE = /^evidence: \S/;
 const PLAN_OWNER = /^owner: \S/;
@@ -124,7 +125,8 @@ export function parseTable(markdown) {
  * Checks the rows against the archived entries and against the rules of the
  * table: every entry has at least one row, row ids are unique and numbered
  * from 1 within their entry, a row of an archived entry carries that entry's
- * day, and the kind, area and status are known values.
+ * day, the kind, area and status are known values, and a merged row points at
+ * a row that is not merged itself.
  *
  * @param {{ number: number; title: string; day: number | undefined }[]} entries
  * @param {{ line: number; cells: number; id: string; area: string; kind: string; day: string; edge: string; plan: string; status: string }[]} rows
@@ -172,7 +174,7 @@ export function checkDeferredTable(entries, rows) {
     }
     if (!STATUS.test(row.status)) {
       problems.push(
-        `${where}: the status "${row.status}" is not open, frozen or closed with a commit`,
+        `${where}: the status "${row.status}" is not open, frozen, closed with a commit or merged into a row`,
       );
     }
     const entry = entries.find((candidate) => candidate.number === entryNumber);
@@ -180,6 +182,19 @@ export function checkDeferredTable(entries, rows) {
       problems.push(
         `${where}: day ${row.day} differs from day ${String(entry.day)} of entry E${id[1]}`,
       );
+    }
+  }
+  const statusOf = new Map(rows.map((row) => [row.id, row.status]));
+  for (const row of rows) {
+    const target = MERGED.exec(row.status)?.[1];
+    if (target === undefined) {
+      continue;
+    }
+    const where = `line ${String(row.line)} (${row.id})`;
+    if (!statusOf.has(target)) {
+      problems.push(`${where}: is merged into ${target}, which has no row`);
+    } else if (MERGED.test(statusOf.get(target))) {
+      problems.push(`${where}: is merged into ${target}, which is merged itself`);
     }
   }
   for (const entry of entries) {
@@ -293,24 +308,29 @@ export function closingCommits(rows) {
  * them with `checkDeferredTable` and `checkPlans`.
  *
  * @param {string} root
- * @returns {{ entries: number; rows: number; byStatus: Record<string, number>; problems: string[] }}
+ * @returns {{ entries: number; rows: number; byStatus: Record<string, number>; openByKind: Record<string, number>; problems: string[] }}
  */
 export function countDeferred(root) {
   const entries = parseArchiveEntries(readFileSync(path.join(root, ARCHIVE_FILE), "utf8"));
   const rows = parseTable(readFileSync(path.join(root, DEFERRED_FILE), "utf8"));
   const backlogDays = parseBacklogDays(readFileSync(path.join(root, BACKLOG_FILE), "utf8"));
   const completedDay = lastCompletedDay(readFileSync(path.join(root, STATE_FILE), "utf8"));
-  const byStatus = { open: 0, frozen: 0, closed: 0 };
+  const byStatus = { open: 0, frozen: 0, closed: 0, merged: 0 };
+  const openByKind = Object.fromEntries(KINDS.map((kind) => [kind, 0]));
   for (const row of rows) {
     const status = row.status.split(" ")[0];
     if (status in byStatus) {
       byStatus[status] += 1;
+    }
+    if (status === "open" && row.kind in openByKind) {
+      openByKind[row.kind] += 1;
     }
   }
   return {
     entries: entries.length,
     rows: rows.length,
     byStatus,
+    openByKind,
     problems: [
       ...checkDeferredTable(entries, rows),
       ...checkPlans(rows, backlogDays, completedDay),

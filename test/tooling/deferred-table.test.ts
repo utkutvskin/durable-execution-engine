@@ -134,8 +134,8 @@ describe("the deferred table check", () => {
     ).toEqual([
       'line 5 (E01.1): unknown area "jaeger"',
       'line 5 (E01.1): unknown kind "feature", expected one of bug, edge, perf, docs',
-      'line 6 (E02.1): the status "closed" is not open, frozen or closed with a commit',
-      'line 7 (E02.2): the status "done" is not open, frozen or closed with a commit',
+      'line 6 (E02.1): the status "closed" is not open, frozen, closed with a commit or merged into a row',
+      'line 7 (E02.2): the status "done" is not open, frozen, closed with a commit or merged into a row',
     ]);
   });
 
@@ -151,6 +151,24 @@ describe("the deferred table check", () => {
       "line 6 (E02.1): has 8 cells, expected 7",
       "line 7 (E2.1): the id is not of the form E<entry>.<n>",
       'entry E02 "Production entry points of the cli (day 30, mostly closed on day 39)" has no row in the table',
+    ]);
+  });
+
+  it("accepts a row merged into another one and reports a merge that leads nowhere", () => {
+    expect(
+      check(
+        "| E01.1 | release | edge | 24 | one | - | merged into `E02.1` |",
+        "| E02.1 | release | edge | 30 | two | - | open |",
+      ),
+    ).toEqual([]);
+    expect(
+      check(
+        "| E01.1 | release | edge | 24 | one | - | merged into `E02.1` |",
+        "| E02.1 | release | edge | 30 | two | - | merged into `E09.1` |",
+      ),
+    ).toEqual([
+      "line 5 (E01.1): is merged into E02.1, which is merged itself",
+      "line 6 (E02.1): is merged into E09.1, which has no row",
     ]);
   });
 
@@ -312,7 +330,7 @@ describe("docs/DEFERRED.md", () => {
     );
     expect(output).toMatch(
       new RegExp(
-        `^52 entries in ${ARCHIVE_FILE}, \\d+ rows in ${DEFERRED_FILE}: \\d+ open, \\d+ frozen, \\d+ closed\\n$`,
+        `^52 entries in ${ARCHIVE_FILE}, \\d+ rows in ${DEFERRED_FILE}: \\d+ open, \\d+ frozen, \\d+ closed, \\d+ merged\\nopen rows: \\d+ bug, \\d+ edge, \\d+ perf, \\d+ docs\\n$`,
       ),
     );
   });

@@ -41,5 +41,6 @@ export function countDeferred(root: string): {
   readonly entries: number;
   readonly rows: number;
   readonly byStatus: Readonly<Record<string, number>>;
+  readonly openByKind: Readonly<Record<string, number>>;
   readonly problems: string[];
 };
